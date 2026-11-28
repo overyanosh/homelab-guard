@@ -106,7 +106,7 @@ if [ -z "$PROVIDER_PK" ]; then
 else
   BODY=$(jq -nc --argjson r "$REDIRECTS" --argjson m "$MAPPINGS" \
     '{redirect_uris:$r, property_mappings:$m, include_claims_in_id_token:true,
-      grant_types:["authorization_code","refresh_token"]}
+      grant_types:["authorization_code","refresh_token"]}')
   api PATCH "/providers/oauth2/${PROVIDER_PK}/" "$BODY" >/dev/null
   echo "  provider OIDC mis à jour (pk=${PROVIDER_PK})"
 fi
