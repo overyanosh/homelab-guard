@@ -52,7 +52,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.41"
+const appVersion = "0.9.42"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 

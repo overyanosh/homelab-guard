@@ -1,3 +1,12 @@
+## Version 0.9.42 (2026-11-29) — pastille critique compacte
+
+### 🛡 Badge « Critique » réduit à une icône
+
+Dans la liste des conteneurs, la pastille critique n'affiche plus le texte
+« Critique » : seule l'icône **bouclier rouge sur fond rouge sombre** est
+conservée, avec une infobulle (type détecté, garde-fous actifs). Gain de place
+dans la colonne Service.
+
 ## Version 0.9.41 (2026-11-29) — faux positifs des types critiques
 
 ### 🎯 Correspondance par composants (plus de sous-chaîne arbitraire)

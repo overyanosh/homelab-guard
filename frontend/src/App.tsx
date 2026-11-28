@@ -1198,12 +1198,13 @@ export default function App() {
                               <span>{c.names[0]?.replace('/', '')}</span>
                               {c.guard.critical && (
                                 <span
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 text-[10px] font-semibold uppercase tracking-wide"
+                                  className="inline-flex h-5 w-5 items-center justify-center rounded bg-red-950/70 text-red-400 ring-1 ring-red-500/20"
                                   title={`Service critique${
                                     c.guard.critical_type ? ` — type ${c.guard.critical_type}` : ' (guard.critical=true)'
                                   } : confirmation explicite requise pour toute action destructive, jamais mis à jour automatiquement.`}
+                                  aria-label="Service critique"
                                 >
-                                  <ShieldAlert className="w-3 h-3" /> Critique
+                                  <ShieldAlert className="w-3.5 h-3.5" />
                                 </span>
                               )}
                             </div>
