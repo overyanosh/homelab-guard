@@ -98,13 +98,15 @@ if [ -z "$PROVIDER_PK" ]; then
   BODY=$(jq -nc --arg n "$PROVIDER_NAME" --arg af "$AUTH_FLOW" --arg inf "$INVALIDATION_FLOW" \
     --argjson r "$REDIRECTS" --argjson m "$MAPPINGS" \
     '{name:$n, authorization_flow:$af, invalidation_flow:$inf, client_type:"confidential",
+      grant_types:["authorization_code","refresh_token"],
       access_code_validity:"minutes=5", redirect_uris:$r, property_mappings:$m,
       sub_mode:"hashed_user_id", include_claims_in_id_token:true}')
   PROVIDER_PK=$(api POST "/providers/oauth2/" "$BODY" | jq -r '.pk')
   echo "  provider OIDC créé (pk=${PROVIDER_PK})"
 else
   BODY=$(jq -nc --argjson r "$REDIRECTS" --argjson m "$MAPPINGS" \
-    '{redirect_uris:$r, property_mappings:$m, include_claims_in_id_token:true}')
+    '{redirect_uris:$r, property_mappings:$m, include_claims_in_id_token:true,
+      grant_types:["authorization_code","refresh_token"]}
   api PATCH "/providers/oauth2/${PROVIDER_PK}/" "$BODY" >/dev/null
   echo "  provider OIDC mis à jour (pk=${PROVIDER_PK})"
 fi

@@ -71,6 +71,9 @@ Le script :
    - Expression : `return {"groups": [group.name for group in user.ak_groups.all()]}`
 3. **Provider** : Applications → Providers → Create → OAuth2/OpenID
    - Client type : *Confidential*
+   - **Grant types** : cocher **Authorization Code** (et Refresh Token) — sans
+     cela Authentik répond `invalid_request` (« Invalid grant_type for
+     provider ») au clic sur « Se connecter »
    - Redirect URI : `http://<guard>:9015/auth/callback`
    - Scopes : ajouter le mapping `groups` à ceux par défaut (openid, profile, email)
 4. **Application** : Applications → Create, slug `homelab-guard`, provider ci-dessus.

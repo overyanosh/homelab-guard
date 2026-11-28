@@ -1,3 +1,21 @@
+## Version 0.9.34 (2026-11-28)
+
+### 🔧 Authentik : `invalid_request` au clic sur « Se connecter »
+
+Le provider OIDC avait été créé avec `grant_types: []` (défaut de l'API
+Authentik 2025) : l'endpoint d'autorisation refusait `authorization_code`
+(log `Invalid grant_type for provider`, réponse `error=invalid_request`).
+
+- `grant_types` corrigé : `["authorization_code","refresh_token"]`.
+- Le script `deploy/setup-authentik.sh` définit désormais ce champ (création et
+  mise à jour) ; `docs/OIDC.md` documente le piège.
+- Vérifié : les deux instances redirigent maintenant vers le flux
+  d'authentification (`/if/flow/default-authentication-flow/`) au lieu d'une
+  erreur.
+
+Membres constatés : `homelab_guard_admin` → yale, Tipper9569 ;
+`homelab_guard_user` → lile, hele, aele.
+
 ## Version 0.9.33 (2026-11-28) — configuration Authentik
 
 ### 🔑 Intégration Authentik réalisée
