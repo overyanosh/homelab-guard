@@ -17,7 +17,7 @@ import (
 // registerNodeComposeRoutes exposes compose editing, container creation and
 // stacks for REMOTE agents. Definitions are stored server-side (keyed by node)
 // while the Docker operations are executed by the agent.
-func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider) {
+func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
 	key := func(nodeID int64, suffix string) string {
 		return fmt.Sprintf("node%d/%s", nodeID, suffix)
 	}
@@ -29,7 +29,10 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 	// labelled guard.critical=true. The agent remains the enforcer; this is
 	// only used to return a precise 409 to the UI.
 	criticalInStack := func(nodeID int64, stack string) []string {
-		raw, err := hub.SendCommand(nodeID, "critical_in_stack", map[string]any{"name": stack}, 15*time.Second)
+		raw, err := hub.SendCommand(nodeID, "critical_in_stack", map[string]any{
+			"name":     stack,
+			"patterns": criticalCfg.Get().ActivePatterns(),
+		}, 15*time.Second)
 		if err != nil {
 			return nil
 		}
@@ -77,6 +80,9 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			payload.Env = env
 			payload.EnvExists = true
 		}
+		if payload.Source == "generated" {
+			payload.YAML, _ = criticalCfg.Augment(payload.YAML)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"service":       payload.Service,
 			"yaml":          payload.YAML,
@@ -119,6 +125,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		if service == "" {
 			service = r.PathValue("cid")
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveCompose(key(nodeID, service), req.YAML); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -152,9 +159,17 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if result := updater.ValidateCompose(req.YAML, req.Env); !result.Valid {
 			writeJSON(w, http.StatusBadRequest, result)
 			return
+		}
+		if !criticalConfirmed(r) {
+			if name, ok := criticalCfg.RemoteCriticalName(hub, nodeID, r.PathValue("cid")); ok {
+				if !requireCriticalConfirmation(w, r, []string{name}) {
+					return
+				}
+			}
 		}
 		raw, err := hub.SendCommand(nodeID, "compose_apply", map[string]any{
 			"container_id":     r.PathValue("cid"),
@@ -196,6 +211,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			http.Error(w, "container name is required", http.StatusBadRequest)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if result := updater.ValidateCompose(req.YAML, req.Env); !result.Valid {
 			writeJSON(w, http.StatusBadRequest, result)
 			return
@@ -270,6 +286,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			writeJSON(w, http.StatusBadRequest, result)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if critical := criticalInStack(nodeID, req.Name); len(critical) > 0 {
 			if !requireCriticalConfirmation(w, r, critical) {
 				return
@@ -319,6 +336,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			writeJSON(w, http.StatusBadRequest, result)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveCompose(key(nodeID, "stack/"+name), req.YAML); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -362,8 +380,18 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			http.Error(w, msg, http.StatusNotFound)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		var payload map[string]any
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(raw)
+			return
+		}
+		if src, _ := payload["source"].(string); src == "generated" {
+			if y, ok := payload["yaml"].(string); ok {
+				payload["yaml"], _ = criticalCfg.Augment(y)
+			}
+		}
+		writeJSON(w, http.StatusOK, payload)
 	})
 
 	mux.HandleFunc("DELETE /api/nodes/{id}/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {

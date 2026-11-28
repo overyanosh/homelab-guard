@@ -52,7 +52,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.39"
+const appVersion = "0.9.40"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -83,12 +83,17 @@ func main() {
 	// Optional OIDC login gate, enabled only when OIDC_ISSUER/OIDC_CLIENT_ID are set.
 	authProvider := oidc.NewFromEnv(os.Getenv("MASTER_KEY"))
 
+	// User-defined critical service types (DNS, auth, proxy...) used both to
+	// protect containers automatically and to inject guard.critical into composes.
+	criticalCfg := newCriticalSettings(dbStore)
+
 	updateEngine := updater.NewEngine(dockerCli, "http://127.0.0.1:8001")
 	hub := agenthub.NewHub()
 
 	mux := http.NewServeMux()
 
 	registerAuthRoutes(mux, authProvider)
+	registerCriticalSettingsRoutes(mux, criticalCfg, authProvider)
 	if authProvider.Enabled() {
 		log.Printf("OIDC authentication enabled (issuer: %s)", os.Getenv("OIDC_ISSUER"))
 	} else {
@@ -100,8 +105,8 @@ func main() {
 	registerNodeResourceRoutes(mux, hub)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
-	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider)
-	registerNodeComposeRoutes(mux, hub, dbStore, authProvider)
+	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg)
+	registerNodeComposeRoutes(mux, hub, dbStore, authProvider, criticalCfg)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{
@@ -236,8 +241,17 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		var list []ContainerSummary
+		if err := json.Unmarshal(raw, &list); err != nil {
+			// Preserve the agent's error payload ({"error": ...}).
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(raw)
+			return
+		}
+		for i := range list {
+			list[i].Guard = criticalCfg.Apply(list[i].Guard, list[i].Image, list[i].Names...)
+		}
+		writeJSON(w, http.StatusOK, list)
 	})
 
 	mux.HandleFunc("POST /api/nodes/{id}/containers/{cid}/action", func(w http.ResponseWriter, r *http.Request) {
@@ -252,6 +266,14 @@ func main() {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Action == "" {
 			http.Error(w, "action is required", http.StatusBadRequest)
 			return
+		}
+		disruptive := req.Action == "stop" || req.Action == "restart" || req.Action == "pause"
+		if disruptive && !criticalConfirmed(r) {
+			if name, ok := criticalCfg.RemoteCriticalName(hub, nodeID, r.PathValue("cid")); ok {
+				if !requireCriticalConfirmation(w, r, []string{name}) {
+					return
+				}
+			}
 		}
 		raw, err := hub.SendCommand(nodeID, "container_action", map[string]any{
 			"container_id":     r.PathValue("cid"),
@@ -307,6 +329,13 @@ func main() {
 			http.Error(w, "invalid node id", http.StatusBadRequest)
 			return
 		}
+		if !criticalConfirmed(r) {
+			if name, ok := criticalCfg.RemoteCriticalName(hub, nodeID, r.PathValue("cid")); ok {
+				if !requireCriticalConfirmation(w, r, []string{name}) {
+					return
+				}
+			}
+		}
 		raw, err := hub.SendCommand(nodeID, "container_remove", map[string]any{
 			"container_id":     r.PathValue("cid"),
 			"force":            r.URL.Query().Get("force") == "true",
@@ -328,6 +357,13 @@ func main() {
 		if err != nil {
 			http.Error(w, "invalid node id", http.StatusBadRequest)
 			return
+		}
+		if !criticalConfirmed(r) {
+			if name, ok := criticalCfg.RemoteCriticalName(hub, nodeID, r.PathValue("cid")); ok {
+				if !requireCriticalConfirmation(w, r, []string{name}) {
+					return
+				}
+			}
 		}
 		payload := map[string]any{
 			"container_id":     r.PathValue("cid"),
@@ -367,7 +403,7 @@ func main() {
 				Runtime:  runtimeName,
 				Networks: networks,
 				Ports:    ports,
-				Guard:    labels.ParseDockerLabels(c.Labels),
+				Guard:    criticalCfg.Apply(labels.ParseDockerLabels(c.Labels), c.Image, c.Names...),
 			})
 		}
 		writeJSON(w, http.StatusOK, res)
@@ -424,6 +460,9 @@ func main() {
 				env = detected
 			}
 		}
+		if source == "generated" {
+			yaml, _ = criticalCfg.Augment(yaml)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"service":       service,
 			"yaml":          yaml,
@@ -453,6 +492,7 @@ func main() {
 		if service == "" {
 			service = id
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveCompose(service, req.YAML); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -482,7 +522,7 @@ func main() {
 			http.Error(w, fmt.Sprintf("action « %s » refusée sur le conteneur Homelab Guard lui-même", label), http.StatusConflict)
 			return
 		}
-		if disruptive && isCriticalContainer(insp) {
+		if disruptive && criticalCfg.IsCritical(insp) {
 			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
 				return
 			}
@@ -531,7 +571,7 @@ func main() {
 			http.Error(w, "impossible de supprimer le conteneur Homelab Guard lui-même", http.StatusConflict)
 			return
 		}
-		if isCriticalContainer(insp) {
+		if criticalCfg.IsCritical(insp) {
 			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
 				return
 			}
@@ -578,6 +618,7 @@ func main() {
 			http.Error(w, "container name is required", http.StatusBadRequest)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if result := updater.ValidateCompose(req.YAML, req.Env); !result.Valid {
 			writeJSON(w, http.StatusBadRequest, result)
 			return
@@ -616,7 +657,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		if isCriticalContainer(insp) {
+		if criticalCfg.IsCritical(insp) {
 			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
 				return
 			}
@@ -629,6 +670,7 @@ func main() {
 			service = id
 		}
 
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		// Validate before touching the running container.
 		if result := updater.ValidateCompose(req.YAML, req.Env); !result.Valid {
 			writeJSON(w, http.StatusBadRequest, result)
@@ -685,7 +727,7 @@ func main() {
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/upgrade", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if insp, err := dockerCli.ContainerInspect(r.Context(), id); err == nil && isCriticalContainer(insp) {
+		if insp, err := dockerCli.ContainerInspect(r.Context(), id); err == nil && criticalCfg.IsCritical(insp) {
 			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
 				return
 			}
@@ -709,6 +751,14 @@ func main() {
 		for _, c := range containers {
 			cfg := labels.ParseDockerLabels(c.Labels)
 			if !cfg.Enabled {
+				continue
+			}
+			if insp, ierr := dockerCli.ContainerInspect(r.Context(), c.ID); ierr == nil && criticalCfg.IsCritical(insp) {
+				results = append(results, &updater.UpdateResult{
+					ContainerName: strings.TrimPrefix(c.Names[0], "/"),
+					Image:         c.Image,
+					Status:        "critical-hold",
+				})
 				continue
 			}
 			res, err := updateEngine.EvaluateAndUpgrade(r.Context(), c.ID, false)

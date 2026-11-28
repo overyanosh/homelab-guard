@@ -34,7 +34,7 @@ type StackInfo struct {
 
 // registerStackRoutes wires stack management: deploy a multi-service compose,
 // list deployed stacks and tear them down.
-func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider) {
+func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
 	mux.HandleFunc("GET /api/docker/stacks", func(w http.ResponseWriter, r *http.Request) {
 		stacks := map[string]*StackInfo{}
 
@@ -103,9 +103,10 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			writeJSON(w, http.StatusBadRequest, result)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 
 		// Re-deploying a stack recreates its containers: protect critical services.
-		if critical := criticalContainersInStack(r.Context(), dockerCli, name); len(critical) > 0 {
+		if critical := criticalCfg.CriticalInStack(r.Context(), dockerCli, name); len(critical) > 0 {
 			if !requireCriticalConfirmation(w, r, critical) {
 				return
 			}
@@ -140,6 +141,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			writeJSON(w, http.StatusBadRequest, result)
 			return
 		}
+		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveStack(name, req.YAML, req.Env); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -203,6 +205,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			}
 			return ""
 		})
+		rebuilt, _ = criticalCfg.Augment(rebuilt)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name": name, "yaml": rebuilt, "env": "", "env_exists": false,
 			"source": "generated", "files_allowed": filesAllowed,
@@ -211,7 +214,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 
 	mux.HandleFunc("POST /api/docker/stacks/{name}/down", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if critical := criticalContainersInStack(r.Context(), dockerCli, name); len(critical) > 0 {
+		if critical := criticalCfg.CriticalInStack(r.Context(), dockerCli, name); len(critical) > 0 {
 			if !requireCriticalConfirmation(w, r, critical) {
 				return
 			}
@@ -222,7 +225,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 
 	mux.HandleFunc("DELETE /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if critical := criticalContainersInStack(r.Context(), dockerCli, name); len(critical) > 0 {
+		if critical := criticalCfg.CriticalInStack(r.Context(), dockerCli, name); len(critical) > 0 {
 			if !requireCriticalConfirmation(w, r, critical) {
 				return
 			}

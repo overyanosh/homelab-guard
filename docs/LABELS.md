@@ -50,3 +50,39 @@ les conteneurs critiques déployés hors Homelab Guard, via le label compose nat
 > Un service critique peut rester `guard.enable=false` : le label protège alors
 > les actions manuelles sans l'inclure dans le cycle de mise à jour.
 
+## Détection automatique par type de service
+
+Plutôt que d'étiqueter chaque compose à la main, déclarez des familles de
+services dans **Réglages → Docker / Podman / Swarm → Types de services critiques
+automatiques**. Chaque type associe un libellé à des motifs recherchés
+(insensible à la casse) dans l'**image**, le **nom du conteneur** et le **nom du
+service compose**.
+
+| Type | Motifs par défaut |
+| :--- | :--- |
+| DNS | `adguard`, `adguardhome`, `pihole`, `pi-hole`, `technitium`, `coredns`, `unbound`, `powerdns`, `dnsmasq`, `bind9`, `knot` |
+| Authentification | `authelia`, `authentik`, `keycloak`, `lldap`, `kanidm`, `oauth2-proxy`, `zitadel`, `dexidp`, `casdoor` |
+| Proxy / reverse proxy | `nginx-proxy-manager`, `nginxproxymanager`, `traefik`, `caddy`, `haproxy`, `envoy`, `swag`, `nginx-proxy`, `squid` |
+| Cloudflare Tunnel | `cloudflared`, `cloudflare/cloudflared` |
+| Homelab Guard | `homelab-guard` |
+
+Un motif contenant `*` est interprété comme un glob (`*dns*`) ; sinon c'est une
+sous-chaîne.
+
+### Deux effets, activables séparément
+
+1. **Détection automatique** (immédiate) : les conteneurs correspondants sont
+   traités comme critiques **même sans label** — badge « Critique », double
+   confirmation, `409` sur les actions destructives, blocage des mises à jour
+   automatiques. Aucune recréation n'est nécessaire. Les motifs sont aussi
+   envoyés aux agents distants pour l'évaluation des stacks.
+2. **Déclaration dans les composes** : le label `guard.critical: "true"` est
+   ajouté automatiquement aux composes **enregistrés, déployés, appliqués** et
+   aux **définitions générées** (onglet Compose, stacks reconstruites). L'ajout
+   est textuel : indentation, commentaires et style de labels (map ou liste) sont
+   préservés. Les services déjà étiquetés ne sont jamais dupliqués.
+
+Les écritures de réglages sont réservées aux administrateurs OIDC lorsque
+l'authentification est active. Le bouton **Défauts** restaure la liste ci-dessus.
+
+

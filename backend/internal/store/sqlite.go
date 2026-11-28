@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
-	"golang.org/x/crypto/ssh"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
+	"golang.org/x/crypto/ssh"
 	_ "modernc.org/sqlite"
 )
 
@@ -92,6 +92,11 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		name TEXT PRIMARY KEY,
 		yaml TEXT NOT NULL,
 		env TEXT NOT NULL DEFAULT '',
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`
 
@@ -403,6 +408,23 @@ func (s *Store) DeleteCompose(service string) error {
 // DeleteComposeEnv removes a stored .env for a service.
 func (s *Store) DeleteComposeEnv(service string) error {
 	_, err := s.db.Exec(`DELETE FROM compose_env WHERE service = ?`, service)
+	return err
+}
+
+// GetSetting returns a generic settings value, or sql.ErrNoRows when unset.
+func (s *Store) GetSetting(key string) (string, error) {
+	var value string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	return value, err
+}
+
+// SaveSetting upserts a generic settings value.
+func (s *Store) SaveSetting(key, value string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
+		key, value,
+	)
 	return err
 }
 

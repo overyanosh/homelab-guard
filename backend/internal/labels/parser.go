@@ -9,6 +9,7 @@ import (
 type GuardConfig struct {
 	Enabled         bool          `json:"enabled"`
 	Critical        bool          `json:"critical"`
+	CriticalType    string        `json:"critical_type,omitempty"`
 	Group           string        `json:"group"`
 	UpdateMode      string        `json:"update_mode"`
 	UpdateSchedule  string        `json:"update_schedule"`

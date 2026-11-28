@@ -1,15 +1,11 @@
 package main
 
 import (
-	"context"
 	"net/http"
 	"sort"
 	"strings"
 
 	dockerTypes "github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/client"
-	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 )
 
 // criticalConfirmHeader is set by the UI once the operator has explicitly
@@ -61,43 +57,4 @@ func containerName(insp dockerTypes.ContainerJSON) string {
 		name = insp.ID
 	}
 	return name
-}
-
-// isCriticalContainer reports whether the inspected container carries
-// guard.critical=true.
-func isCriticalContainer(insp dockerTypes.ContainerJSON) bool {
-	if insp.Config == nil {
-		return false
-	}
-	return labels.ParseDockerLabels(insp.Config.Labels).Critical
-}
-
-// criticalContainersInStack lists the critical containers belonging to a stack.
-// It accepts both our guard.stack label and the native compose project label so
-// stacks deployed outside Homelab Guard are protected too.
-func criticalContainersInStack(ctx context.Context, dockerCli *client.Client, stack string) []string {
-	list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
-	if err != nil {
-		return nil
-	}
-	stack = strings.TrimSpace(stack)
-	names := make([]string, 0)
-	for _, c := range list {
-		owner := strings.TrimSpace(c.Labels["guard.stack"])
-		if owner == "" {
-			owner = strings.TrimSpace(c.Labels["com.docker.compose.project"])
-		}
-		if !strings.EqualFold(owner, stack) {
-			continue
-		}
-		if !labels.ParseDockerLabels(c.Labels).Critical {
-			continue
-		}
-		name := c.Labels["guard.service"]
-		if name == "" && len(c.Names) > 0 {
-			name = strings.TrimPrefix(c.Names[0], "/")
-		}
-		names = append(names, name)
-	}
-	return uniqueSorted(names)
 }

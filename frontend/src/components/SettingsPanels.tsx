@@ -12,6 +12,8 @@ import {
   Bot,
   Server,
   Box,
+  Save,
+  ShieldAlert,
 } from 'lucide-react';
 
 const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
@@ -128,6 +130,38 @@ interface CreatedAgent {
   serverUrl: string;
 }
 
+interface CriticalCategoryDraft {
+  id: string;
+  label: string;
+  enabled: boolean;
+  patterns: string;
+}
+
+interface CriticalConfigDraft {
+  enabled: boolean;
+  inject_labels: boolean;
+  categories: CriticalCategoryDraft[];
+}
+
+interface CriticalConfigAPI {
+  enabled: boolean;
+  inject_labels: boolean;
+  categories: { id: string; label: string; enabled: boolean; patterns: string[] }[];
+}
+
+function criticalDraft(cfg: CriticalConfigAPI): CriticalConfigDraft {
+  return {
+    enabled: cfg.enabled,
+    inject_labels: cfg.inject_labels,
+    categories: (cfg.categories ?? []).map((c) => ({
+      id: c.id,
+      label: c.label,
+      enabled: c.enabled,
+      patterns: (c.patterns ?? []).join(', '),
+    })),
+  };
+}
+
 const isLocal = (name: string) => name.trim() === 'Local Host';
 
 export function DockerSettings() {
@@ -138,15 +172,128 @@ export function DockerSettings() {
   const [created, setCreated] = useState<CreatedAgent | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [critical, setCritical] = useState<CriticalConfigDraft | null>(null);
+  const [criticalSaving, setCriticalSaving] = useState(false);
+  const [criticalMsg, setCriticalMsg] = useState<string | null>(null);
+  const [criticalError, setCriticalError] = useState<string | null>(null);
 
   const load = async () => {
     const res = await fetch('/api/nodes');
     if (res.ok) setNodes((await res.json()) ?? []);
   };
 
+  const loadCritical = async () => {
+    try {
+      const res = await fetch('/api/settings/critical-types', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setCritical(criticalDraft(data.config));
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
   useEffect(() => {
     load();
+    loadCritical();
   }, []);
+
+  const saveCritical = async () => {
+    if (!critical) return;
+    setCriticalSaving(true);
+    setCriticalMsg(null);
+    setCriticalError(null);
+    try {
+      const payload = {
+        enabled: critical.enabled,
+        inject_labels: critical.inject_labels,
+        categories: critical.categories.map((c) => ({
+          id: c.id.trim(),
+          label: c.label.trim(),
+          enabled: c.enabled,
+          patterns: c.patterns
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean),
+        })),
+      };
+      const res = await fetch('/api/settings/critical-types', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        setCriticalError(text);
+        return;
+      }
+      const data = JSON.parse(text);
+      setCritical(criticalDraft(data.config));
+      setCriticalMsg('Types critiques enregistrés.');
+    } catch (err) {
+      setCriticalError(String(err));
+    } finally {
+      setCriticalSaving(false);
+    }
+  };
+
+  const resetCritical = async () => {
+    if (!confirm('Rétablir les types critiques par défaut (DNS, auth, proxy, cloudflared, Homelab Guard) ?')) {
+      return;
+    }
+    setCriticalSaving(true);
+    setCriticalMsg(null);
+    setCriticalError(null);
+    try {
+      const res = await fetch('/api/settings/critical-types/reset', { method: 'POST' });
+      const text = await res.text();
+      if (!res.ok) {
+        setCriticalError(text);
+        return;
+      }
+      const data = JSON.parse(text);
+      setCritical(criticalDraft(data.config));
+      setCriticalMsg('Types critiques réinitialisés.');
+    } catch (err) {
+      setCriticalError(String(err));
+    } finally {
+      setCriticalSaving(false);
+    }
+  };
+
+  const updateCategory = (id: string, patch: Partial<CriticalCategoryDraft>) => {
+    setCritical((prev) =>
+      prev
+        ? { ...prev, categories: prev.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)) }
+        : prev
+    );
+  };
+
+  const addCategory = () => {
+    setCritical((prev) =>
+      prev
+        ? {
+            ...prev,
+            categories: [
+              ...prev.categories,
+              {
+                id: `custom-${Date.now().toString(36)}`,
+                label: 'Nouveau type',
+                enabled: true,
+                patterns: '',
+              },
+            ],
+          }
+        : prev
+    );
+  };
+
+  const removeCategory = (id: string) => {
+    setCritical((prev) =>
+      prev ? { ...prev, categories: prev.categories.filter((c) => c.id !== id) } : prev
+    );
+  };
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -327,6 +474,138 @@ export function DockerSettings() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className={cardCls}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <SectionTitle
+            icon={ShieldAlert}
+            title="Types de services critiques automatiques"
+            subtitle="Détection par image, nom de conteneur ou nom de service. Les services détectés sont protégés immédiatement et reçoivent guard.critical dans les composes."
+          />
+          <div className="flex items-center gap-2">
+            <button onClick={resetCritical} disabled={criticalSaving} className={ghostBtn} type="button">
+              <RefreshCw className="w-4 h-4" /> Défauts
+            </button>
+            <button
+              onClick={saveCritical}
+              disabled={criticalSaving || !critical}
+              className={primaryBtn}
+              type="button"
+            >
+              <Save className="w-4 h-4" />
+              {criticalSaving ? 'Enregistrement...' : 'Enregistrer'}
+            </button>
+          </div>
+        </div>
+
+        {!critical ? (
+          <p className="text-xs text-stone-500">Chargement…</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 mb-4">
+              <label className="flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs text-stone-300">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-orange-500"
+                  checked={critical.enabled}
+                  onChange={(e) =>
+                    setCritical((prev) => (prev ? { ...prev, enabled: e.target.checked } : prev))
+                  }
+                />
+                <span>
+                  <strong className="text-stone-100">Détection automatique</strong>
+                  <br />
+                  Protège immédiatement les conteneurs dont l'image ou le nom correspond, même sans
+                  label.
+                </span>
+              </label>
+              <label className="flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs text-stone-300">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-orange-500"
+                  checked={critical.inject_labels}
+                  onChange={(e) =>
+                    setCritical((prev) => (prev ? { ...prev, inject_labels: e.target.checked } : prev))
+                  }
+                />
+                <span>
+                  <strong className="text-stone-100">Déclarer dans les composes</strong>
+                  <br />
+                  Ajoute <code className="font-mono">guard.critical: "true"</code> aux composes
+                  enregistrés, déployés et aux définitions générées.
+                </span>
+              </label>
+            </div>
+
+            <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#2E2A27] text-stone-400">
+                  <tr>
+                    <th className="p-3 w-16">Actif</th>
+                    <th className="p-3 w-48">Type</th>
+                    <th className="p-3">Motifs (séparés par des virgules)</th>
+                    <th className="p-3 w-16 text-right">—</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#2E2A27]/60">
+                  {critical.categories.map((c) => (
+                    <tr key={c.id} className="align-top">
+                      <td className="p-3">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-orange-500"
+                          checked={c.enabled}
+                          onChange={(e) => updateCategory(c.id, { enabled: e.target.checked })}
+                        />
+                      </td>
+                      <td className="p-3">
+                        <input
+                          className={inputCls}
+                          value={c.label}
+                          onChange={(e) => updateCategory(c.id, { label: e.target.value })}
+                          placeholder="DNS"
+                        />
+                        <span className="mt-1 block font-mono text-[10px] text-stone-500">{c.id}</span>
+                      </td>
+                      <td className="p-3">
+                        <input
+                          className={`${inputCls} font-mono text-xs`}
+                          value={c.patterns}
+                          onChange={(e) => updateCategory(c.id, { patterns: e.target.value })}
+                          placeholder="adguard, pihole, technitium"
+                        />
+                      </td>
+                      <td className="p-3 text-right">
+                        <button
+                          onClick={() => removeCategory(c.id)}
+                          className={dangerBtn}
+                          title="Supprimer ce type"
+                          type="button"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <button onClick={addCategory} className={ghostBtn} type="button">
+                <Plus className="w-4 h-4" /> Ajouter un type
+              </button>
+              <p className="text-[11px] text-stone-500">
+                Un motif contenant <code className="font-mono">*</code> est un glob ; sinon il est
+                cherché en sous-chaîne (insensible à la casse).
+              </p>
+            </div>
+
+            {criticalMsg && <p className="mt-3 text-xs text-emerald-300">{criticalMsg}</p>}
+            {criticalError && <ErrorNote message={criticalError} />}
+          </>
+        )}
       </div>
     </div>
   );

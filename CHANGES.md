@@ -1,3 +1,34 @@
+## Version 0.9.40 (2026-11-29) — types critiques automatiques
+
+### 🛡 Réglages « Types de services critiques automatiques »
+
+Nouvelle section dans **Réglages Docker / Podman / Swarm** permettant de
+déclarer des familles de services critiques sans étiqueter chaque projet :
+
+| Type | Motifs par défaut |
+| :--- | :--- |
+| DNS | `adguard`, `pihole`, `technitium`, `coredns`, `unbound`, `powerdns`, `bind9`… |
+| Authentification | `authelia`, `authentik`, `keycloak`, `lldap`, `oauth2-proxy`, `zitadel`… |
+| Proxy / reverse proxy | `nginx-proxy-manager`, `traefik`, `caddy`, `haproxy`, `envoy`, `swag`… |
+| Cloudflare Tunnel | `cloudflared`, `cloudflare/cloudflared` |
+| Homelab Guard | `homelab-guard` |
+
+- **Détection automatique** : un conteneur dont l'image, le nom ou le service
+  correspond à un motif est traité comme `guard.critical` **immédiatement**,
+  même sans label (badge « Critique », double confirmation, blocage des mises à
+  jour automatiques). Fonctionne aussi sur les agents distants : les motifs
+  sont transmis à l'agent pour l'évaluation des stacks.
+- **Déclaration dans les composes** : le label `guard.critical: "true"` est
+  ajouté automatiquement (insertion textuelle, commentaires préservés) aux
+  composes **enregistrés, déployés, appliqués et générés**, pour les services
+  détectés. Les services déjà étiquetés ne sont pas modifiés.
+- Les deux comportements sont désactivables indépendamment. Les catégories,
+  libellés et motifs sont éditables et persistés en base ; bouton « Défauts »
+  pour restaurer la liste initiale. Les écritures sont réservées aux
+  administrateurs OIDC (ou libres quand OIDC est désactivé).
+- Un motif contenant `*` est un glob ; sinon la recherche est une sous-chaîne
+  insensible à la casse.
+
 ## Version 0.9.39 (2026-11-29) — éditeur de stacks
 
 ### 💾 Bouton « Enregistrer » dans l'éditeur de stack

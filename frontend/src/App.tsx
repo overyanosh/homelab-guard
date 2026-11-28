@@ -72,6 +72,7 @@ interface ContainerItem {
   guard: {
     enabled: boolean;
     critical: boolean;
+    critical_type?: string;
     group: string;
     update_mode: string;
     test_strategy: string;
@@ -1198,7 +1199,9 @@ export default function App() {
                               {c.guard.critical && (
                                 <span
                                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 text-[10px] font-semibold uppercase tracking-wide"
-                                  title="Service critique (guard.critical=true) : confirmation explicite requise pour toute action destructive, jamais mis à jour automatiquement."
+                                  title={`Service critique${
+                                    c.guard.critical_type ? ` — type ${c.guard.critical_type}` : ' (guard.critical=true)'
+                                  } : confirmation explicite requise pour toute action destructive, jamais mis à jour automatiquement.`}
                                 >
                                   <ShieldAlert className="w-3 h-3" /> Critique
                                 </span>

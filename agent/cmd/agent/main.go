@@ -23,6 +23,7 @@ import (
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/gorilla/websocket"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
+	"github.com/overyanosh/homelab-guard/backend/internal/criticaltypes"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
 	"github.com/overyanosh/homelab-guard/backend/internal/dockerops"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
@@ -30,7 +31,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.33"
+const agentVersion = "0.9.34"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -202,6 +203,21 @@ func criticalInStack(ctx context.Context, dockerCli *client.Client, stack string
 // disrupted without an explicit confirmation from the operator.
 func criticalRefusal(names []string) string {
 	return "service(s) critique(s) — confirmation explicite requise : " + strings.Join(names, ", ")
+}
+
+func uniqueStrings(in []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // resolveDockerHost returns the first reachable Docker/Podman socket. DOCKER_HOST
@@ -793,10 +809,38 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "critical_in_stack":
 		var req struct {
-			Name string `json:"name"`
+			Name     string   `json:"name"`
+			Patterns []string `json:"patterns"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
-		respPayload = map[string]any{"critical": criticalInStack(ctx, dockerCli, req.Name)}
+		names := criticalInStack(ctx, dockerCli, req.Name)
+		// Type-based detection: images/names matching the server's configured
+		// critical categories are protected even without the label.
+		if len(req.Patterns) > 0 {
+			list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
+			if err == nil {
+				for _, c := range list {
+					owner := strings.TrimSpace(c.Labels["guard.stack"])
+					if owner == "" {
+						owner = strings.TrimSpace(c.Labels["com.docker.compose.project"])
+					}
+					if !strings.EqualFold(owner, req.Name) {
+						continue
+					}
+					name := c.Labels["guard.service"]
+					if name == "" && len(c.Names) > 0 {
+						name = strings.TrimPrefix(c.Names[0], "/")
+					}
+					if name == "" {
+						continue
+					}
+					if criticaltypes.MatchPatterns(req.Patterns, append([]string{c.Image}, c.Names...)...) {
+						names = append(names, name)
+					}
+				}
+			}
+		}
+		respPayload = map[string]any{"critical": uniqueStrings(names)}
 	}
 
 	raw, _ := json.Marshal(respPayload)
