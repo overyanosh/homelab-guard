@@ -32,6 +32,42 @@ type StackInfo struct {
 	UpdatedAt string               `json:"updated_at,omitempty"`
 }
 
+// stackNameOfLabels returns the stack owning a container, falling back to the
+// native compose project label for stacks deployed outside Homelab Guard.
+func stackNameOfLabels(l map[string]string) string {
+	if v := strings.TrimSpace(l["guard.stack"]); v != "" {
+		return v
+	}
+	return strings.TrimSpace(l["com.docker.compose.project"])
+}
+
+// serviceNameOfLabels returns the compose service name, falling back to the
+// native compose service label and finally the container name.
+func serviceNameOfLabels(l map[string]string, names []string) string {
+	if v := strings.TrimSpace(l["guard.service"]); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(l["com.docker.compose.service"]); v != "" {
+		return v
+	}
+	if len(names) > 0 {
+		return strings.TrimPrefix(names[0], "/")
+	}
+	return ""
+}
+
+func serviceNameOfInspect(c dockerTypes.ContainerJSON) string {
+	if c.Config != nil {
+		if v := strings.TrimSpace(c.Config.Labels["guard.service"]); v != "" {
+			return v
+		}
+		if v := strings.TrimSpace(c.Config.Labels["com.docker.compose.service"]); v != "" {
+			return v
+		}
+	}
+	return strings.TrimPrefix(c.Name, "/")
+}
+
 // registerStackRoutes wires stack management: deploy a multi-service compose,
 // list deployed stacks and tear them down.
 func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
@@ -45,7 +81,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			return
 		}
 		for _, c := range list {
-			name := c.Labels["guard.stack"]
+			name := stackNameOfLabels(c.Labels)
 			if name == "" {
 				continue
 			}
@@ -54,10 +90,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 				info = &StackInfo{Name: name}
 				stacks[name] = info
 			}
-			svc := c.Labels["guard.service"]
-			if svc == "" {
-				svc = strings.TrimPrefix(c.Names[0], "/")
-			}
+			svc := serviceNameOfLabels(c.Labels, c.Names)
 			state := c.State
 			if state == "" {
 				state = c.Status
@@ -173,7 +206,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 		}
 		inspections := []dockerTypes.ContainerJSON{}
 		for _, c := range list {
-			if c.Labels["guard.stack"] != name {
+			if !strings.EqualFold(stackNameOfLabels(c.Labels), name) {
 				continue
 			}
 			if insp, ierr := dockerCli.ContainerInspect(r.Context(), c.ID); ierr == nil {
@@ -199,12 +232,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			}
 		}
 
-		rebuilt := composegen.FromStack(inspections, func(c dockerTypes.ContainerJSON) string {
-			if c.Config != nil {
-				return c.Config.Labels["guard.service"]
-			}
-			return ""
-		})
+		rebuilt := composegen.FromStack(inspections, serviceNameOfInspect)
 		rebuilt, _ = criticalCfg.Augment(rebuilt)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name": name, "yaml": rebuilt, "env": "", "env_exists": false,

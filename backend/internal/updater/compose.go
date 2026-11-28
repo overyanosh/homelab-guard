@@ -547,9 +547,11 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 			continue
 		}
 
-		// Recreate only containers owned by this stack.
+		// Recreate only containers owned by this stack. Stacks deployed outside
+		// Homelab Guard only carry the native compose project label, accepted here
+		// through stackOf.
 		if c, ok := existing[containerName]; ok {
-			if c.Labels["guard.stack"] != stackName {
+			if !strings.EqualFold(stackOf(c), stackName) {
 				res.Status = "failed"
 				res.Message = fmt.Sprintf("le nom %q est déjà utilisé par un conteneur hors stack", containerName)
 				results = append(results, res)

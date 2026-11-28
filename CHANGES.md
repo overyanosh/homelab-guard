@@ -1,3 +1,25 @@
+## Version 0.9.43 (2026-11-29) — stacks distantes hors labels `guard.*`
+
+### 🧩 Fallback sur les labels compose natifs
+
+Les projets déployés hors Homelab Guard ne portent que les labels natifs
+`com.docker.compose.project` / `com.docker.compose.service`, sans
+`guard.stack` / `guard.service`. C'est le cas sur `dockerbay` : l'agent ne
+remontait donc **aucune stack** (ou des stacks incomplètes).
+
+- `stacks_list` de l'agent utilise `com.docker.compose.project` et
+  `com.docker.compose.service` en repli ;
+- ouverture/édition d'une stack distante (`stack_compose`) : même repli, donc
+  les projets existants sont éditables et leur compose est reconstruit avec les
+  bons noms de services ;
+- `DeployStack` accepte la propriété `com.docker.compose.project` pour recréer
+  les conteneurs d'une stack existante ;
+- côté serveur local, la liste et l'édition des stacks appliquent le même repli ;
+- `critical_in_stack` et les noms de services utilisent aussi ces labels.
+
+Tests ajoutés pour `stackNameOf` / `serviceNameOf` (agent et serveur) et
+validation de bout en bout avec un agent connecté.
+
 ## Version 0.9.42 (2026-11-29) — pastille critique compacte
 
 ### 🛡 Badge « Critique » réduit à une icône

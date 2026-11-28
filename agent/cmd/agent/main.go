@@ -31,7 +31,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.35"
+const agentVersion = "0.9.36"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -168,6 +168,43 @@ func containerIsCritical(ctx context.Context, dockerCli *client.Client, id strin
 	return name, true
 }
 
+// stackNameOf returns the stack owning a container. Containers deployed outside
+// Homelab Guard only carry the native compose project label, so it is used as a
+// fallback (otherwise remote stacks would be empty).
+func stackNameOf(l map[string]string) string {
+	if v := strings.TrimSpace(l["guard.stack"]); v != "" {
+		return v
+	}
+	return strings.TrimSpace(l["com.docker.compose.project"])
+}
+
+// serviceNameOf returns the compose service name, falling back to the native
+// compose label and finally the container name.
+func serviceNameOf(l map[string]string, names []string) string {
+	if v := strings.TrimSpace(l["guard.service"]); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(l["com.docker.compose.service"]); v != "" {
+		return v
+	}
+	if len(names) > 0 {
+		return strings.TrimPrefix(names[0], "/")
+	}
+	return ""
+}
+
+func serviceNameOfInspect(c dockerTypes.ContainerJSON) string {
+	if c.Config != nil {
+		if v := strings.TrimSpace(c.Config.Labels["guard.service"]); v != "" {
+			return v
+		}
+		if v := strings.TrimSpace(c.Config.Labels["com.docker.compose.service"]); v != "" {
+			return v
+		}
+	}
+	return strings.TrimPrefix(c.Name, "/")
+}
+
 // criticalInStack lists the guard.critical containers belonging to a stack.
 func criticalInStack(ctx context.Context, dockerCli *client.Client, stack string) []string {
 	list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
@@ -178,17 +215,10 @@ func criticalInStack(ctx context.Context, dockerCli *client.Client, stack string
 	seen := map[string]struct{}{}
 	names := make([]string, 0)
 	for _, c := range list {
-		owner := strings.TrimSpace(c.Labels["guard.stack"])
-		if owner == "" {
-			owner = strings.TrimSpace(c.Labels["com.docker.compose.project"])
-		}
-		if !strings.EqualFold(owner, stack) || !labels.ParseDockerLabels(c.Labels).Critical {
+		if !strings.EqualFold(stackNameOf(c.Labels), stack) || !labels.ParseDockerLabels(c.Labels).Critical {
 			continue
 		}
-		name := c.Labels["guard.service"]
-		if name == "" && len(c.Names) > 0 {
-			name = strings.TrimPrefix(c.Names[0], "/")
-		}
+		name := serviceNameOf(c.Labels, c.Names)
 		if _, ok := seen[name]; ok || name == "" {
 			continue
 		}
@@ -683,7 +713,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 		}
 		byName := map[string]*stack{}
 		for _, c := range list {
-			name := strings.TrimSpace(c.Labels["guard.stack"])
+			name := stackNameOf(c.Labels)
 			if name == "" {
 				continue
 			}
@@ -692,10 +722,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 				st = &stack{Name: name}
 				byName[name] = st
 			}
-			service := c.Labels["guard.service"]
-			if service == "" && len(c.Names) > 0 {
-				service = strings.TrimPrefix(c.Names[0], "/")
-			}
+			service := serviceNameOf(c.Labels, c.Names)
 			containerName := ""
 			if len(c.Names) > 0 {
 				containerName = strings.TrimPrefix(c.Names[0], "/")
@@ -744,7 +771,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 		}
 		inspections := []dockerTypes.ContainerJSON{}
 		for _, c := range list {
-			if strings.TrimSpace(c.Labels["guard.stack"]) != req.Name {
+			if !strings.EqualFold(stackNameOf(c.Labels), req.Name) {
 				continue
 			}
 			if insp, ierr := dockerCli.ContainerInspect(ctx, c.ID); ierr == nil {
@@ -780,12 +807,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 		}
 
 		// 2) rebuild from the running containers
-		rebuilt := composegen.FromStack(inspections, func(c dockerTypes.ContainerJSON) string {
-			if c.Config != nil {
-				return c.Config.Labels["guard.service"]
-			}
-			return ""
-		})
+		rebuilt := composegen.FromStack(inspections, serviceNameOfInspect)
 		respPayload = map[string]any{
 			"name":       req.Name,
 			"yaml":       rebuilt,
@@ -820,17 +842,10 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 			list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
 			if err == nil {
 				for _, c := range list {
-					owner := strings.TrimSpace(c.Labels["guard.stack"])
-					if owner == "" {
-						owner = strings.TrimSpace(c.Labels["com.docker.compose.project"])
-					}
-					if !strings.EqualFold(owner, req.Name) {
+					if !strings.EqualFold(stackNameOf(c.Labels), req.Name) {
 						continue
 					}
-					name := c.Labels["guard.service"]
-					if name == "" && len(c.Names) > 0 {
-						name = strings.TrimPrefix(c.Names[0], "/")
-					}
+					name := serviceNameOf(c.Labels, c.Names)
 					if name == "" {
 						continue
 					}
