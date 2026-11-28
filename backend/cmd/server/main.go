@@ -28,6 +28,7 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 	"github.com/overyanosh/homelab-guard/backend/web"
+	"golang.org/x/crypto/ssh"
 )
 
 type ContainerSummary struct {
@@ -52,7 +53,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.43"
+const appVersion = "0.9.44"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -782,6 +783,11 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		// Public keys are no longer part of the general host list: they are
+		// returned only by the admin-only endpoint below.
+		for i := range hosts {
+			hosts[i].PublicKey = ""
+		}
 		writeJSON(w, http.StatusOK, hosts)
 	})
 
@@ -813,6 +819,36 @@ func main() {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+
+	mux.HandleFunc("GET /api/ssh/hosts/{id}/public-key", func(w http.ResponseWriter, r *http.Request) {
+		// Strictly admin-only: when OIDC is disabled there is no admin identity,
+		// so the key is never re-exposed (same policy as compose-file reads).
+		if !isAdminRequest(authProvider, r) {
+			http.Error(w, "affichage de la clé publique réservé aux administrateurs OIDC", http.StatusForbidden)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid host id", http.StatusBadRequest)
+			return
+		}
+		name, publicKey, err := dbStore.GetSSHHostPublicKey(id)
+		if err != nil || strings.TrimSpace(publicKey) == "" {
+			http.Error(w, "clé publique indisponible pour cet hôte", http.StatusNotFound)
+			return
+		}
+		fingerprint, err := sshPublicKeyFingerprint(publicKey)
+		if err != nil {
+			http.Error(w, "clé publique invalide : "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id":          id,
+			"name":        name,
+			"public_key":  publicKey,
+			"fingerprint": fingerprint,
+		})
 	})
 
 	mux.HandleFunc("GET /ws/ssh/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -990,6 +1026,16 @@ func main() {
 	addr := ":9015"
 	log.Printf("Homelab Guard Core listening on %s", addr)
 	log.Fatal(http.ListenAndServe(addr, authMiddleware(mux, authProvider)))
+}
+
+// sshPublicKeyFingerprint returns the SHA256 fingerprint of an authorized_keys
+// line, as displayed by ssh-keygen -lf.
+func sshPublicKeyFingerprint(publicKey string) (string, error) {
+	pk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(publicKey)))
+	if err != nil {
+		return "", err
+	}
+	return ssh.FingerprintSHA256(pk), nil
 }
 
 func getPVEClient(s *store.Store, rawID string) (*proxmox.Client, error) {

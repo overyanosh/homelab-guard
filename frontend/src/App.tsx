@@ -1036,7 +1036,7 @@ export default function App() {
             </div>
             {settingsTab === 'docker' && <DockerSettings />}
             {settingsTab === 'proxmox' && <ProxmoxSettings />}
-            {settingsTab === 'ssh' && <SshSettings />}
+            {settingsTab === 'ssh' && <SshSettings isAdmin={Boolean(auth.admin)} />}
             {settingsTab === 'ai' && <AiSettings />}
           </div>
         ) : (

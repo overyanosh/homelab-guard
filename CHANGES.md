@@ -1,3 +1,20 @@
+## Version 0.9.44 (2026-11-29) — clé publique SSH (admin)
+
+### 🔑 Réaffichage admin de la clé publique du bastion
+
+- `GET /api/ssh/hosts` **ne renvoie plus** `public_key` : la clé n'est plus
+  exposée dans la liste générale.
+- Nouvel endpoint `GET /api/ssh/hosts/{id}/public-key`, **strictement réservé
+  aux administrateurs OIDC** (`403` sinon, y compris quand OIDC est désactivé).
+  Il renvoie la clé et son empreinte `SHA256:...` (calculée côté serveur).
+- Bouton **« Clé publique »** sur chaque hôte enregistré, visible uniquement
+  pour un admin. Modale avec clé complète, empreinte, bouton **Copier** et
+  **Télécharger `.pub`**.
+- Le store lit uniquement `name` + `public_key` (pas de déchiffrement inutile
+  de la clé privée).
+- La réponse de **création** d'un hôte continue de renvoyer la clé une fois
+  (affichage initial), indépendamment de ce bouton.
+
 ## Version 0.9.43 (2026-11-29) — stacks distantes hors labels `guard.*`
 
 ### 🧩 Fallback sur les labels compose natifs

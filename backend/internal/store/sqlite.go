@@ -214,6 +214,15 @@ func (s *Store) GetSSHHost(id int64) (*SSHHost, error) {
 	return &h, nil
 }
 
+// GetSSHHostPublicKey returns only the name and public key of a host, without
+// decrypting the private key. Used by the admin-only "show public key" action.
+func (s *Store) GetSSHHostPublicKey(id int64) (name, publicKey string, err error) {
+	err = s.db.QueryRow(
+		`SELECT name, COALESCE(public_key, '') FROM ssh_hosts WHERE id = ?`, id,
+	).Scan(&name, &publicKey)
+	return name, publicKey, err
+}
+
 func (s *Store) ListSSHHosts() ([]SSHHost, error) {
 	rows, err := s.db.Query(`SELECT id, name, host, port, username, COALESCE(public_key, '') FROM ssh_hosts ORDER BY id`)
 	if err != nil {

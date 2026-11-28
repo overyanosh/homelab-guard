@@ -14,6 +14,8 @@ import {
   Box,
   Save,
   ShieldAlert,
+  Download,
+  X,
 } from 'lucide-react';
 
 const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
@@ -803,13 +805,20 @@ interface SshHost {
   host: string;
   port: number;
   username: string;
-  public_key?: string;
 }
 
-export function SshSettings() {
+interface ViewedSshKey {
+  name: string;
+  publicKey: string;
+  fingerprint: string;
+}
+
+export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
   const [hosts, setHosts] = useState<SshHost[]>([]);
   const [form, setForm] = useState({ name: '', host: '', port: 22, username: '' });
   const [createdKey, setCreatedKey] = useState<{ name: string; publicKey: string } | null>(null);
+  const [viewedKey, setViewedKey] = useState<ViewedSshKey | null>(null);
+  const [keyLoading, setKeyLoading] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -856,6 +865,45 @@ export function SshSettings() {
       return;
     }
     load();
+  };
+
+  const showKey = async (h: SshHost) => {
+    setError(null);
+    setKeyLoading(h.id);
+    try {
+      const res = await fetch(`/api/ssh/hosts/${h.id}/public-key`, { cache: 'no-store' });
+      const text = await res.text();
+      if (!res.ok) {
+        setError(text);
+        return;
+      }
+      const data = JSON.parse(text);
+      setViewedKey({
+        name: data.name || h.name,
+        publicKey: data.public_key || '',
+        fingerprint: data.fingerprint || '',
+      });
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setKeyLoading(null);
+    }
+  };
+
+  const downloadKey = () => {
+    if (!viewedKey) return;
+    const value = viewedKey.publicKey.endsWith('\n')
+      ? viewedKey.publicKey
+      : viewedKey.publicKey + '\n';
+    const blob = new Blob([value], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${viewedKey.name}.pub`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -966,16 +1014,89 @@ export function SshSettings() {
                   </td>
                   <td className="p-3 text-xs text-stone-300">{h.username}</td>
                   <td className="p-3 text-right">
-                    <button onClick={() => remove(h.id)} className={dangerBtn}>
-                      <Trash2 className="w-3.5 h-3.5" /> Supprimer
-                    </button>
+                    <div className="inline-flex items-center gap-2">
+                      {isAdmin && (
+                        <button
+                          onClick={() => showKey(h)}
+                          disabled={keyLoading === h.id}
+                          className={ghostBtn}
+                          title="Réafficher la clé publique (admin)"
+                        >
+                          {keyLoading === h.id ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <KeyRound className="w-3.5 h-3.5" />
+                          )}
+                          Clé publique
+                        </button>
+                      )}
+                      <button onClick={() => remove(h.id)} className={dangerBtn}>
+                        <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {!isAdmin && (
+          <p className="mt-3 text-[11px] text-stone-500">
+            L'affichage des clés publiques est réservé aux administrateurs OIDC.
+          </p>
+        )}
       </div>
+
+      {viewedKey && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setViewedKey(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[#2E2A27] bg-[#1C1A18] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 border-b border-[#2E2A27] p-4">
+              <div className="rounded-lg bg-orange-500/10 p-2 text-orange-500">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-stone-100">Clé publique — {viewedKey.name}</h3>
+                <p className="truncate font-mono text-[11px] text-stone-500">
+                  {viewedKey.fingerprint}
+                </p>
+              </div>
+              <button
+                onClick={() => setViewedKey(null)}
+                className="ml-auto text-stone-400 transition-colors hover:text-white"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <p className="mb-3 text-xs text-stone-400">
+                Ajoutez cette clé dans <code className="font-mono">~/.ssh/authorized_keys</code> de
+                l'utilisateur cible sur l'hôte.
+              </p>
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[#2E2A27] bg-[#121110] p-3 font-mono text-xs text-stone-200">
+                {viewedKey.publicKey}
+              </pre>
+              <p className="mt-3 text-[11px] text-stone-500">
+                Empreinte SHA256 : <span className="font-mono">{viewedKey.fingerprint}</span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#2E2A27] p-4">
+              <CopyButton text={viewedKey.publicKey} />
+              <button onClick={downloadKey} className={primaryBtn} type="button">
+                <Download className="w-4 h-4" /> Télécharger .pub
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
