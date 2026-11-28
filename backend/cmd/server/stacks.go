@@ -120,6 +120,36 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 		writeJSON(w, http.StatusOK, map[string]any{"stack": name, "services": results})
 	})
 
+	// Save the definition without touching the running containers. Deploying
+	// remains a separate, explicit action (POST /api/docker/stacks).
+	mux.HandleFunc("PUT /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSpace(r.PathValue("name"))
+		if name == "" {
+			http.Error(w, "stack name is required", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			YAML string `json:"yaml"`
+			Env  string `json:"env"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		if result := updater.ValidateCompose(req.YAML, req.Env); !result.Valid {
+			writeJSON(w, http.StatusBadRequest, result)
+			return
+		}
+		if err := dbStore.SaveStack(name, req.YAML, req.Env); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"stack": name, "saved": true, "source": "stored",
+			"env_exists": strings.TrimSpace(req.Env) != "",
+		})
+	})
+
 	mux.HandleFunc("GET /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		filesAllowed := isAdminRequest(authProvider, r)

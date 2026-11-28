@@ -295,6 +295,44 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		_, _ = w.Write(raw)
 	})
 
+	// PUT saves a remote stack definition server-side without deploying it.
+	mux.HandleFunc("PUT /api/nodes/{id}/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
+		nodeID, ok := nodeIDOf(r)
+		if !ok {
+			http.Error(w, "invalid node id", http.StatusBadRequest)
+			return
+		}
+		name := strings.TrimSpace(r.PathValue("name"))
+		if name == "" {
+			http.Error(w, "stack name is required", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			YAML string `json:"yaml"`
+			Env  string `json:"env"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		if result := updater.ValidateCompose(req.YAML, req.Env); !result.Valid {
+			writeJSON(w, http.StatusBadRequest, result)
+			return
+		}
+		if err := dbStore.SaveCompose(key(nodeID, "stack/"+name), req.YAML); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := dbStore.SaveComposeEnv(key(nodeID, "stack/"+name), req.Env); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"stack": name, "saved": true, "source": "stored",
+			"env_exists": strings.TrimSpace(req.Env) != "",
+		})
+	})
+
 	mux.HandleFunc("GET /api/nodes/{id}/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		nodeID, ok := nodeIDOf(r)
 		if !ok {

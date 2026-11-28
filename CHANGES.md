@@ -1,3 +1,19 @@
+## Version 0.9.39 (2026-11-29) — éditeur de stacks
+
+### 💾 Bouton « Enregistrer » dans l'éditeur de stack
+
+L'éditeur ne proposait que « Déployer la stack », ce qui recréait les
+conteneurs. Il dispose maintenant d'un bouton **Enregistrer** :
+
+- enregistre `docker-compose.yml` et `.env` dans la base Homelab Guard
+  **sans toucher aux conteneurs en cours** ;
+- utile pour préparer une modification, la relire, puis déployer plus tard ;
+- la source passe à `stored` et un message rappelle que le déploiement reste
+  une action explicite ;
+- disponible pour les stacks locales **et** distantes (agent) ;
+- validation du compose avant écriture (`409`/`400` en cas d'erreur), sans
+  confirmation critique puisqu'aucun service n'est interrompu.
+
 ## Version 0.9.38 (2026-11-28) — outillage & services critiques
 
 ### 🛡 Label `guard.critical` : protection des services vitaux

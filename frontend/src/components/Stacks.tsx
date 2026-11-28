@@ -9,6 +9,7 @@ import {
   FileText,
   Loader2,
   PlayCircle,
+  Save,
   AlertCircle,
 } from 'lucide-react';
 import { CodeEditor } from './CodeEditor';
@@ -256,7 +257,9 @@ export function StackEditor({
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [deploying, setDeploying] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [results, setResults] = useState<
     { service: string; container_name: string; status: string; message?: string; logs?: string }[] | null
   >(null);
@@ -268,6 +271,7 @@ export function StackEditor({
     setResults(null);
     setValidation(null);
     setSource(null);
+    setNotice(null);
     setTab('compose');
     if (!initialName) {
       setName('');
@@ -332,10 +336,47 @@ export function StackEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, validation]);
 
+  const save = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    setMsg(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`${base}/stacks/${encodeURIComponent(name.trim())}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ yaml: yamlDoc, env: envExists ? env : '' }),
+      });
+      const text = await res.text();
+      if (res.ok) {
+        setSource('stored');
+        setNotice(
+          'Définition enregistrée. Les conteneurs en cours ne sont pas modifiés — utilisez « Déployer la stack » pour appliquer.'
+        );
+      } else {
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && Array.isArray(parsed.errors)) {
+            setValidation(parsed);
+            setMsg('Compose invalide — corrigez les erreurs signalées.');
+          } else {
+            setMsg(parsed.message || text);
+          }
+        } catch {
+          setMsg(text);
+        }
+      }
+    } catch (err) {
+      setMsg(String(err));
+    }
+    setSaving(false);
+  };
+
   const deploy = async () => {
     if (!name.trim()) return;
     setDeploying(true);
     setMsg(null);
+    setNotice(null);
     setResults(null);
     try {
       const url = `${base}/stacks`;
@@ -545,11 +586,33 @@ export function StackEditor({
           <p className="text-xs text-stone-500">
             Chaque service devient un conteneur, étiqueté <code className="font-mono">guard.stack</code>.
           </p>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {notice && (
+              <span className="max-w-sm text-xs text-emerald-300">{notice}</span>
+            )}
             {msg && <span className="text-xs text-red-300">{msg}</span>}
+            {initialName && (
+              <button
+                onClick={save}
+                disabled={saving || deploying || validating || invalid || !name.trim()}
+                title={
+                  invalid
+                    ? 'Corrigez les erreurs de validation avant d’enregistrer'
+                    : 'Enregistrer la définition sans recréer les conteneurs'
+                }
+                className="inline-flex items-center gap-2 rounded-lg bg-[#2E2A27] px-4 py-2 text-sm font-medium text-stone-200 transition-colors hover:bg-[#3a3531] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                {saving ? 'Enregistrement...' : 'Enregistrer'}
+              </button>
+            )}
             <button
               onClick={deploy}
-              disabled={deploying || validating || invalid || !name.trim()}
+              disabled={deploying || saving || validating || invalid || !name.trim()}
               title={invalid ? 'Corrigez les erreurs de validation avant de déployer' : 'Déployer la stack'}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
