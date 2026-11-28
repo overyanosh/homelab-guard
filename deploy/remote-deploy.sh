@@ -92,6 +92,17 @@ case "$MODE" in
 
   full)
     [[ -n "$MASTER_KEY" ]] || { echo "MASTER_KEY is required for mode=full"; exit 1; }
+    # Refuse to silently change the key: stored secrets would become unreadable.
+    EXISTING_KEY="$(remote "docker inspect homelab-guard --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^MASTER_KEY=//p'" | tr -d '\r' || true)"
+    if [ -n "$EXISTING_KEY" ] && [ "$EXISTING_KEY" != "$MASTER_KEY" ]; then
+      echo "ATTENTION: le MASTER_KEY fourni diffère de celui du conteneur existant."
+      echo "  Les secrets stockés (clés SSH, jetons Proxmox) deviendraient illisibles."
+      if [ "${FORCE_KEY_CHANGE:-0}" != "1" ]; then
+        echo "  Utilisez la clé existante, ou FORCE_KEY_CHANGE=1 pour forcer."
+        exit 1
+      fi
+      echo "  FORCE_KEY_CHANGE=1: poursuite malgré le changement de clé."
+    fi
     echo "==> Building server image locally"
     podman build -q -t homelab-guard:remote -f "$REPO_DIR/Dockerfile" "$REPO_DIR"
     echo "==> Transferring image to $TARGET"

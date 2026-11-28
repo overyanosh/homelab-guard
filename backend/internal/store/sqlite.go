@@ -405,3 +405,34 @@ func (s *Store) DeleteComposeEnv(service string) error {
 	_, err := s.db.Exec(`DELETE FROM compose_env WHERE service = ?`, service)
 	return err
 }
+
+// CountUndecryptableSecrets reports how many stored secrets cannot be decrypted
+// with the current vault key (wrong MASTER_KEY), without revealing anything.
+func (s *Store) CountUndecryptableSecrets() int {
+	bad := 0
+	rows, err := s.db.Query(`SELECT encrypted_private_key FROM ssh_hosts`)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var enc string
+			if rows.Scan(&enc) == nil {
+				if _, derr := s.vault.Decrypt(enc); derr != nil {
+					bad++
+				}
+			}
+		}
+	}
+	rows2, err := s.db.Query(`SELECT encrypted_secret FROM proxmox_clusters`)
+	if err == nil {
+		defer rows2.Close()
+		for rows2.Next() {
+			var enc string
+			if rows2.Scan(&enc) == nil {
+				if _, derr := s.vault.Decrypt(enc); derr != nil {
+					bad++
+				}
+			}
+		}
+	}
+	return bad
+}

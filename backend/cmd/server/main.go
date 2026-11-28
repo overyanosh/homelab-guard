@@ -54,7 +54,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.36"
+const appVersion = "0.9.37"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -67,6 +67,11 @@ func main() {
 	dbStore, err := store.NewStore("/data/homelab-guard.db", vault)
 	if err != nil {
 		log.Fatalf("SQLite store error: %v", err)
+	}
+
+	if bad := dbStore.CountUndecryptableSecrets(); bad > 0 {
+		log.Printf("WARNING: %d stored secret(s) cannot be decrypted with the current MASTER_KEY "+
+			"(SSH keys / Proxmox tokens). Check that the container uses the same MASTER_KEY as when they were saved.", bad)
 	}
 
 	dockerCli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
@@ -746,7 +751,8 @@ func main() {
 		}
 		host, err := dbStore.GetSSHHost(id)
 		if err != nil {
-			http.Error(w, "ssh host not found", http.StatusNotFound)
+			log.Printf("ssh: host %d unavailable: %v", id, err)
+			http.Error(w, "ssh host unavailable: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		ws, err := wsUpgrader.Upgrade(w, r, nil)

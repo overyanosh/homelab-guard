@@ -1,3 +1,21 @@
+## Version 0.9.37 (2026-11-28) — local uniquement
+
+### 🔑 Bastion SSH « 404 » : MASTER_KEY erroné + garde-fous
+
+Symptôme : `ws://…/ws/ssh/1` → **404** (`ssh host not found`). En réalité la clé
+privée stockée **ne se déchiffrait pas** : le conteneur NAS tournait avec le
+`MASTER_KEY` de l'instance locale (`d6f5…`) au lieu du sien (`e4aa…`).
+
+- Redéploiement du NAS avec le **bon** `MASTER_KEY` (les secrets redeviennent
+  lisibles).
+- Au démarrage, l'application **compte les secrets indéchiffrables** et avertit :
+  `WARNING: N stored secret(s) cannot be decrypted with the current MASTER_KEY`.
+- Le handler SSH renvoie désormais un **500 explicite**
+  (`ssh host unavailable: decrypt ssh key: …`) au lieu d'un 404 trompeur, et
+  journalise l'erreur.
+- `deploy/remote-deploy.sh` **refuse** de changer le `MASTER_KEY` d'un conteneur
+  existant (sauf `FORCE_KEY_CHANGE=1`) pour éviter cette perte d'accès.
+
 ## Version 0.9.36 (2026-11-28) — local uniquement
 
 ### 🔎 Bastion SSH : erreurs visibles au lieu de « [Disconnected] »
