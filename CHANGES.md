@@ -1,3 +1,24 @@
+## Version 0.9.35 (2026-11-28) — local uniquement
+
+### 🖥 Terminal SSH : plein écran et programmes plein-écran (nano, vi, htop)
+
+- **Hauteur** : le terminal ne faisait que 460 px. Il occupe désormais la hauteur
+  restante de la fenêtre (`calc(100vh - 210px)`, minimum 280 px) et se
+  redimensionne avec la fenêtre (`ResizeObserver` + `FitAddon`).
+- **Taille du PTY** : elle était **figée à 40×120** et jamais transmise. Le client
+  envoie maintenant un message de contrôle `{"type":"resize","cols":…,"rows":…}`
+  (frame **texte**) à l'ouverture et à chaque changement de taille ; les frappes
+  clavier restent en frames **binaires**. Le serveur applique
+  `session.WindowChange(rows, cols)`.
+- `TERM=xterm-256color` (déjà via `RequestPty`), scrollback 5000, thème aligné sur
+  le design system.
+- Sans cette propagation, `nano`/`vi` dessinaient avec un buffer de mauvaise
+  taille (artefacts d'affichage).
+
+Vérifié de bout en bout (client WebSocket réel → agent SSH → NAS) :
+`stty size` renvoie **`30 100`**, puis **`50 132`**, puis **`24 80`** après chaque
+resize.
+
 ## Version 0.9.34 (2026-11-28)
 
 ### 🔧 Authentik : `invalid_request` au clic sur « Se connecter »
