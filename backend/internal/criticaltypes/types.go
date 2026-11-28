@@ -53,8 +53,8 @@ func Defaults() Config {
 				Label:   "Authentification",
 				Enabled: true,
 				Patterns: []string{
-					"authelia", "authentik", "keycloak", "lldap", "kanidm",
-					"oauth2-proxy", "zitadel", "dexidp", "casdoor",
+					"authelia", "authentik", "goauthentik", "keycloak", "lldap",
+					"kanidm", "oauth2-proxy", "zitadel", "dexidp", "casdoor",
 				},
 			},
 			{
@@ -198,11 +198,64 @@ func MatchPatterns(patterns []string, parts ...string) bool {
 }
 
 func matchOne(pattern, part string) bool {
+	tokens := tokenize(part)
 	if strings.Contains(pattern, "*") {
 		if ok, err := path.Match(pattern, part); err == nil && ok {
 			return true
 		}
+		for _, token := range tokens {
+			if ok, err := path.Match(pattern, token); err == nil && ok {
+				return true
+			}
+		}
 		return false
 	}
-	return strings.Contains(part, pattern)
+	for _, token := range tokens {
+		if tokenMatches(pattern, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// tokenMatches compares the pattern to a hyphen-delimited component sequence.
+// "squid" matches "my-squid-proxy" and "squid", but not "squidfunk".
+// "homelab-guard" matches "homelab-guard-agent". Multi-part patterns must match
+// consecutive components.
+func tokenMatches(pattern, token string) bool {
+	patternParts := strings.Split(pattern, "-")
+	tokenParts := strings.Split(token, "-")
+	if len(patternParts) == 1 {
+		for _, part := range tokenParts {
+			if part == pattern {
+				return true
+			}
+		}
+		return false
+	}
+	for i := 0; i+len(patternParts) <= len(tokenParts); i++ {
+		match := true
+		for j := range patternParts {
+			if tokenParts[i+j] != patternParts[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+// tokenize splits an image reference or container name on the delimiters used
+// by Docker, keeping hyphens inside a token so "nginx-proxy-manager" stays one
+// component while "adguard/adguardhome:v1" becomes adguard, adguardhome, v1.
+func tokenize(part string) []string {
+	return strings.FieldsFunc(part, func(r rune) bool {
+		if r == '-' {
+			return false
+		}
+		return !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9')
+	})
 }

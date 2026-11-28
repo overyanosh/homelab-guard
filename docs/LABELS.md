@@ -61,13 +61,23 @@ service compose**.
 | Type | Motifs par défaut |
 | :--- | :--- |
 | DNS | `adguard`, `adguardhome`, `pihole`, `pi-hole`, `technitium`, `coredns`, `unbound`, `powerdns`, `dnsmasq`, `bind9`, `knot` |
-| Authentification | `authelia`, `authentik`, `keycloak`, `lldap`, `kanidm`, `oauth2-proxy`, `zitadel`, `dexidp`, `casdoor` |
+| Authentification | `authelia`, `authentik`, `goauthentik`, `keycloak`, `lldap`, `kanidm`, `oauth2-proxy`, `zitadel`, `dexidp`, `casdoor` |
 | Proxy / reverse proxy | `nginx-proxy-manager`, `nginxproxymanager`, `traefik`, `caddy`, `haproxy`, `envoy`, `swag`, `nginx-proxy`, `squid` |
 | Cloudflare Tunnel | `cloudflared`, `cloudflare/cloudflared` |
 | Homelab Guard | `homelab-guard` |
 
-Un motif contenant `*` est interprété comme un glob (`*dns*`) ; sinon c'est une
-sous-chaîne.
+Un motif est comparé aux **composants** de l'image et du nom, découpés sur
+`/`, `.`, `:`, `_` puis sur les tirets. Il doit correspondre à un composant
+complet ou à une suite contiguë de composants :
+
+- `squid` correspond à `sameersbn/squid` et `my-squid-proxy`, mais **pas** à
+  `squidfunk` (le wiki `squidfunk/mkdocs-material` n'est donc pas critique) ;
+- `swag` correspond à `linuxserver/swag`, mais pas à `swaggerapi/swagger-ui` ;
+- `traefik` correspond à `traefik-v3` ;
+- `homelab-guard` correspond à `homelab-guard-agent`.
+
+Les motifs contenant `*` restent des globs (`*dns*`, `squid*`), appliqués au
+nom complet et à chaque composant.
 
 ### Deux effets, activables séparément
 

@@ -597,8 +597,9 @@ export function DockerSettings() {
                 <Plus className="w-4 h-4" /> Ajouter un type
               </button>
               <p className="text-[11px] text-stone-500">
-                Un motif contenant <code className="font-mono">*</code> est un glob ; sinon il est
-                cherché en sous-chaîne (insensible à la casse).
+                Un motif avec <code className="font-mono">*</code> est un glob ; sinon il doit
+                correspondre à un composant complet (image/nom découpés sur{' '}
+                <code className="font-mono">/ . : _ -</code>), pas à une sous-chaîne arbitraire.
               </p>
             </div>
 

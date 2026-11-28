@@ -12,11 +12,16 @@ func TestDefaultsMatch(t *testing.T) {
 		{"pihole/pihole:latest", "pihole", "dns", true},
 		{"ghcr.io/goauthentik/server:2026.5", "authentik-server", "auth", true},
 		{"authelia/authelia:latest", "authelia", "auth", true},
-		{"traefik:v3", "traefik", "proxy", true},
+		{"traefik:v3", "traefik-v3", "proxy", true},
+		{"sameersbn/squid:3.5", "squid", "proxy", true},
+		{"lscr.io/linuxserver/swag:latest", "swag", "proxy", true},
 		{"cloudflare/cloudflared:latest", "cloudflared", "cloudflared", true},
 		{"localhost/homelab-guard:latest", "homelab-guard", "homelab-guard", true},
+		{"localhost/homelab-guard-agent:latest", "homelab-guard-agent", "homelab-guard", true},
 		{"nginx:alpine", "web", "", false},
 		{"postgres:16", "db", "", false},
+		{"squidfunk/mkdocs-material:latest", "wiki_urgence", "", false},
+		{"swaggerapi/swagger-ui:latest", "swagger", "", false},
 	}
 	for _, tc := range cases {
 		cat, ok := cfg.Match(tc.image, tc.name)
@@ -48,6 +53,29 @@ func TestGlobPattern(t *testing.T) {
 	}
 	if MatchPatterns([]string{"dns*"}, "my-dns-server") {
 		t.Fatal("glob without leading star should not match mid-string")
+	}
+}
+
+func TestTokenBoundaries(t *testing.T) {
+	cases := []struct {
+		pattern, part string
+		want          bool
+	}{
+		{"squid", "squidfunk/mkdocs-material", false},
+		{"squid", "sameersbn/squid:3.5", true},
+		{"squid", "my-squid-proxy", true},
+		{"swag", "swaggerapi/swagger-ui", false},
+		{"swag", "linuxserver/swag", true},
+		{"traefik", "traefik-v3", true},
+		{"authentik", "authentik-server", true},
+		{"knot", "knot-resolver", true},
+		{"adguard", "adguard-master", true},
+		{"adguard", "adguardhome", false},
+	}
+	for _, tc := range cases {
+		if got := matchOne(tc.pattern, tc.part); got != tc.want {
+			t.Fatalf("matchOne(%q, %q) = %v, want %v", tc.pattern, tc.part, got, tc.want)
+		}
 	}
 }
 

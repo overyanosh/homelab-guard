@@ -1,3 +1,36 @@
+## Version 0.9.41 (2026-11-29) — faux positifs des types critiques
+
+### 🎯 Correspondance par composants (plus de sous-chaîne arbitraire)
+
+La détection `guard.critical` automatique comparait les motifs en **sous-chaîne**
+brute : `squid` matchait `squidfunk/mkdocs-material`, donc le wiki MkDocs était
+considéré comme critique. La règle est maintenant :
+
+- découpage de l'image/nom sur `/`, `.`, `:`, `_`, puis sur les `-` ;
+- correspondance d'un **composant complet** ou d'une **suite contiguë** de
+  composants ;
+- les globs `*` restent disponibles.
+
+Résultats :
+
+| Image / nom | Motif | Critique |
+| :--- | :--- | :--- |
+| `squidfunk/mkdocs-material` | `squid` | ❌ non (corrigé) |
+| `swaggerapi/swagger-ui` | `swag` | ❌ non (corrigé) |
+| `sameersbn/squid` | `squid` | ✅ oui |
+| `linuxserver/swag` | `swag` | ✅ oui |
+| `traefik-v3` | `traefik` | ✅ oui |
+| `homelab-guard-agent` | `homelab-guard` | ✅ oui |
+| `authentik-server` | `authentik` | ✅ oui |
+| `knot-resolver` | `knot` | ✅ oui |
+
+- Ajout du motif `goauthentik` (image `ghcr.io/goauthentik/server`).
+- Tests anti-faux-positifs ajoutés (`squidfunk`, `swaggerapi`, `adguardhome`
+  vs `adguard`, etc.).
+- Les réglages éventuellement personnalisés restent valables ; seuls les motifs
+  qui reposaient sur une sous-chaîne au milieu d'un mot doivent être ajustés
+  (utiliser `*motif*` si nécessaire).
+
 ## Version 0.9.40 (2026-11-29) — types critiques automatiques
 
 ### 🛡 Réglages « Types de services critiques automatiques »
