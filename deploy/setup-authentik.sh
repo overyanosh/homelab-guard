@@ -27,12 +27,19 @@ API="${AUTHENTIK_URL%/}/api/v3"
 AUTH=(-H "Authorization: Bearer ${AUTHENTIK_TOKEN}" -H "Content-Type: application/json")
 
 api() { # api METHOD PATH [BODY]
-  local method="$1" path="$2" body="${3:-}"
+  local method="$1" path="$2" body="${3:-}" out rc
   if [ -n "$body" ]; then
-    curl -fsS -X "$method" "${AUTH[@]}" -d "$body" "${API}${path}"
+    out=$(curl -sS -X "$method" "${AUTH[@]}" -d "$body" -w '\n%{http_code}' "${API}${path}") || true
   else
-    curl -fsS -X "$method" "${AUTH[@]}" "${API}${path}"
+    out=$(curl -sS -X "$method" "${AUTH[@]}" -w '\n%{http_code}' "${API}${path}") || true
   fi
+  rc="${out##*$'\n'}"
+  out="${out%$'\n'*}"
+  if [ "$rc" != "200" ] && [ "$rc" != "201" ] && [ "$rc" != "204" ]; then
+    echo "ERREUR ${method} ${path} -> HTTP ${rc}: ${out}" >&2
+    return 1
+  fi
+  printf '%s' "$out"
 }
 
 echo "==> Authentik: ${API}"
@@ -70,16 +77,20 @@ else
 fi
 
 # --- 3. default flows + scope mappings -------------------------------------
-AUTH_FLOW=$(api GET "/flows/instances/?slug=default-provider-authorization-explicit-consent" | jq -r '.results[0].pk')
-INVALIDATION_FLOW=$(api GET "/flows/instances/?slug=default-provider-invalidation-flow" | jq -r '.results[0].pk')
-[ -n "$AUTH_FLOW" ] && [ "$AUTH_FLOW" != "null" ] || { echo "flow d'autorisation introuvable"; exit 1; }
+AUTH_FLOW=$(api GET "/flows/instances/?slug=default-provider-authorization-explicit-consent" | jq -r '.results[0].pk // empty')
+[ -n "$AUTH_FLOW" ] || AUTH_FLOW=$(api GET "/flows/instances/?designation=authorization&page_size=1" | jq -r '.results[0].pk // empty')
+INVALIDATION_FLOW=$(api GET "/flows/instances/?slug=default-invalidation-flow" | jq -r '.results[0].pk // empty')
+[ -n "$INVALIDATION_FLOW" ] || INVALIDATION_FLOW=$(api GET "/flows/instances/?designation=invalidation&page_size=1" | jq -r '.results[0].pk // empty')
+[ -n "$AUTH_FLOW" ] || { echo "flow d'autorisation introuvable"; exit 1; }
+[ -n "$INVALIDATION_FLOW" ] || { echo "flow d'invalidation introuvable"; exit 1; }
 
 DEFAULT_MAPPINGS=$(api GET "/propertymappings/provider/scope/?page_size=200" \
   | jq -c '[.results[] | select(.name | test("OpenID|OAuth Mapping")) | .pk]')
 MAPPINGS=$(echo "$DEFAULT_MAPPINGS" | jq -c --arg pk "$MAPPING_PK" '. + [$pk] | unique')
 
+# Since Authentik 2024.10 each redirect URI is an object {matching_mode,url}.
 REDIRECTS=$(jq -nc --arg u "${GUARD_URL%/}/auth/callback" --arg extra "$EXTRA_REDIRECTS" \
-  '[ $u ] + ($extra | split(",") | map(select(length>0)))')
+  '([ $u ] + ($extra | split(",") | map(select(length>0)))) | map({matching_mode:"strict", url:.})')
 
 # --- 4. provider ------------------------------------------------------------
 PROVIDER_PK=$(api GET "/providers/oauth2/?name=${PROVIDER_NAME}" | jq -r '.results[0].pk // empty')

@@ -1,3 +1,23 @@
+## Version 0.9.33 (2026-11-28) — configuration Authentik
+
+### 🔑 Intégration Authentik réalisée
+
+- Groupes **`homelab_guard_admin`** et **`homelab_guard_user`** créés.
+- Scope mapping **`groups`** créé (`return {"groups": [group.name …]}`).
+- Provider OIDC **confidentiel** + application **`homelab-guard`** :
+  - issuer `https://sso.lebas.me/application/o/homelab-guard/`
+  - redirects `http://192.168.0.6:9015/auth/callback` et
+    `http://192.168.0.120:9015/auth/callback`
+  - scopes `openid profile email groups`, claims dans l'id_token.
+- OIDC **activé** sur l'instance locale et sur le NAS : `/auth/config →
+  enabled:true`, API → **401** sans session, `/auth/login` → 302 avec PKCE.
+- `deploy/.env` (600) et `~/.config/homelab-guard/oidc.env` (600) contiennent la
+  configuration.
+
+**⚠️ Prérequis** : les deux groupes sont **vides**. Tant qu'aucun compte n'y est
+ajouté, la connexion est refusée (403) — ajouter l'utilisateur au groupe
+`homelab_guard_admin` dans Authentik (Directory → Groups → Add existing user).
+
 ## Version 0.9.32 (2026-11-28) — local uniquement
 
 ### 🔐 Accès aux fichiers compose/.env réservé aux administrateurs OIDC
