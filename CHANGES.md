@@ -1,3 +1,29 @@
+## Version 0.9.38 (2026-11-28) — outillage
+
+### 🏷 `deploy/add-guard-labels.py` : labels `guard.*` en masse
+
+Utilitaire idempotent pour annoter des composes existants (utile pour des
+projets déployés hors Homelab Guard) :
+
+```bash
+python3 deploy/add-guard-labels.py /srv/stacks            # simulation
+python3 deploy/add-guard-labels.py --apply /srv/stacks    # application
+```
+
+- Ajoute `guard.enable`, `guard.stack` (= projet compose), `guard.service`,
+  `guard.group`, `guard.update.mode=notify`, `guard.update.schedule` (décalé par
+  projet), `guard.test.strategy=healthcheck`, `guard.test.timeout=120s`,
+  `guard.ai.context`, `guard.backup.pre-update`.
+- Préserve les commentaires (insertion textuelle), gère les labels en **liste**
+  ou en **map**, ne touche pas aux services déjà annotés.
+- **Sauvegarde** chaque fichier (`*.guard-bak-<horodatage>`) et **valide le YAML**
+  avant/après (restauration implicite : rien n'est écrit si le résultat est
+  invalide).
+
+Appliqué sur le NAS : **25 composes annotés** (`/volume1/Docker`), 25 sauvegardes,
+`docker compose config` valide sur les 26 projets. Les labels ne prennent effet
+qu'à la **recréation** des conteneurs (`docker compose up -d`).
+
 ## Version 0.9.37 (2026-11-28) — local uniquement
 
 ### 🔑 Bastion SSH « 404 » : MASTER_KEY erroné + garde-fous
