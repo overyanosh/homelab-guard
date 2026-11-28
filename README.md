@@ -11,6 +11,32 @@
 * **🔐 WebUI SSH Bastion & Key Vault**: Browser-based terminal (`xterm.js`) backed by an encrypted Ed25519 key vault—zero passwords, zero private keys exposed to the client browser.
 * **🤖 Autonomous AI Ops Agent**: OpenAI-compatible agent (supports local **Ollama / LiteLLM**, OpenRouter, OpenAI) capable of generating `docker-compose.yml` stacks, managing `guard.*` labels, and running isolated non-regression tests before promoting container updates.
 
+## 📚 Documentation
+
+| Sujet | Fichier |
+|---|---|
+| **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
+| Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
+| Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
+| Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
+| Design system (Industrial Vigilance) | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
+
+### 🔐 Lecture des fichiers compose et sécurité
+
+Homelab Guard lit le `docker-compose.yml` et le `.env` d'origine **uniquement si
+le répertoire des composes est monté en lecture seule** :
+
+```bash
+-v /srv/stacks:/host/srv/stacks:ro
+-e GUARD_HOST_ROOT=/host
+```
+
+Sans ce montage, le compose est **reconstruit depuis les conteneurs** (secrets
+masqués, `.env` indisponible). Un `.env` contient des secrets en clair : activez
+**OIDC** si l'instance est accessible hors de votre réseau de confiance, et ne
+montez **jamais** le répertoire des données. Détails et bonnes pratiques :
+[`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md).
+
 ## 🚀 Quickstart
 
 ```bash

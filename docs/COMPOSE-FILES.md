@@ -1,0 +1,204 @@
+# Fichiers compose, `.env` et données : résolution et bonnes pratiques
+
+Homelab Guard lit-il le `docker-compose.yml` et le `.env` d'un projet déployé sur
+l'hôte ? **Cela dépend de ce que le conteneur peut voir.**
+
+Par défaut, le conteneur Homelab Guard ne dispose que du **socket Docker**
+(`/var/run/docker.sock`). Docker n'expose aucune API pour lire des fichiers : un
+chemin comme `/volume1/Docker/hermes/docker-compose.yml` **n'existe pas** dans le
+conteneur. Un pont est donc nécessaire — et il est **optionnel**.
+
+---
+
+## 1. Ordre de résolution
+
+Lorsqu'on ouvre le compose d'un conteneur (ou d'une stack), Homelab Guard essaie
+successivement :
+
+| # | Source | Condition | Résultat |
+|---|--------|-----------|----------|
+| 1 | **Définition enregistrée** | Le compose a été créé/édité depuis Homelab Guard (table SQLite) | `source: stored` — fichier + `.env` exacts |
+| 2 | **Fichiers d'origine** | Labels `com.docker.compose.project.*` présents **et** chemin lisible (montage `GUARD_HOST_ROOT`) | `source: filesystem` — `docker-compose.yml` + `.env` réels |
+| 3 | **Reconstruction** | Aucune des deux sources précédentes | `source: generated` — compose reconstruit depuis les conteneurs |
+
+> **Point clé : il y a toujours une résolution.** Sans montage (ni définition
+> enregistrée), le compose est **reconstruit** depuis les conteneurs en cours :
+> `image`, `container_name`, `restart`, `ports` (dédupliqués), `environment`,
+> `labels` (dont `guard.*`), `command`, `entrypoint`, `volumes`.
+>
+> Cette reconstruction est **dégradée** : les **secrets sont masqués** (`***`) et
+> le **`.env` d'origine n'est pas disponible** (les conteneurs ne contiennent que
+> les valeurs déjà résolues). Ne redéployez pas un compose reconstruit sans
+> ressaisir les secrets.
+
+L'interface indique la source dans la modale :
+
+- 🟢 *« Définition lue depuis les fichiers d'origine »* (`filesystem`)
+- 🟠 *« Compose reconstruit depuis les conteneurs ; le .env d'origine n'est pas
+  disponible »* (`generated`)
+- aucune bannière : définition enregistrée (`stored`)
+
+Vérifiable par API :
+
+```bash
+curl -s http://<guard>:9015/api/docker/stacks/<stack> | jq '{source, env_exists}'
+curl -s http://<guard>:9015/api/docker/containers/<id>/compose | jq '{service, source}'
+```
+
+### Activer la lecture des fichiers d'origine
+
+Montez **uniquement** le répertoire des composes, en lecture seule, et indiquez
+le point de montage :
+
+```bash
+# hôte : /srv/stacks/<projet>/{docker-compose.yml,.env}
+-v /srv/stacks:/host/srv/stacks:ro
+-e GUARD_HOST_ROOT=/host
+```
+
+Les chemins des labels (`/srv/stacks/hermes/docker-compose.yml`) sont traduits en
+`/host/srv/stacks/hermes/docker-compose.yml`.
+
+Avec le script de déploiement :
+
+```bash
+COMPOSE_DIR=/srv/stacks SSH_KEY=... ./deploy/remote-deploy.sh full user@host
+COMPOSE_DIR=/docker     SSH_KEY=... ./deploy/remote-deploy.sh agent user@host
+```
+
+L'agent distant suit exactement la même logique (`compose_get`, `stack_compose`),
+avec son propre `GUARD_HOST_ROOT`.
+
+---
+
+## 2. Note de sécurité
+
+Monter un répertoire de composes expose **de fait** son contenu à la console.
+
+### Ce que cela implique
+
+- Les fichiers `.env` contiennent souvent des **secrets en clair** (mots de passe,
+  clés API, secrets OIDC). Une fois le montage actif, ces valeurs sont **affichées
+  dans l'interface** aux utilisateurs authentifiés.
+- Le montage doit être **`ro`** (lecture seule) : Homelab Guard n'écrit jamais
+  dans ces fichiers.
+- Homelab Guard lit les fichiers **avec les droits du conteneur** : ne montez pas
+  de chemins contenant des données que la console ne doit pas voir.
+
+### Mesures à prendre
+
+1. **Protéger l'accès à la console.** Si l'instance est joignable au-delà de votre
+   réseau de confiance, activez **OIDC** (`OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+   `OIDC_CLIENT_SECRET`, éventuellement `OIDC_ALLOWED_DOMAINS`). Sans
+   authentification, toute personne atteignant le port 9015 peut lire les `.env`.
+2. **Restreindre le montage au strict nécessaire.** Un répertoire de composes,
+   pas `/` :
+
+   ```bash
+   # ✅ bien
+   -v /srv/stacks:/host/srv/stacks:ro
+   # ❌ à éviter (tout le système de fichiers)
+   -v /:/host:ro
+   ```
+
+3. **Séparer composes et données** (voir §3) : les données métier n'ont aucune
+   raison d'être lisibles par la console.
+4. **Ne pas committer les `.env`.** Gardez-les en `chmod 600`, hors dépôt Git.
+5. Rappel : monter `/var/run/docker.sock` donne déjà un pouvoir **équivalent root**
+   sur l'hôte. Le montage `ro` des composes n'ajoute qu'un accès en lecture, mais
+   il révèle des secrets : traitez l'instance comme un **coffre-fort**.
+
+---
+
+## 3. Bonnes pratiques : composes d'un côté, données de l'autre
+
+### Arborescence recommandée
+
+```
+/srv/
+├── stacks/                     ← MONTER dans Homelab Guard (ro)
+│   ├── hermes/
+│   │   ├── docker-compose.yml
+│   │   └── .env                ← secrets, chmod 600
+│   ├── arr/
+│   │   ├── docker-compose.yml
+│   │   └── .env
+│   └── ...
+└── data/                       ← NE PAS monter dans Homelab Guard
+    ├── hermes/                 (base, uploads, cache…)
+    ├── arr/
+    └── ...
+```
+
+Deux répertoires **distincts**, avec des rôles différents :
+
+| Répertoire | Contenu | Monté dans Homelab Guard ? | Pourquoi |
+|---|---|---|---|
+| `/srv/stacks` | `docker-compose.yml`, `.env` | ✅ `ro` | Permet l'édition du compose et la lecture du vrai `.env` |
+| `/srv/data` | bases, fichiers utilisateurs, médias | ❌ jamais | Aucune raison d'être parcourable ; volume potentiellement énorme et sensible |
+
+### Exemple de projet
+
+`/srv/stacks/hermes/docker-compose.yml` :
+
+```yaml
+services:
+  hermes:
+    image: nousresearch/hermes-agent:v0.23.5
+    container_name: hermes
+    restart: unless-stopped
+    ports:
+      - "9119:9119"
+    environment:
+      - HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${HERMES_DASHBOARD_PASSWORD}
+    volumes:
+      - /srv/data/hermes:/opt/data    # données hors du montage de la console
+    labels:
+      guard.enable: "true"
+      guard.stack: "hermes"
+      guard.update.mode: "notify"
+```
+
+`/srv/stacks/hermes/.env` (`chmod 600`, jamais commité) :
+
+```bash
+HERMES_DASHBOARD_PASSWORD=change-me
+```
+
+### Variante recommandée : volumes nommés
+
+Pour les données, préférez un **volume Docker nommé** plutôt qu'un chemin hôte :
+il n'est ni visible ni montable dans Homelab Guard, et il est sauvegardable
+indépendamment.
+
+```yaml
+services:
+  app:
+    image: example/app:1
+    volumes:
+      - app-data:/var/lib/app
+
+volumes:
+  app-data:
+```
+
+### Ce qu'il faut éviter
+
+- Monter `/` (ou `/srv`) en entier « pour que ça marche ».
+- Mettre les `.env` **dans** `/srv/data` : ils seraient alors hors de portée de la
+  console (pas de lecture du vrai `.env`).
+- Donner au conteneur un accès `rw` aux composes : aucune écriture n'est
+  nécessaire.
+- Exposer l'instance sur Internet sans OIDC alors qu'un répertoire de composes
+  est monté.
+
+---
+
+## 4. Résumé décisionnel
+
+| Situation | Comportement | Qualité |
+|---|---|---|
+| Compose créé/édité depuis Homelab Guard | `stored` | ⭐⭐⭐ exact, `.env` inclus |
+| Projet `docker compose` + montage `ro` de `/srv/stacks` | `filesystem` | ⭐⭐⭐ exact, `.env` inclus |
+| Projet `docker compose` sans montage | `generated` | ⭐ dégradé (secrets `***`, pas de `.env`) |
+| Conteneur lancé à la main (`docker run`) | `generated` | ⭐ dégradé (rien d'autre à lire) |

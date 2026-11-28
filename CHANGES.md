@@ -1,3 +1,20 @@
+## Version 0.9.31 (2026-11-28) — documentation
+
+### 📚 Documentation : résolution des composes et sécurité
+
+- Nouveau [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) :
+  - **ordre de résolution** `stored` → `filesystem` → `generated` (avec la
+    garantie qu'une résolution existe toujours, même sans montage) ;
+  - **note de sécurité** : un `.env` lu = secrets en clair dans l'UI ; monter
+    uniquement le répertoire des composes en `ro`, jamais `/` ; activer OIDC hors
+    réseau de confiance ;
+  - **bonnes pratiques** : `/srv/stacks` (monté, composes + `.env`) séparé de
+    `/srv/data` (jamais monté), variante volumes nommés, exemples de compose et
+    de `.env`, anti-patterns.
+- `README.md` : section **Documentation** + encadré sécurité de la lecture des
+  compose/.env.
+- `docs/REMOTE-DEPLOY.md` : renvoi vers le nouveau document.
+
 ## Version 0.9.30 (2026-11-28) — local uniquement
 
 ### 📂 Lecture des fichiers compose/.env d'origine

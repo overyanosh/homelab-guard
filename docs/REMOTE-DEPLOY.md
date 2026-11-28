@@ -142,6 +142,9 @@ en pleine requête. L'image de l'agent doit être ≥ **0.9.21** pour ces foncti
 
 ## Lire les fichiers compose/.env d'origine
 
+> Détails complets (ordre de résolution, note de sécurité, arborescence
+> recommandée) : [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
+
 Par défaut, le conteneur ne voit que le **socket Docker**, pas le système de
 fichiers de l'hôte : le compose et le `.env` d'un projet déployé par
 `docker compose` sont donc reconstruits depuis les conteneurs.
