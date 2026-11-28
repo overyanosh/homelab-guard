@@ -6,8 +6,10 @@ import (
 	"sort"
 	"strings"
 
+	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 )
@@ -112,11 +114,42 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 	mux.HandleFunc("GET /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		yamlDoc, env, err := dbStore.GetStack(name)
-		if err != nil {
+		if err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"name": name, "yaml": yamlDoc, "env": env, "source": "stored",
+			})
+			return
+		}
+
+		// Stack deployed by another instance (no local definition): rebuild the
+		// compose from its running containers.
+		list, lerr := dockerCli.ContainerList(r.Context(), container.ListOptions{All: true})
+		if lerr != nil {
+			http.Error(w, lerr.Error(), http.StatusBadGateway)
+			return
+		}
+		inspections := []dockerTypes.ContainerJSON{}
+		for _, c := range list {
+			if c.Labels["guard.stack"] != name {
+				continue
+			}
+			if insp, ierr := dockerCli.ContainerInspect(r.Context(), c.ID); ierr == nil {
+				inspections = append(inspections, insp)
+			}
+		}
+		if len(inspections) == 0 {
 			http.Error(w, "stack not found", http.StatusNotFound)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"name": name, "yaml": yamlDoc, "env": env})
+		rebuilt := composegen.FromStack(inspections, func(c dockerTypes.ContainerJSON) string {
+			if c.Config != nil {
+				return c.Config.Labels["guard.service"]
+			}
+			return ""
+		})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name": name, "yaml": rebuilt, "env": "", "env_exists": false, "source": "generated",
+		})
 	})
 
 	mux.HandleFunc("POST /api/docker/stacks/{name}/down", func(w http.ResponseWriter, r *http.Request) {

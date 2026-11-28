@@ -29,7 +29,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.22"
+const agentVersion = "0.9.28"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -618,6 +618,44 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 			respPayload = map[string]string{"error": err.Error()}
 		} else {
 			respPayload = map[string]any{"stack": req.Name, "services": results}
+		}
+
+
+	case "stack_compose":
+		var req struct {
+			Name string `json:"name"`
+		}
+		_ = json.Unmarshal(msg.Payload, &req)
+		list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
+		if err != nil {
+			respPayload = map[string]string{"error": dockerErrorHint(err)}
+			break
+		}
+		inspections := []dockerTypes.ContainerJSON{}
+		for _, c := range list {
+			if strings.TrimSpace(c.Labels["guard.stack"]) != req.Name {
+				continue
+			}
+			if insp, ierr := dockerCli.ContainerInspect(ctx, c.ID); ierr == nil {
+				inspections = append(inspections, insp)
+			}
+		}
+		if len(inspections) == 0 {
+			respPayload = map[string]string{"error": "stack introuvable sur cet agent"}
+			break
+		}
+		rebuilt := composegen.FromStack(inspections, func(c dockerTypes.ContainerJSON) string {
+			if c.Config != nil {
+				return c.Config.Labels["guard.service"]
+			}
+			return ""
+		})
+		respPayload = map[string]any{
+			"name":       req.Name,
+			"yaml":       rebuilt,
+			"env":        "",
+			"env_exists": false,
+			"source":     "generated",
 		}
 
 	case "stack_remove":

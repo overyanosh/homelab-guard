@@ -272,12 +272,25 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		}
 		name := r.PathValue("name")
 		yamlDoc, err := dbStore.GetCompose(key(nodeID, "stack/"+name))
-		if err != nil {
-			http.Error(w, "stack not found", http.StatusNotFound)
+		if err == nil && strings.TrimSpace(yamlDoc) != "" {
+			env, _ := dbStore.GetComposeEnv(key(nodeID, "stack/"+name))
+			writeJSON(w, http.StatusOK, map[string]any{
+				"name": name, "yaml": yamlDoc, "env": env, "source": "stored",
+			})
 			return
 		}
-		env, _ := dbStore.GetComposeEnv(key(nodeID, "stack/"+name))
-		writeJSON(w, http.StatusOK, map[string]string{"name": name, "yaml": yamlDoc, "env": env})
+		// Rebuild from the agent's containers when this instance did not deploy it.
+		raw, cerr := hub.SendCommand(nodeID, "stack_compose", map[string]any{"name": name}, 30*time.Second)
+		if cerr != nil {
+			http.Error(w, cerr.Error(), http.StatusBadGateway)
+			return
+		}
+		if msg := commandError(raw); msg != "" {
+			http.Error(w, msg, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(raw)
 	})
 
 	mux.HandleFunc("DELETE /api/nodes/{id}/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {

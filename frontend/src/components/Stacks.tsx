@@ -228,6 +228,7 @@ export function StackEditor({
   const [env, setEnv] = useState('');
   const [envExists, setEnvExists] = useState(false);
   const [tab, setTab] = useState<'compose' | 'env'>('compose');
+  const [source, setSource] = useState<'stored' | 'generated' | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [deploying, setDeploying] = useState(false);
@@ -242,6 +243,7 @@ export function StackEditor({
     setMsg(null);
     setResults(null);
     setValidation(null);
+    setSource(null);
     setTab('compose');
     if (!initialName) {
       setName('');
@@ -260,8 +262,10 @@ export function StackEditor({
         setYamlDoc(data.yaml || STACK_TEMPLATE);
         setEnv(data.env || '');
         setEnvExists(Boolean((data.env || '').trim()));
+        setSource(data.source === 'generated' ? 'generated' : 'stored');
       } else {
         setYamlDoc(STACK_TEMPLATE);
+        setSource(null);
       }
     })();
   }, [open, initialName]);
@@ -362,6 +366,17 @@ export function StackEditor({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {source === 'generated' && (
+            <div className="mb-3 flex items-start gap-2 rounded-lg border border-orange-500/30 bg-orange-950/20 p-3 text-xs text-orange-200">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>
+                Cette stack a été déployée par une autre instance (ou hors de cette console) : son
+                compose est <strong>reconstruit depuis les conteneurs en cours</strong>. Le fichier{' '}
+                <code className="font-mono">.env</code> d'origine n'est pas disponible ici — seules
+                les valeurs d'environnement résolues des conteneurs sont reprises (secrets masqués).
+              </span>
+            </div>
+          )}
           <div className="flex items-center gap-1 mb-3 border-b border-[#2E2A27]">
             <button
               onClick={() => setTab('compose')}

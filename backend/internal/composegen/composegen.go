@@ -23,6 +23,7 @@ func DetectEnvFile(c dockertypes.ContainerJSON) string { return detectComposeEnv
 func isNoisyLabel(key string) bool {
 	switch {
 	case key == "io.buildah.version",
+		strings.HasPrefix(key, "com.docker.compose."),
 		key == "io.container.manager",
 		strings.HasPrefix(key, "org.opencontainers.image."),
 		strings.HasPrefix(key, "org.systemd.property."),
@@ -69,18 +70,46 @@ func detectComposeEnv(c dockertypes.ContainerJSON) string {
 
 // composeFromInspect builds a best-effort docker-compose service definition from
 // a container inspection (image, restart policy, ports, env, mounts).
-func composeFromInspect(c dockertypes.ContainerJSON) string {
-	service := strings.TrimPrefix(c.Name, "/")
-	if service == "" {
-		service = c.ID
-		if len(service) > 12 {
-			service = service[:12]
+func containerName(c dockertypes.ContainerJSON) string {
+	name := strings.TrimPrefix(c.Name, "/")
+	if name == "" {
+		name = c.ID
+		if len(name) > 12 {
+			name = name[:12]
 		}
 	}
+	return name
+}
 
+func composeFromInspect(c dockertypes.ContainerJSON) string {
 	var b strings.Builder
 	b.WriteString("services:\n")
-	b.WriteString("  " + service + ":\n")
+	b.WriteString("  " + containerName(c) + ":\n")
+	b.WriteString(serviceBody(c))
+	return b.String()
+}
+
+// FromStack rebuilds a multi-service compose document from the containers of a
+// stack. Used when the stack was deployed by another instance (no stored
+// definition locally). serviceOf maps a container to its compose service name.
+func FromStack(containers []dockertypes.ContainerJSON, serviceOf func(dockertypes.ContainerJSON) string) string {
+	var b strings.Builder
+	b.WriteString("services:\n")
+	for _, c := range containers {
+		name := serviceOf(c)
+		if strings.TrimSpace(name) == "" {
+			name = containerName(c)
+		}
+		b.WriteString("  " + name + ":\n")
+		b.WriteString(serviceBody(c))
+	}
+	return b.String()
+}
+
+// serviceBody renders the fields of one service (indented for a compose file).
+func serviceBody(c dockertypes.ContainerJSON) string {
+	service := containerName(c)
+	var b strings.Builder
 	if c.Config != nil && c.Config.Image != "" {
 		b.WriteString("    image: " + c.Config.Image + "\n")
 	}
@@ -90,10 +119,18 @@ func composeFromInspect(c dockertypes.ContainerJSON) string {
 	}
 
 	if c.NetworkSettings != nil && len(c.NetworkSettings.Ports) > 0 {
-		b.WriteString("    ports:\n")
+		var lines []string
+		seen := map[string]bool{}
+		addLine := func(spec string) {
+			if spec == "" || seen[spec] {
+				return
+			}
+			seen[spec] = true
+			lines = append(lines, "      - \""+spec+"\"")
+		}
 		for port, bindings := range c.NetworkSettings.Ports {
 			if len(bindings) == 0 {
-				b.WriteString("      - \"" + port.Port() + "\"\n")
+				addLine(port.Port())
 				continue
 			}
 			for _, bnd := range bindings {
@@ -102,11 +139,16 @@ func composeFromInspect(c dockertypes.ContainerJSON) string {
 					host = bnd.HostIP + ":"
 				}
 				if bnd.HostPort != "" {
-					b.WriteString("      - \"" + host + bnd.HostPort + ":" + port.Port() + "\"\n")
+					addLine(host + bnd.HostPort + ":" + port.Port())
 				} else {
-					b.WriteString("      - \"" + port.Port() + "\"\n")
+					addLine(port.Port())
 				}
 			}
+		}
+		if len(lines) > 0 {
+			sort.Strings(lines)
+			b.WriteString("    ports:\n")
+			b.WriteString(strings.Join(lines, "\n") + "\n")
 		}
 	}
 

@@ -1,3 +1,26 @@
+## Version 0.9.29 (2026-11-28) — local uniquement
+
+### 🧩 Édition d'une stack créée par une autre instance
+
+Les définitions de stacks sont stockées **côté instance qui les déploie**. En
+ouvrant une stack créée ailleurs (autre instance, ou `docker compose` sur l'hôte
+avec labels `guard.*`), la modale retombait sur le **modèle de création**.
+
+- `GET /api/docker/stacks/{name}` (et `/api/nodes/{id}/stacks/{name}`) : si aucune
+  définition n'est enregistrée, le compose est **reconstruit depuis les
+  conteneurs** de la stack (`composegen.FromStack`, nouveau).
+- Nouvelle commande agent `stack_compose` pour le même comportement à distance.
+- Bandeau explicite dans l'éditeur : *« compose reconstruit depuis les conteneurs
+  en cours ; le .env d'origine n'est pas disponible ici »*.
+- Reconstruction : `image`, `container_name`, `restart`, `ports` (**dédupliqués**
+  IPv4/IPv6), `environment` (**secrets masqués**), `labels` (guard.* et labels
+  utilisateur ; `com.docker.compose.*` filtrés), `command`, `entrypoint`,
+  `volumes`.
+
+Vérifié sur la stack `hermes` du NAS (créée via `docker compose`) : compose
+complet reconstruit, port `9119:9119` unique, 10 labels `guard.*` conservés,
+secrets `***`.
+
 ## Version 0.9.27 (2026-11-28) — local uniquement
 
 ### 🐛 Bouton « Copier » inopérant en HTTP
