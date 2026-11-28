@@ -228,7 +228,7 @@ export function StackEditor({
   const [env, setEnv] = useState('');
   const [envExists, setEnvExists] = useState(false);
   const [tab, setTab] = useState<'compose' | 'env'>('compose');
-  const [source, setSource] = useState<'stored' | 'generated' | null>(null);
+  const [source, setSource] = useState<'stored' | 'filesystem' | 'generated' | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [deploying, setDeploying] = useState(false);
@@ -262,7 +262,13 @@ export function StackEditor({
         setYamlDoc(data.yaml || STACK_TEMPLATE);
         setEnv(data.env || '');
         setEnvExists(Boolean((data.env || '').trim()));
-        setSource(data.source === 'generated' ? 'generated' : 'stored');
+        setSource(
+          data.source === 'generated'
+            ? 'generated'
+            : data.source === 'filesystem'
+            ? 'filesystem'
+            : 'stored'
+        );
       } else {
         setYamlDoc(STACK_TEMPLATE);
         setSource(null);
@@ -366,6 +372,15 @@ export function StackEditor({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {source === 'filesystem' && (
+            <div className="mb-3 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs text-emerald-300">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>
+                Définition lue depuis les <strong>fichiers d'origine</strong> du projet
+                (docker-compose.yml et .env sur l'hôte).
+              </span>
+            </div>
+          )}
           {source === 'generated' && (
             <div className="mb-3 flex items-start gap-2 rounded-lg border border-orange-500/30 bg-orange-950/20 p-3 text-xs text-orange-200">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />

@@ -54,7 +54,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.29"
+const appVersion = "0.9.30"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -399,14 +399,20 @@ func main() {
 		if service == "" {
 			service = id
 		}
+		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
 		yaml, err := dbStore.GetCompose(service)
 		source := "stored"
-		if err != nil || strings.TrimSpace(yaml) == "" {
+		env := ""
+		if err == nil && strings.TrimSpace(yaml) != "" {
+			if storedEnv, eerr := dbStore.GetComposeEnv(service); eerr == nil {
+				env = storedEnv
+			}
+		} else if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
+			// Original docker-compose.yml + .env found on disk (read-only mount).
+			yaml, env, source = fileYAML, fileEnv, "filesystem"
+		} else {
 			yaml = composegen.FromInspect(insp)
 			source = "generated"
-		}
-		env, envErr := dbStore.GetComposeEnv(service)
-		if envErr != nil || strings.TrimSpace(env) == "" {
 			if detected := composegen.DetectEnvFile(insp); detected != "" {
 				env = detected
 			}

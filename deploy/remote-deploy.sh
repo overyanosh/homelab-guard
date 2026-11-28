@@ -14,6 +14,9 @@
 #   MASTER_KEY          master key (required for "full")
 #   SSH_KEY             path to the SSH private key (optional)
 #   SSH_PORT            SSH port (default 22)
+#   COMPOSE_DIR         read-only mount of the compose projects, e.g. /docker or
+#                       /volume1/Docker (enables reading the original
+#                       docker-compose.yml and .env instead of rebuilding them)
 set -euo pipefail
 
 MODE="${1:-}"
@@ -39,6 +42,15 @@ EOF
 }
 
 [[ -n "$MODE" && -n "$TARGET" ]] || { usage; exit 1; }
+
+# Optional: read the original compose/.env files of the remote projects.
+#   COMPOSE_DIR=/docker ./remote-deploy.sh agent|full user@host
+COMPOSE_DIR="${COMPOSE_DIR:-}"
+if [ -n "$COMPOSE_DIR" ]; then
+  COMPOSE_OPTS="-v $COMPOSE_DIR:/host$COMPOSE_DIR:ro -e GUARD_HOST_ROOT=/host"
+else
+  COMPOSE_OPTS=""
+fi
 
 SSH_ARGS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 [[ -n "${SSH_KEY:-}" ]] && SSH_ARGS+=(-i "$SSH_KEY")
@@ -92,6 +104,7 @@ case "$MODE" in
         -p 9015:9015 \
         -v /var/run/docker.sock:/var/run/docker.sock \
         -v homelab-guard-data:/data \
+        $COMPOSE_OPTS \
         -e DOCKER_HOST=unix:///var/run/docker.sock \
         -e MASTER_KEY='$MASTER_KEY' \
         -e TZ=Europe/Paris \

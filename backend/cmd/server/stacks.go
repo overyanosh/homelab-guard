@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 
@@ -121,8 +122,8 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			return
 		}
 
-		// Stack deployed by another instance (no local definition): rebuild the
-		// compose from its running containers.
+		// Stack deployed by another instance (no local definition): try the
+		// original project files on disk, then rebuild from its containers.
 		list, lerr := dockerCli.ContainerList(r.Context(), container.ListOptions{All: true})
 		if lerr != nil {
 			http.Error(w, lerr.Error(), http.StatusBadGateway)
@@ -141,6 +142,17 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			http.Error(w, "stack not found", http.StatusNotFound)
 			return
 		}
+		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
+		for _, insp := range inspections {
+			if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"name": name, "yaml": fileYAML, "env": fileEnv,
+					"env_exists": strings.TrimSpace(fileEnv) != "", "source": "filesystem",
+				})
+				return
+			}
+		}
+
 		rebuilt := composegen.FromStack(inspections, func(c dockerTypes.ContainerJSON) string {
 			if c.Config != nil {
 				return c.Config.Labels["guard.service"]

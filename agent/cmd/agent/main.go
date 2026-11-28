@@ -518,6 +518,17 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 			break
 		}
 		service := strings.TrimPrefix(insp.Name, "/")
+		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
+		if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
+			respPayload = map[string]any{
+				"service":    service,
+				"yaml":       fileYAML,
+				"source":     "filesystem",
+				"env":        fileEnv,
+				"env_exists": strings.TrimSpace(fileEnv) != "",
+			}
+			break
+		}
 		generated := composegen.FromInspect(insp)
 		env := composegen.DetectEnvFile(insp)
 		respPayload = map[string]any{
@@ -644,6 +655,28 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 			respPayload = map[string]string{"error": "stack introuvable sur cet agent"}
 			break
 		}
+
+		// 1) original compose/.env on disk (requires a read-only host mount)
+		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
+		found := false
+		for _, insp := range inspections {
+			if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
+				respPayload = map[string]any{
+					"name":       req.Name,
+					"yaml":       fileYAML,
+					"env":        fileEnv,
+					"env_exists": strings.TrimSpace(fileEnv) != "",
+					"source":     "filesystem",
+				}
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+
+		// 2) rebuild from the running containers
 		rebuilt := composegen.FromStack(inspections, func(c dockerTypes.ContainerJSON) string {
 			if c.Config != nil {
 				return c.Config.Labels["guard.service"]

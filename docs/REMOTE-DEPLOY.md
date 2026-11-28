@@ -140,6 +140,28 @@ droits.
 L'agent refuse toute action sur **son propre conteneur** pour éviter de se couper
 en pleine requête. L'image de l'agent doit être ≥ **0.9.21** pour ces fonctions.
 
+## Lire les fichiers compose/.env d'origine
+
+Par défaut, le conteneur ne voit que le **socket Docker**, pas le système de
+fichiers de l'hôte : le compose et le `.env` d'un projet déployé par
+`docker compose` sont donc reconstruits depuis les conteneurs.
+
+Pour lire les **fichiers d'origine**, montez le répertoire des projets en
+lecture seule et indiquez le point de montage via `GUARD_HOST_ROOT` :
+
+```bash
+docker run ... \
+  -v /volume1/Docker:/host/volume1/Docker:ro \
+  -e GUARD_HOST_ROOT=/host \
+  ...
+```
+
+Les chemins des labels `com.docker.compose.project.*` (`/volume1/Docker/hermes/…`)
+sont alors traduits en `/host/volume1/Docker/hermes/…`. La modale affiche
+« Définition lue depuis les fichiers d'origine » au lieu de reconstruire.
+
+Agent distant : ajoutez les mêmes options au conteneur agent.
+
 ## Notes d'exploitation
 
 - Le conteneur tourne avec `--user 0:0` : le socket Docker du NAS est

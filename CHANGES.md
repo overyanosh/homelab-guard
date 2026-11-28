@@ -1,3 +1,27 @@
+## Version 0.9.30 (2026-11-28) — local uniquement
+
+### 📂 Lecture des fichiers compose/.env d'origine
+
+Le conteneur ne voyait que le socket Docker — pas le système de fichiers de
+l'hôte — d'où la reconstruction du compose (et l'absence du vrai `.env`).
+
+- Nouveau `composegen.ProjectFiles` : lit le **docker-compose.yml** et le
+  **.env** d'origine via les labels `com.docker.compose.project.*`, avec
+  traduction des chemins par `GUARD_HOST_ROOT`.
+- Priorité : définition enregistrée → **fichiers d'origine** → reconstruction.
+- Appliqué au serveur **et** à l'agent (`compose_get`, `stack_compose`).
+- L'éditeur affiche « Définition lue depuis les fichiers d'origine » (bandeau
+  vert) au lieu du message de reconstruction.
+- Déploiement : monter le répertoire des projets en lecture seule.
+  - NAS : `-v /volume1/Docker:/host/volume1/Docker:ro -e GUARD_HOST_ROOT=/host`
+  - dockerbay (agent) : `-v /docker:/host/docker:ro -e GUARD_HOST_ROOT=/host`
+  - `deploy/remote-deploy.sh` accepte `COMPOSE_DIR=/docker` (ou autre) pour
+    ajouter ce montage automatiquement.
+
+Vérifié : stack `hermes` (NAS) → compose **et .env réels** (386 octets) ;
+conteneur `uptime-kuma` (dockerbay, via agent) → compose d'origine lu depuis
+`/host/docker/beszel/docker-compose.yml`.
+
 ## Version 0.9.29 (2026-11-28) — local uniquement
 
 ### 🧩 Édition d'une stack créée par une autre instance

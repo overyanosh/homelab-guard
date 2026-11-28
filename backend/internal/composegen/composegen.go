@@ -15,6 +15,53 @@ import (
 // FromInspect builds a best-effort docker-compose service definition.
 func FromInspect(c dockertypes.ContainerJSON) string { return composeFromInspect(c) }
 
+// ProjectFiles reads the ORIGINAL compose file and .env of a container managed by
+// "docker compose", using its project labels. hostRoot maps host paths inside the
+// container (e.g. "/host" when the host filesystem is mounted read-only).
+func ProjectFiles(c dockertypes.ContainerJSON, hostRoot string) (yamlDoc, env string, ok bool) {
+	if c.Config == nil || c.Config.Labels == nil {
+		return "", "", false
+	}
+	mapPath := func(p string) string {
+		p = strings.TrimSpace(p)
+		if hostRoot != "" && strings.HasPrefix(p, "/") {
+			return filepath.Join(hostRoot, p)
+		}
+		return p
+	}
+
+	var files []string
+	if cf := c.Config.Labels["com.docker.compose.project.config_files"]; cf != "" {
+		for _, f := range strings.Split(cf, ",") {
+			if f = strings.TrimSpace(f); f != "" {
+				files = append(files, f)
+			}
+		}
+	}
+	if len(files) == 0 {
+		if wd := c.Config.Labels["com.docker.compose.project.working_dir"]; wd != "" {
+			for _, name := range []string{"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"} {
+				files = append(files, filepath.Join(wd, name))
+			}
+		}
+	}
+	for _, f := range files {
+		if b, err := os.ReadFile(mapPath(f)); err == nil {
+			yamlDoc = string(b)
+			break
+		}
+	}
+	if strings.TrimSpace(yamlDoc) == "" {
+		return "", "", false
+	}
+	if wd := c.Config.Labels["com.docker.compose.project.working_dir"]; wd != "" {
+		if b, err := os.ReadFile(filepath.Join(mapPath(wd), ".env")); err == nil {
+			env = string(b)
+		}
+	}
+	return yamlDoc, env, true
+}
+
 // DetectEnvFile reads the .env sitting next to a compose project's config file.
 func DetectEnvFile(c dockertypes.ContainerJSON) string { return detectComposeEnv(c) }
 
