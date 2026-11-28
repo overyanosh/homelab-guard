@@ -1,3 +1,24 @@
+## Version 0.9.36 (2026-11-28) — local uniquement
+
+### 🔎 Bastion SSH : erreurs visibles au lieu de « [Disconnected] »
+
+Le pont SSH fonctionne (test de bout en bout : prompt, `echo`, `stty size`
+corrects). En cas d'échec, le terminal affiche désormais la **cause réelle** :
+
+```
+[SSH error] ssh dial failed: dial tcp 192.168.0.6:22: connect: connection refused
+[SSH error] ssh: handshake failed: unable to authenticate ...
+```
+
+- Le serveur journalise `ssh: session <nom> (<user>@<host>:<port>) failed: …`
+  et renvoie le message au navigateur avant de fermer.
+- Les échecs d'*upgrade* WebSocket sont aussi journalisés
+  (`ssh: websocket upgrade failed …`).
+
+Rappel des causes fréquentes : hôte injoignable depuis le conteneur, clé publique
+non présente dans `authorized_keys`, ou accès via un **reverse proxy** qui ne
+relaie pas les WebSockets (`Upgrade`/`Connection`).
+
 ## Version 0.9.35 (2026-11-28) — local uniquement
 
 ### 🖥 Terminal SSH : plein écran et programmes plein-écran (nano, vi, htop)

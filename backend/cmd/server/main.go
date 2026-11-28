@@ -54,7 +54,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.35"
+const appVersion = "0.9.36"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -751,16 +751,23 @@ func main() {
 		}
 		ws, err := wsUpgrader.Upgrade(w, r, nil)
 		if err != nil {
+			log.Printf("ssh: websocket upgrade failed for %s: %v", host.Name, err)
 			return
 		}
 		defer ws.Close()
 
-		_ = sshbastion.BridgeWebSocketToSSH(ws, sshbastion.SessionRequest{
+		if err := sshbastion.BridgeWebSocketToSSH(ws, sshbastion.SessionRequest{
 			Host:          host.Host,
 			Port:          host.Port,
 			User:          host.Username,
 			PrivateKeyPEM: []byte(host.PrivateKeyPEM),
-		})
+		}); err != nil {
+			// Surface the real reason in the terminal instead of a silent
+			// "[Disconnected]" (bad key, unreachable host, auth refused...).
+			log.Printf("ssh: session %s (%s@%s:%d) failed: %v", host.Name, host.Username, host.Host, host.Port, err)
+			_ = ws.WriteMessage(websocket.TextMessage, []byte(
+				"\r\n\x1b[31m[SSH error]\x1b[0m "+err.Error()+"\r\n"))
+		}
 	})
 
 	// --- AI Agent Proxy ---
