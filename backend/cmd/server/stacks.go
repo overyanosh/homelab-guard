@@ -104,6 +104,13 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			return
 		}
 
+		// Re-deploying a stack recreates its containers: protect critical services.
+		if critical := criticalContainersInStack(r.Context(), dockerCli, name); len(critical) > 0 {
+			if !requireCriticalConfirmation(w, r, critical) {
+				return
+			}
+		}
+
 		results, err := engine.DeployStack(r.Context(), name, req.YAML, req.Env)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -173,12 +180,23 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 	})
 
 	mux.HandleFunc("POST /api/docker/stacks/{name}/down", func(w http.ResponseWriter, r *http.Request) {
-		removed, failed := engine.RemoveStack(r.Context(), r.PathValue("name"))
+		name := r.PathValue("name")
+		if critical := criticalContainersInStack(r.Context(), dockerCli, name); len(critical) > 0 {
+			if !requireCriticalConfirmation(w, r, critical) {
+				return
+			}
+		}
+		removed, failed := engine.RemoveStack(r.Context(), name)
 		writeJSON(w, http.StatusOK, map[string]any{"removed": removed, "failed": failed})
 	})
 
 	mux.HandleFunc("DELETE /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
+		if critical := criticalContainersInStack(r.Context(), dockerCli, name); len(critical) > 0 {
+			if !requireCriticalConfirmation(w, r, critical) {
+				return
+			}
+		}
 		removed, failed := engine.RemoveStack(r.Context(), name)
 		if len(failed) == 0 {
 			_ = dbStore.DeleteStack(name)

@@ -42,8 +42,6 @@ type ContainerSummary struct {
 	Guard    labels.GuardConfig `json:"guard"`
 }
 
-
-
 // New type for update check response
 type UpdateCheckResult struct {
 	HasUpdate bool `json:"has_update"`
@@ -54,7 +52,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.37"
+const appVersion = "0.9.38"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -256,8 +254,9 @@ func main() {
 			return
 		}
 		raw, err := hub.SendCommand(nodeID, "container_action", map[string]any{
-			"container_id": r.PathValue("cid"),
-			"action":       req.Action,
+			"container_id":     r.PathValue("cid"),
+			"action":           req.Action,
+			"confirm_critical": criticalConfirmed(r),
 		}, 30*time.Second)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -309,8 +308,9 @@ func main() {
 			return
 		}
 		raw, err := hub.SendCommand(nodeID, "container_remove", map[string]any{
-			"container_id": r.PathValue("cid"),
-			"force":        r.URL.Query().Get("force") == "true",
+			"container_id":     r.PathValue("cid"),
+			"force":            r.URL.Query().Get("force") == "true",
+			"confirm_critical": criticalConfirmed(r),
 		}, 30*time.Second)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -330,8 +330,9 @@ func main() {
 			return
 		}
 		payload := map[string]any{
-			"container_id": r.PathValue("cid"),
-			"force":        r.URL.Query().Get("force") == "true",
+			"container_id":     r.PathValue("cid"),
+			"force":            r.URL.Query().Get("force") == "true",
+			"confirm_critical": criticalConfirmed(r),
 		}
 		raw, err := hub.SendCommand(nodeID, "upgrade_container", payload, 2*time.Minute)
 		if err != nil {
@@ -470,7 +471,7 @@ func main() {
 	})
 
 	// --- Container lifecycle actions (start / stop / pause / unpause) ---
-	containerAction := func(w http.ResponseWriter, r *http.Request, act func(id string) error, name string) {
+	containerAction := func(w http.ResponseWriter, r *http.Request, act func(id string) error, label string, disruptive bool) {
 		id := r.PathValue("id")
 		insp, err := dockerCli.ContainerInspect(r.Context(), id)
 		if err != nil {
@@ -478,8 +479,13 @@ func main() {
 			return
 		}
 		if isSelfContainer(insp.ID) {
-			http.Error(w, fmt.Sprintf("action « %s » refusée sur le conteneur Homelab Guard lui-même", name), http.StatusConflict)
+			http.Error(w, fmt.Sprintf("action « %s » refusée sur le conteneur Homelab Guard lui-même", label), http.StatusConflict)
 			return
+		}
+		if disruptive && isCriticalContainer(insp) {
+			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
+				return
+			}
 		}
 		if err := act(id); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -491,26 +497,26 @@ func main() {
 	mux.HandleFunc("POST /api/docker/containers/{id}/start", func(w http.ResponseWriter, r *http.Request) {
 		containerAction(w, r, func(id string) error {
 			return dockerCli.ContainerStart(r.Context(), id, container.StartOptions{})
-		}, "démarrer")
+		}, "démarrer", false)
 	})
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/stop", func(w http.ResponseWriter, r *http.Request) {
 		containerAction(w, r, func(id string) error {
 			timeout := 10
 			return dockerCli.ContainerStop(r.Context(), id, container.StopOptions{Timeout: &timeout})
-		}, "arrêter")
+		}, "arrêter", true)
 	})
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/pause", func(w http.ResponseWriter, r *http.Request) {
 		containerAction(w, r, func(id string) error {
 			return dockerCli.ContainerPause(r.Context(), id)
-		}, "suspendre")
+		}, "suspendre", true)
 	})
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/unpause", func(w http.ResponseWriter, r *http.Request) {
 		containerAction(w, r, func(id string) error {
 			return dockerCli.ContainerUnpause(r.Context(), id)
-		}, "reprendre")
+		}, "reprendre", false)
 	})
 
 	// --- Remove a container (cannot remove Homelab Guard itself) ---
@@ -524,6 +530,11 @@ func main() {
 		if isSelfContainer(insp.ID) {
 			http.Error(w, "impossible de supprimer le conteneur Homelab Guard lui-même", http.StatusConflict)
 			return
+		}
+		if isCriticalContainer(insp) {
+			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
+				return
+			}
 		}
 		force := r.URL.Query().Get("force") == "true"
 		if force {
@@ -605,6 +616,11 @@ func main() {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
+		if isCriticalContainer(insp) {
+			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
+				return
+			}
+		}
 		service := strings.TrimSpace(req.Service)
 		if service == "" {
 			service = strings.TrimPrefix(insp.Name, "/")
@@ -668,8 +684,14 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/upgrade", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if insp, err := dockerCli.ContainerInspect(r.Context(), id); err == nil && isCriticalContainer(insp) {
+			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
+				return
+			}
+		}
 		force := r.URL.Query().Get("force") == "true"
-		result, err := updateEngine.EvaluateAndUpgrade(r.Context(), r.PathValue("id"), force)
+		result, err := updateEngine.EvaluateAndUpgrade(r.Context(), id, force)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -941,7 +963,6 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-
 // commandError extracts an {"error": "..."} payload returned by an agent.
 func commandError(raw json.RawMessage) string {
 	var payload struct {
@@ -956,4 +977,3 @@ func isSelfContainer(id string) bool {
 	self, err := os.Hostname()
 	return err == nil && self != "" && strings.HasPrefix(id, self)
 }
-

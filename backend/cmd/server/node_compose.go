@@ -25,6 +25,20 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		return id, err == nil
 	}
+	// criticalInStack asks the agent which containers of a remote stack are
+	// labelled guard.critical=true. The agent remains the enforcer; this is
+	// only used to return a precise 409 to the UI.
+	criticalInStack := func(nodeID int64, stack string) []string {
+		raw, err := hub.SendCommand(nodeID, "critical_in_stack", map[string]any{"name": stack}, 15*time.Second)
+		if err != nil {
+			return nil
+		}
+		var payload struct {
+			Critical []string `json:"critical"`
+		}
+		_ = json.Unmarshal(raw, &payload)
+		return payload.Critical
+	}
 
 	// GET compose of a remote container (stored definition wins, else generated).
 	mux.HandleFunc("GET /api/nodes/{id}/containers/{cid}/compose", func(w http.ResponseWriter, r *http.Request) {
@@ -143,10 +157,11 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			return
 		}
 		raw, err := hub.SendCommand(nodeID, "compose_apply", map[string]any{
-			"container_id": r.PathValue("cid"),
-			"service":      req.Service,
-			"yaml":         req.YAML,
-			"env":          req.Env,
+			"container_id":     r.PathValue("cid"),
+			"service":          req.Service,
+			"yaml":             req.YAML,
+			"env":              req.Env,
+			"confirm_critical": criticalConfirmed(r),
 		}, 5*time.Minute)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -255,10 +270,16 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			writeJSON(w, http.StatusBadRequest, result)
 			return
 		}
+		if critical := criticalInStack(nodeID, req.Name); len(critical) > 0 {
+			if !requireCriticalConfirmation(w, r, critical) {
+				return
+			}
+		}
 		raw, err := hub.SendCommand(nodeID, "stack_deploy", map[string]any{
-			"name": req.Name,
-			"yaml": req.YAML,
-			"env":  req.Env,
+			"name":             req.Name,
+			"yaml":             req.YAML,
+			"env":              req.Env,
+			"confirm_critical": criticalConfirmed(r),
 		}, 10*time.Minute)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -314,7 +335,15 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			return
 		}
 		name := r.PathValue("name")
-		raw, err := hub.SendCommand(nodeID, "stack_remove", map[string]any{"name": name}, 3*time.Minute)
+		if critical := criticalInStack(nodeID, name); len(critical) > 0 {
+			if !requireCriticalConfirmation(w, r, critical) {
+				return
+			}
+		}
+		raw, err := hub.SendCommand(nodeID, "stack_remove", map[string]any{
+			"name":             name,
+			"confirm_critical": criticalConfirmed(r),
+		}, 3*time.Minute)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return

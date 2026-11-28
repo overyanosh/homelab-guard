@@ -1,4 +1,32 @@
-## Version 0.9.38 (2026-11-28) — outillage
+## Version 0.9.38 (2026-11-28) — outillage & services critiques
+
+### 🛡 Label `guard.critical` : protection des services vitaux
+
+Un nouveau label déclare un service dont l'interruption impacte toute
+l'infrastructure (DNS, reverse proxy, fournisseur d'identité) :
+
+```yaml
+labels:
+  guard.critical: "true"
+```
+
+- **UI** : badge rouge « Critique » dans la liste des conteneurs ; double
+  confirmation pour arrêter/suspendre/redémarrer, saisie du nom exact pour
+  supprimer, confirmation renforcée pour Test & Update et l'application d'un
+  compose.
+- **API locale** : les handlers destructifs exigent l'en-tête
+  `X-Guard-Critical-Confirm: true` et renvoient `409` avec la liste des services
+  protégés, sinon.
+- **Agent distant** : même contrôle côté agent (défense en profondeur) pour
+  `container_action`, `container_remove`, `upgrade_container`, `compose_apply`,
+  `stack_deploy` et `stack_remove`.
+- **Stacks** : un redéploiement ou une suppression contenant un service critique
+  renvoie `409` avant toute action ; l'UI propose une confirmation explicite.
+- **Mises à jour automatiques** : un service critique n'est **jamais** mis à jour
+  automatiquement (`critical-hold`), même en mode `auto`/fleet reconcile.
+- `deploy/add-guard-labels.py` pose automatiquement `guard.critical=true` sur
+  les projets `adguard`, `pihole`, `proxy`, `authentik` et `socketproxy`, y
+  compris sur les composes déjà annotés.
 
 ### 🏷 `deploy/add-guard-labels.py` : labels `guard.*` en masse
 

@@ -87,9 +87,32 @@ export function StacksPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`${base}/stacks/${encodeURIComponent(name)}`, {
-        method: 'DELETE',
-      });
+      const url = `${base}/stacks/${encodeURIComponent(name)}`;
+      let res = await fetch(url, { method: 'DELETE' });
+      // Critical services in the stack are protected server-side: 409 lists
+      // them, and we only retry with the confirmation header after an explicit
+      // second confirmation.
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null);
+        const critical: string[] = Array.isArray(data?.critical) ? data.critical : [];
+        const ok =
+          critical.length > 0 &&
+          confirm(
+            `⚠ SERVICE(S) CRITIQUE(S)\n\nLa stack « ${name} » contient : ${critical.join(', ')}.\n` +
+              `Leur interruption peut impacter toute l'infrastructure.\n\n` +
+              `Confirmer la suppression de la stack ?`
+          );
+        if (!ok) {
+          setError(
+            `Suppression annulée : service(s) critique(s) protégé(s) — ${critical.join(', ') || 'confirmation requise'}.`
+          );
+          return;
+        }
+        res = await fetch(url, {
+          method: 'DELETE',
+          headers: { 'X-Guard-Critical-Confirm': 'true' },
+        });
+      }
       const text = await res.text();
       if (!res.ok) {
         setError(text);
@@ -315,11 +338,39 @@ export function StackEditor({
     setMsg(null);
     setResults(null);
     try {
-      const res = await fetch(`${base}/stacks`, {
+      const url = `${base}/stacks`;
+      const body = JSON.stringify({ name: name.trim(), yaml: yamlDoc, env: envExists ? env : '' });
+      let res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), yaml: yamlDoc, env: envExists ? env : '' }),
+        body,
       });
+      // A re-deploy that recreates critical services is protected server-side.
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null);
+        const critical: string[] = Array.isArray(data?.critical) ? data.critical : [];
+        const ok =
+          critical.length > 0 &&
+          confirm(
+            `⚠ SERVICE(S) CRITIQUE(S)\n\nLa stack « ${name.trim()} » contient : ${critical.join(', ')}.\n` +
+              `Le redéploiement va recréer ces services et peut impacter toute l'infrastructure.\n\n` +
+              `Confirmer le redéploiement ?`
+          );
+        if (!ok) {
+          setMsg(
+            `Déploiement annulé : service(s) critique(s) protégé(s) — ${critical.join(', ') || 'confirmation requise'}.`
+          );
+          return;
+        }
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Guard-Critical-Confirm': 'true',
+          },
+          body,
+        });
+      }
       if (res.ok) {
         const data = await res.json();
         setResults(data.services || []);

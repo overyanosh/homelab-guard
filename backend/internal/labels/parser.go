@@ -8,6 +8,7 @@ import (
 
 type GuardConfig struct {
 	Enabled         bool          `json:"enabled"`
+	Critical        bool          `json:"critical"`
 	Group           string        `json:"group"`
 	UpdateMode      string        `json:"update_mode"`
 	UpdateSchedule  string        `json:"update_schedule"`
@@ -31,6 +32,13 @@ func ParseDockerLabels(raw map[string]string) GuardConfig {
 
 	if val, ok := raw["guard.enable"]; ok {
 		cfg.Enabled, _ = strconv.ParseBool(strings.TrimSpace(val))
+	}
+	// guard.critical marks a service whose interruption has a blast radius beyond
+	// itself (DNS resolver, reverse proxy, identity provider...). Homelab Guard
+	// then requires an explicit confirmation before any disruptive action and
+	// never updates it automatically.
+	if val, ok := raw["guard.critical"]; ok {
+		cfg.Critical, _ = strconv.ParseBool(strings.TrimSpace(val))
 	}
 	if val, ok := raw["guard.group"]; ok && val != "" {
 		cfg.Group = strings.TrimSpace(val)

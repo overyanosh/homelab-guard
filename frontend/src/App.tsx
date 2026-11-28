@@ -25,6 +25,7 @@ import {
   Loader2,
   Plug,
   AlertCircle,
+  ShieldAlert,
   Trash2,
   Pause,
   ArrowUp,
@@ -70,6 +71,7 @@ interface ContainerItem {
   status: string;
   guard: {
     enabled: boolean;
+    critical: boolean;
     group: string;
     update_mode: string;
     test_strategy: string;
@@ -245,6 +247,25 @@ export default function App() {
 
   const isRemote = selectedNode !== 'local';
   const nodeBase = isRemote ? `/api/nodes/${selectedNode}` : '/api/docker';
+
+  // Container lookup for the currently selected node, used to know whether a
+  // target is labelled guard.critical=true before a disruptive action.
+  const findContainer = (id: string): ContainerItem | undefined =>
+    (selectedNode === 'local' ? containers : remoteContainers).find((c) => c.id === id);
+
+  // confirmCriticalAction adds a second, explicit confirmation for critical
+  // services. The backend independently enforces the confirmation header.
+  const confirmCriticalAction = (name: string, verb: string, requireExactName = false): boolean => {
+    const ok = confirm(
+      `⚠ SERVICE CRITIQUE\n\n« ${name} » est marqué guard.critical=true : son interruption ` +
+        `peut impacter toute l'infrastructure (DNS, proxy, authentification…).\n\n` +
+        `Confirmer : ${verb} ?`
+    );
+    if (!ok) return false;
+    if (!requireExactName) return true;
+    const typed = prompt(`Sécurité renforcée : tapez le nom exact « ${name} » pour confirmer.`);
+    return typed === name;
+  };
 
   const toggleSort = (key: ContainerSortKey) =>
     setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -629,7 +650,14 @@ export default function App() {
 
   const applyCompose = async () => {
     if (!composeContainerId) return;
+    const item = findContainer(composeContainerId);
+    const targetName = (item?.names[0] || composeService).replace(/^\//, '');
+    const critical = Boolean(item?.guard?.critical);
+    if (critical && !confirmCriticalAction(targetName, 'recréer ce conteneur depuis le compose')) {
+      return;
+    }
     if (
+      !critical &&
       !confirm(
         `Recréer le conteneur « ${composeService} » à partir de ce compose ?\n\n` +
           `Le conteneur actuel sera conservé en sauvegarde et restauré automatiquement ` +
@@ -642,9 +670,11 @@ export default function App() {
     setComposeMsg(null);
     setComposeApplyResult(null);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
       const res = await fetch(`${nodeBase}/containers/${composeContainerId}/compose/apply`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           service: applyService,
           yaml: composeYaml,
@@ -770,13 +800,22 @@ export default function App() {
     id: string,
     action: 'start' | 'stop' | 'pause' | 'unpause'
   ) => {
+    const item = findContainer(id);
+    const name = (item?.names[0] || id).replace(/^\//, '');
+    const disruptive = action !== 'start' && action !== 'unpause';
+    const critical = Boolean(item?.guard?.critical) && disruptive;
+    if (critical && !confirmCriticalAction(name, action === 'stop' ? 'arrêter' : 'suspendre')) {
+      return;
+    }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
     const res = isRemote
       ? await fetch(`/api/nodes/${selectedNode}/containers/${id}/action`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ action }),
         })
-      : await fetch(`/api/docker/containers/${id}/${action}`, { method: 'POST' });
+      : await fetch(`/api/docker/containers/${id}/${action}`, { method: 'POST', headers });
     if (!res.ok) {
       alert(await res.text());
       return;
@@ -785,10 +824,23 @@ export default function App() {
   };
 
   const deleteContainer = async (id: string, name: string) => {
-    if (!confirm(`Supprimer le conteneur « ${name} » ? Cette action est irréversible.`)) return;
+    const item = findContainer(id);
+    const critical = Boolean(item?.guard?.critical);
+    if (critical) {
+      if (!confirmCriticalAction(name, 'supprimer définitivement ce conteneur', true)) return;
+    } else if (
+      !confirm(`Supprimer le conteneur « ${name} » ? Cette action est irréversible.`)
+    ) {
+      return;
+    }
+    const headers: Record<string, string> = {};
+    if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
     const res = isRemote
-      ? await fetch(`/api/nodes/${selectedNode}/containers/${id}?force=true`, { method: 'DELETE' })
-      : await fetch(`/api/docker/containers/${id}?force=true`, { method: 'DELETE' });
+      ? await fetch(`/api/nodes/${selectedNode}/containers/${id}?force=true`, {
+          method: 'DELETE',
+          headers,
+        })
+      : await fetch(`/api/docker/containers/${id}?force=true`, { method: 'DELETE', headers });
     if (!res.ok) {
       alert(await res.text());
       return;
@@ -797,13 +849,22 @@ export default function App() {
   };
 
   const triggerUpgrade = async (id: string) => {
+    const item = findContainer(id);
+    const name = (item?.names[0] || id).replace(/^\//, '');
+    const critical = Boolean(item?.guard?.critical);
+    if (critical && !confirmCriticalAction(name, 'lancer le Test & Update')) {
+      return;
+    }
     setLoading(true);
     setStatusBanner('Exécution du pipeline Sandbox & Non-Régression...');
     const url =
       selectedNode === 'local'
         ? `/api/docker/containers/${id}/upgrade?force=true`
         : `/api/nodes/${selectedNode}/containers/${id}/upgrade?force=true`;
-    const res = await fetch(url, { method: 'POST' });
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: critical ? { 'X-Guard-Critical-Confirm': 'true' } : undefined,
+    });
     const data = await res.json();
     setStatusBanner(
       data.status === 'rolled-back'
@@ -1131,7 +1192,19 @@ export default function App() {
                     <tbody className="divide-y divide-[#2E2A27]/60">
                       {sortedContainers.map((c) => (
                         <tr key={c.id} className="hover:bg-[#1C1A18]/70">
-                          <td className="p-3 font-medium">{c.names[0]?.replace('/', '')}</td>
+                          <td className="p-3 font-medium">
+                            <div className="flex items-center gap-1.5">
+                              <span>{c.names[0]?.replace('/', '')}</span>
+                              {c.guard.critical && (
+                                <span
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 text-[10px] font-semibold uppercase tracking-wide"
+                                  title="Service critique (guard.critical=true) : confirmation explicite requise pour toute action destructive, jamais mis à jour automatiquement."
+                                >
+                                  <ShieldAlert className="w-3 h-3" /> Critique
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="p-3 font-mono text-xs text-stone-400">{c.image}</td>
                           <td className="p-3">
                             <span

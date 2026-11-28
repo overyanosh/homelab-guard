@@ -65,6 +65,11 @@ CONTEXTS = {
 SVC_RE = re.compile(r"^  ([A-Za-z0-9._-]+):\s*$")
 KEY_RE = re.compile(r"^    ([A-Za-z0-9._-]+):")
 
+# Projects whose interruption can take down the whole infrastructure (DNS,
+# reverse proxy, identity provider). They get guard.critical=true so Homelab
+# Guard requires an explicit confirmation before any disruptive action.
+CRITICAL_PROJECTS = {"adguard", "pihole", "proxy", "authentik", "socketproxy"}
+
 
 def project_of(dirname: str) -> str:
     if dirname in PROJECTS:
@@ -77,7 +82,7 @@ def guard_labels(project: str, service: str, ns: int) -> list[tuple[str, str]]:
     hour = 3 + (zlib.crc32(project.encode()) % 5)
     group = GROUPS.get(project, "apps")
     ctx = CONTEXTS.get(project, f"Projet {project} (docker compose).")
-    return [
+    labels = [
         ("guard.enable", "true"),
         ("guard.stack", project),
         ("guard.service", service),
@@ -89,6 +94,9 @@ def guard_labels(project: str, service: str, ns: int) -> list[tuple[str, str]]:
         ("guard.ai.context", ctx),
         ("guard.backup.pre-update", "false"),
     ]
+    if project in CRITICAL_PROJECTS:
+        labels.insert(1, ("guard.critical", "true"))
+    return labels
 
 
 def process(path: str) -> tuple[bool, str]:
@@ -140,11 +148,16 @@ def process(path: str) -> tuple[bool, str]:
     changed = False
     for svc, bstart, bend in reversed(blocks):
         block = lines[bstart:bend]
-        if any("guard." in l for l in block):
+        annotated = any("guard." in l for l in block)
+        needs_critical = project in CRITICAL_PROJECTS and not any(
+            re.match(r"^\s+guard\.critical\s*[:=]", l) for l in block
+        )
+        if annotated and not needs_critical:
             continue
 
         labels_idx = next((k for k, l in enumerate(block) if re.match(r"^    labels:\s*$", l)), None)
-        entries = guard_labels(project, svc, 0)
+        # On an already-annotated service only the missing critical flag is added.
+        entries = guard_labels(project, svc, 0) if not annotated else [("guard.critical", "true")]
 
         if labels_idx is None:
             new = ["    labels:"]

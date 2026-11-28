@@ -56,6 +56,12 @@ func (e *Engine) EvaluateAndUpgrade(ctx context.Context, containerID string, for
 		return &UpdateResult{ContainerName: name, Image: imgRef, Status: "ignored"}, nil
 	}
 
+	// Critical services are never updated automatically (fleet reconcile, cron,
+	// auto mode): they require an explicit, confirmed operator action.
+	if cfg.Critical && !force {
+		return &UpdateResult{ContainerName: name, Image: imgRef, Updated: false, Status: "critical-hold"}, nil
+	}
+
 	pullReader, err := e.docker.ImagePull(ctx, imgRef, image.PullOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("image pull failed: %w", err)

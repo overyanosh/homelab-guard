@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -29,7 +30,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.32"
+const agentVersion = "0.9.33"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -147,6 +148,60 @@ func buildMTLSConfig() (*tls.Config, error) {
 func isSelfContainer(id string) bool {
 	h, err := os.Hostname()
 	return err == nil && h != "" && strings.HasPrefix(id, h)
+}
+
+// containerIsCritical reports whether the target container is labelled
+// guard.critical=true, along with its display name.
+func containerIsCritical(ctx context.Context, dockerCli *client.Client, id string) (string, bool) {
+	insp, err := dockerCli.ContainerInspect(ctx, id)
+	if err != nil || insp.Config == nil {
+		return "", false
+	}
+	if !labels.ParseDockerLabels(insp.Config.Labels).Critical {
+		return "", false
+	}
+	name := strings.TrimPrefix(insp.Name, "/")
+	if name == "" {
+		name = id
+	}
+	return name, true
+}
+
+// criticalInStack lists the guard.critical containers belonging to a stack.
+func criticalInStack(ctx context.Context, dockerCli *client.Client, stack string) []string {
+	list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
+	if err != nil {
+		return nil
+	}
+	stack = strings.TrimSpace(stack)
+	seen := map[string]struct{}{}
+	names := make([]string, 0)
+	for _, c := range list {
+		owner := strings.TrimSpace(c.Labels["guard.stack"])
+		if owner == "" {
+			owner = strings.TrimSpace(c.Labels["com.docker.compose.project"])
+		}
+		if !strings.EqualFold(owner, stack) || !labels.ParseDockerLabels(c.Labels).Critical {
+			continue
+		}
+		name := c.Labels["guard.service"]
+		if name == "" && len(c.Names) > 0 {
+			name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		if _, ok := seen[name]; ok || name == "" {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// criticalRefusal is the error returned when a critical service would be
+// disrupted without an explicit confirmation from the operator.
+func criticalRefusal(names []string) string {
+	return "service(s) critique(s) — confirmation explicite requise : " + strings.Join(names, ", ")
 }
 
 // resolveDockerHost returns the first reachable Docker/Podman socket. DOCKER_HOST
@@ -322,10 +377,15 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "upgrade_container":
 		var req struct {
-			ContainerID string `json:"container_id"`
-			Force       bool   `json:"force"`
+			ContainerID     string `json:"container_id"`
+			Force           bool   `json:"force"`
+			ConfirmCritical bool   `json:"confirm_critical"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
+		if name, critical := containerIsCritical(ctx, dockerCli, req.ContainerID); critical && !req.ConfirmCritical {
+			respPayload = map[string]string{"error": criticalRefusal([]string{name})}
+			break
+		}
 		res, err := engine.EvaluateAndUpgrade(ctx, req.ContainerID, req.Force)
 		if err != nil {
 			respPayload = map[string]string{"error": err.Error()}
@@ -335,13 +395,21 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "container_action":
 		var req struct {
-			ContainerID string `json:"container_id"`
-			Action      string `json:"action"`
+			ContainerID     string `json:"container_id"`
+			Action          string `json:"action"`
+			ConfirmCritical bool   `json:"confirm_critical"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
 		if isSelfContainer(req.ContainerID) {
 			respPayload = map[string]string{"error": "action refusée sur le conteneur de l'agent lui-même"}
 			break
+		}
+		disruptive := req.Action == "stop" || req.Action == "restart" || req.Action == "pause"
+		if disruptive {
+			if name, critical := containerIsCritical(ctx, dockerCli, req.ContainerID); critical && !req.ConfirmCritical {
+				respPayload = map[string]string{"error": criticalRefusal([]string{name})}
+				break
+			}
 		}
 		var err error
 		timeout := 10
@@ -391,12 +459,17 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "container_remove":
 		var req struct {
-			ContainerID string `json:"container_id"`
-			Force       bool   `json:"force"`
+			ContainerID     string `json:"container_id"`
+			Force           bool   `json:"force"`
+			ConfirmCritical bool   `json:"confirm_critical"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
 		if isSelfContainer(req.ContainerID) {
 			respPayload = map[string]string{"error": "suppression refusée sur le conteneur de l'agent lui-même"}
+			break
+		}
+		if name, critical := containerIsCritical(ctx, dockerCli, req.ContainerID); critical && !req.ConfirmCritical {
+			respPayload = map[string]string{"error": criticalRefusal([]string{name})}
 			break
 		}
 		if req.Force {
@@ -542,12 +615,17 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "compose_apply":
 		var req struct {
-			ContainerID string `json:"container_id"`
-			Service     string `json:"service"`
-			YAML        string `json:"yaml"`
-			Env         string `json:"env"`
+			ContainerID     string `json:"container_id"`
+			Service         string `json:"service"`
+			YAML            string `json:"yaml"`
+			Env             string `json:"env"`
+			ConfirmCritical bool   `json:"confirm_critical"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
+		if name, critical := containerIsCritical(ctx, dockerCli, req.ContainerID); critical && !req.ConfirmCritical {
+			respPayload = map[string]string{"error": criticalRefusal([]string{name})}
+			break
+		}
 		res, err := engine.ApplyCompose(ctx, req.ContainerID, req.Service, req.YAML, req.Env)
 		if err != nil {
 			respPayload = map[string]string{"error": err.Error()}
@@ -620,18 +698,22 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "stack_deploy":
 		var req struct {
-			Name string `json:"name"`
-			YAML string `json:"yaml"`
-			Env  string `json:"env"`
+			Name            string `json:"name"`
+			YAML            string `json:"yaml"`
+			Env             string `json:"env"`
+			ConfirmCritical bool   `json:"confirm_critical"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
+		if critical := criticalInStack(ctx, dockerCli, req.Name); len(critical) > 0 && !req.ConfirmCritical {
+			respPayload = map[string]string{"error": criticalRefusal(critical)}
+			break
+		}
 		results, err := engine.DeployStack(ctx, req.Name, req.YAML, req.Env)
 		if err != nil {
 			respPayload = map[string]string{"error": err.Error()}
 		} else {
 			respPayload = map[string]any{"stack": req.Name, "services": results}
 		}
-
 
 	case "stack_compose":
 		var req struct {
@@ -698,11 +780,23 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "stack_remove":
 		var req struct {
+			Name            string `json:"name"`
+			ConfirmCritical bool   `json:"confirm_critical"`
+		}
+		_ = json.Unmarshal(msg.Payload, &req)
+		if critical := criticalInStack(ctx, dockerCli, req.Name); len(critical) > 0 && !req.ConfirmCritical {
+			respPayload = map[string]string{"error": criticalRefusal(critical)}
+			break
+		}
+		removed, failed := engine.RemoveStack(ctx, req.Name)
+		respPayload = map[string]any{"stack": req.Name, "removed": removed, "failed": failed}
+
+	case "critical_in_stack":
+		var req struct {
 			Name string `json:"name"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
-		removed, failed := engine.RemoveStack(ctx, req.Name)
-		respPayload = map[string]any{"stack": req.Name, "removed": removed, "failed": failed}
+		respPayload = map[string]any{"critical": criticalInStack(ctx, dockerCli, req.Name)}
 	}
 
 	raw, _ := json.Marshal(respPayload)
