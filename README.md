@@ -16,6 +16,7 @@
 | Sujet | Fichier |
 |---|---|
 | **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
+| **OIDC et rôles** : groupes admin/user, configuration Authentik | [`docs/OIDC.md`](docs/OIDC.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
@@ -31,11 +32,14 @@ le répertoire des composes est monté en lecture seule** :
 -e GUARD_HOST_ROOT=/host
 ```
 
-Sans ce montage, le compose est **reconstruit depuis les conteneurs** (secrets
-masqués, `.env` indisponible). Un `.env` contient des secrets en clair : activez
-**OIDC** si l'instance est accessible hors de votre réseau de confiance, et ne
-montez **jamais** le répertoire des données. Détails et bonnes pratiques :
-[`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md).
+La lecture des fichiers est en plus **réservée aux administrateurs OIDC**
+(groupe `homelab_guard_admin`) ; un utilisateur simple (`homelab_guard_user`) ou
+une instance **sans authentification** obtient un compose **reconstruit** depuis
+les conteneurs (secrets masqués, `.env` indisponible). Un `.env` contient des
+secrets en clair : activez **OIDC** si l'instance est accessible hors de votre
+réseau de confiance, et ne montez **jamais** le répertoire des données.
+Détails : [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) et
+[`docs/OIDC.md`](docs/OIDC.md).
 
 ## 🚀 Quickstart
 

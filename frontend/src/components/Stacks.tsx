@@ -229,6 +229,7 @@ export function StackEditor({
   const [envExists, setEnvExists] = useState(false);
   const [tab, setTab] = useState<'compose' | 'env'>('compose');
   const [source, setSource] = useState<'stored' | 'filesystem' | 'generated' | null>(null);
+  const [filesAllowed, setFilesAllowed] = useState<boolean | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [deploying, setDeploying] = useState(false);
@@ -269,6 +270,7 @@ export function StackEditor({
             ? 'filesystem'
             : 'stored'
         );
+        setFilesAllowed(typeof data.files_allowed === 'boolean' ? data.files_allowed : null);
       } else {
         setYamlDoc(STACK_TEMPLATE);
         setSource(null);
@@ -385,10 +387,11 @@ export function StackEditor({
             <div className="mb-3 flex items-start gap-2 rounded-lg border border-orange-500/30 bg-orange-950/20 p-3 text-xs text-orange-200">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>
-                Cette stack a été déployée par une autre instance (ou hors de cette console) : son
-                compose est <strong>reconstruit depuis les conteneurs en cours</strong>. Le fichier{' '}
-                <code className="font-mono">.env</code> d'origine n'est pas disponible ici — seules
-                les valeurs d'environnement résolues des conteneurs sont reprises (secrets masqués).
+                Compose <strong>reconstruit depuis les conteneurs en cours</strong> — le fichier{' '}
+                <code className="font-mono">.env</code> d'origine n'est pas disponible (seuls les
+                secrets résolus, masqués, sont repris).{' '}
+                {filesAllowed === false &&
+                  "L'accès en lecture aux fichiers compose/.env est réservé aux administrateurs OIDC."}
               </span>
             </div>
           )}

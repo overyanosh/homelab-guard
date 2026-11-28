@@ -171,6 +171,8 @@ export default function App() {
     authenticated: boolean;
     email?: string;
     name?: string;
+    admin?: boolean;
+    admin_group?: string;
   } | null>(null);
   const [stackEditing, setStackEditing] = useState<string | null>(null);
   const [containers, setContainers] = useState<ContainerItem[]>([]);
@@ -891,8 +893,24 @@ export default function App() {
         <div className="mt-auto pt-3 border-t border-[#2E2A27] text-[10px] text-stone-500 leading-relaxed">
           {auth.enabled && auth.authenticated && (
             <div className="mb-2">
-              <div className="truncate text-stone-400" title={auth.email}>
-                {auth.email || auth.name || 'connecté'}
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-stone-400" title={auth.email}>
+                  {auth.email || auth.name || 'connecté'}
+                </span>
+                <span
+                  className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wide ${
+                    auth.admin
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-[#2E2A27] text-stone-500'
+                  }`}
+                  title={
+                    auth.admin
+                      ? 'Administrateur — accès en lecture aux fichiers compose/.env'
+                      : `Accès aux fichiers réservé au groupe ${auth.admin_group || 'admin'}`
+                  }
+                >
+                  {auth.admin ? 'admin' : 'user'}
+                </span>
               </div>
               <button
                 onClick={logout}

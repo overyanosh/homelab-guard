@@ -1,3 +1,21 @@
+## Version 0.9.32 (2026-11-28) — local uniquement
+
+### 🔐 Accès aux fichiers compose/.env réservé aux administrateurs OIDC
+
+- Rôles portés par les **groupes OIDC** : `homelab_guard_admin` (par défaut
+  `OIDC_ADMIN_GROUP`) et `homelab_guard_user` (`OIDC_USER_GROUP`).
+  Hors de ces groupes → **403**.
+- La lecture des fichiers d'origine (`source: filesystem`) est **conditionnée à
+  une session admin**. Un `user`, ou une instance **sans OIDC**, obtient la
+  reconstruction classique (`generated`, secrets `***`, pas de `.env`).
+- La décision est prise **côté serveur** et transmise à l'agent (`allow_files`)
+  pour `compose_get`/`stack_compose` : l'agent ne peut pas contourner le rôle.
+- `GET /auth/me` expose `admin`, `groups`, `admin_group` ; l'UI affiche un badge
+  **admin / user** et adapte le bandeau de l'éditeur (`files_allowed`).
+- Nouveau [`docs/OIDC.md`](docs/OIDC.md) + script
+  [`deploy/setup-authentik.sh`](deploy/setup-authentik.sh) (groupes, scope mapping
+  `groups`, provider OIDC, application, sortie des variables `OIDC_*`).
+
 ## Version 0.9.31 (2026-11-28) — documentation
 
 ### 📚 Documentation : résolution des composes et sécurité

@@ -18,9 +18,14 @@ successivement :
 | # | Source | Condition | Résultat |
 |---|--------|-----------|----------|
 | 1 | **Définition enregistrée** | Le compose a été créé/édité depuis Homelab Guard (table SQLite) | `source: stored` — fichier + `.env` exacts |
-| 2 | **Fichiers d'origine** | Labels `com.docker.compose.project.*` présents **et** chemin lisible (montage `GUARD_HOST_ROOT`) | `source: filesystem` — `docker-compose.yml` + `.env` réels |
+| 2 | **Fichiers d'origine** | Labels `com.docker.compose.project.*`, chemin lisible (montage `GUARD_HOST_ROOT`) **et session OIDC admin** | `source: filesystem` — `docker-compose.yml` + `.env` réels |
 | 3 | **Reconstruction** | Aucune des deux sources précédentes | `source: generated` — compose reconstruit depuis les conteneurs |
 
+> **Accès conditionné au rôle.** La source 2 n'est utilisée que pour un
+> **administrateur OIDC** (groupe `homelab_guard_admin`). Un utilisateur
+> `homelab_guard_user`, ou une instance **sans OIDC**, obtient la source 3. Voir
+> [`OIDC.md`](OIDC.md).
+>
 > **Point clé : il y a toujours une résolution.** Sans montage (ni définition
 > enregistrée), le compose est **reconstruit** depuis les conteneurs en cours :
 > `image`, `container_name`, `restart`, `ports` (dédupliqués), `environment`,
@@ -104,7 +109,9 @@ Monter un répertoire de composes expose **de fait** son contenu à la console.
 3. **Séparer composes et données** (voir §3) : les données métier n'ont aucune
    raison d'être lisibles par la console.
 4. **Ne pas committer les `.env`.** Gardez-les en `chmod 600`, hors dépôt Git.
-5. Rappel : monter `/var/run/docker.sock` donne déjà un pouvoir **équivalent root**
+5. **Restreindre l'accès fichiers aux admins** (`OIDC_ADMIN_GROUP`) : un compte
+   `user` ne peut pas lire les `.env`, même si le répertoire est monté.
+6. Rappel : monter `/var/run/docker.sock` donne déjà un pouvoir **équivalent root**
    sur l'hôte. Le montage `ro` des composes n'ajoute qu'un accès en lecture, mais
    il révèle des secrets : traitez l'instance comme un **coffre-fort**.
 

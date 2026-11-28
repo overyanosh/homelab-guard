@@ -36,6 +36,9 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 			"enabled":       true,
 			"email":         sess.Email,
 			"name":          sess.Name,
+			"admin":         sess.Admin,
+			"groups":        sess.Groups,
+			"admin_group":   provider.AdminGroupName(),
 		})
 	})
 
@@ -139,6 +142,17 @@ func authMiddleware(next http.Handler, provider *oidc.Provider) http.Handler {
 		}
 		http.Error(w, "authentication required", http.StatusUnauthorized)
 	})
+}
+
+// isAdminRequest reports whether the caller is an OIDC administrator. When OIDC
+// is disabled there is no identity, so privileged features (reading compose/.env
+// files from disk) stay disabled.
+func isAdminRequest(provider *oidc.Provider, r *http.Request) bool {
+	if provider == nil || !provider.Enabled() {
+		return false
+	}
+	sess, ok := provider.SessionFromRequest(r)
+	return ok && sess.Admin
 }
 
 func needsAuthentication(path string) bool {

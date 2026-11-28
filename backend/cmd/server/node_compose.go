@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
+	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 )
@@ -16,7 +17,7 @@ import (
 // registerNodeComposeRoutes exposes compose editing, container creation and
 // stacks for REMOTE agents. Definitions are stored server-side (keyed by node)
 // while the Docker operations are executed by the agent.
-func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *store.Store) {
+func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider) {
 	key := func(nodeID int64, suffix string) string {
 		return fmt.Sprintf("node%d/%s", nodeID, suffix)
 	}
@@ -32,8 +33,10 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			http.Error(w, "invalid node id", http.StatusBadRequest)
 			return
 		}
+		filesAllowed := isAdminRequest(authProvider, r)
 		raw, err := hub.SendCommand(nodeID, "compose_get", map[string]any{
 			"container_id": r.PathValue("cid"),
+			"allow_files":  filesAllowed,
 		}, 20*time.Second)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -60,7 +63,14 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			payload.Env = env
 			payload.EnvExists = true
 		}
-		writeJSON(w, http.StatusOK, payload)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"service":       payload.Service,
+			"yaml":          payload.YAML,
+			"source":        payload.Source,
+			"env":           payload.Env,
+			"env_exists":    payload.EnvExists,
+			"files_allowed": filesAllowed,
+		})
 	})
 
 	// PUT stores the definition server-side.
@@ -276,11 +286,15 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			env, _ := dbStore.GetComposeEnv(key(nodeID, "stack/"+name))
 			writeJSON(w, http.StatusOK, map[string]any{
 				"name": name, "yaml": yamlDoc, "env": env, "source": "stored",
+				"files_allowed": isAdminRequest(authProvider, r),
 			})
 			return
 		}
 		// Rebuild from the agent's containers when this instance did not deploy it.
-		raw, cerr := hub.SendCommand(nodeID, "stack_compose", map[string]any{"name": name}, 30*time.Second)
+		raw, cerr := hub.SendCommand(nodeID, "stack_compose", map[string]any{
+			"name":        name,
+			"allow_files": isAdminRequest(authProvider, r),
+		}, 30*time.Second)
 		if cerr != nil {
 			http.Error(w, cerr.Error(), http.StatusBadGateway)
 			return

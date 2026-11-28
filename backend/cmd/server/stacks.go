@@ -11,6 +11,7 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
+	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 )
@@ -33,7 +34,7 @@ type StackInfo struct {
 
 // registerStackRoutes wires stack management: deploy a multi-service compose,
 // list deployed stacks and tear them down.
-func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine) {
+func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider) {
 	mux.HandleFunc("GET /api/docker/stacks", func(w http.ResponseWriter, r *http.Request) {
 		stacks := map[string]*StackInfo{}
 
@@ -114,10 +115,12 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 
 	mux.HandleFunc("GET /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
+		filesAllowed := isAdminRequest(authProvider, r)
 		yamlDoc, env, err := dbStore.GetStack(name)
 		if err == nil {
 			writeJSON(w, http.StatusOK, map[string]any{
 				"name": name, "yaml": yamlDoc, "env": env, "source": "stored",
+				"files_allowed": filesAllowed,
 			})
 			return
 		}
@@ -144,10 +147,14 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 		}
 		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
 		for _, insp := range inspections {
+			if !filesAllowed {
+				break
+			}
 			if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
 				writeJSON(w, http.StatusOK, map[string]any{
 					"name": name, "yaml": fileYAML, "env": fileEnv,
 					"env_exists": strings.TrimSpace(fileEnv) != "", "source": "filesystem",
+					"files_allowed": true,
 				})
 				return
 			}
@@ -160,7 +167,8 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			return ""
 		})
 		writeJSON(w, http.StatusOK, map[string]any{
-			"name": name, "yaml": rebuilt, "env": "", "env_exists": false, "source": "generated",
+			"name": name, "yaml": rebuilt, "env": "", "env_exists": false,
+			"source": "generated", "files_allowed": filesAllowed,
 		})
 	})
 

@@ -36,16 +36,20 @@ type Config struct {
 	Scopes         string
 	AllowedEmails  []string
 	AllowedDomains []string
+	AdminGroup     string
+	UserGroup      string
 	SessionSecret  []byte
 	SessionTTL     time.Duration
 }
 
 // Session is the authenticated user stored in the signed cookie.
 type Session struct {
-	Sub   string `json:"sub,omitempty"`
-	Email string `json:"email,omitempty"`
-	Name  string `json:"name,omitempty"`
-	Exp   int64  `json:"exp"`
+	Sub    string   `json:"sub,omitempty"`
+	Email  string   `json:"email,omitempty"`
+	Name   string   `json:"name,omitempty"`
+	Groups []string `json:"groups,omitempty"`
+	Admin  bool     `json:"admin,omitempty"`
+	Exp    int64    `json:"exp"`
 }
 
 // Endpoints are the discovery document fields we need.
@@ -62,7 +66,8 @@ type Claims struct {
 	Email             string `json:"email"`
 	EmailVerified     bool   `json:"email_verified"`
 	Name              string `json:"name"`
-	PreferredUsername string `json:"preferred_username"`
+	PreferredUsername string   `json:"preferred_username"`
+	Groups            []string `json:"groups"`
 }
 
 // Provider is the OIDC client. A nil *Provider means OIDC is disabled.
@@ -102,6 +107,8 @@ func NewFromEnv(masterKey string) *Provider {
 			Scopes:         scopes,
 			AllowedEmails:  splitList(os.Getenv("OIDC_ALLOWED_EMAILS")),
 			AllowedDomains: splitList(os.Getenv("OIDC_ALLOWED_DOMAINS")),
+			AdminGroup:     strings.TrimSpace(os.Getenv("OIDC_ADMIN_GROUP")),
+			UserGroup:      strings.TrimSpace(os.Getenv("OIDC_USER_GROUP")),
 			SessionSecret:  []byte(secret),
 			SessionTTL:     12 * time.Hour,
 		},
@@ -238,8 +245,31 @@ func (p *Provider) Userinfo(ctx context.Context, ep *Endpoints, accessToken stri
 	return &c, nil
 }
 
-// Allowed applies the optional email/domain allowlist.
+// InGroup reports whether the claims belong to the given group (case-insensitive).
+func (c *Claims) InGroup(group string) bool {
+	group = strings.TrimSpace(strings.ToLower(group))
+	if group == "" {
+		return false
+	}
+	for _, g := range c.Groups {
+		if strings.ToLower(strings.TrimSpace(g)) == group {
+			return true
+		}
+	}
+	return false
+}
+
+// IsAdmin reports whether the claims belong to the configured admin group.
+func (p *Provider) IsAdmin(c *Claims) bool { return c.InGroup(p.cfg.AdminGroup) }
+
+// Allowed applies the optional email/domain allowlist and, when group names are
+// configured, requires membership in the admin or user group.
 func (p *Provider) Allowed(c *Claims) bool {
+	if p.cfg.AdminGroup != "" || p.cfg.UserGroup != "" {
+		if !c.InGroup(p.cfg.AdminGroup) && !c.InGroup(p.cfg.UserGroup) {
+			return false
+		}
+	}
 	if len(p.cfg.AllowedEmails) == 0 && len(p.cfg.AllowedDomains) == 0 {
 		return true
 	}
@@ -271,10 +301,12 @@ func (p *Provider) sign(value string) string {
 // IssueSession writes the signed session cookie.
 func (p *Provider) IssueSession(w http.ResponseWriter, r *http.Request, c *Claims) {
 	s := Session{
-		Sub:   c.Sub,
-		Email: c.Email,
-		Name:  c.Name,
-		Exp:   time.Now().Add(p.cfg.SessionTTL).Unix(),
+		Sub:    c.Sub,
+		Email:  c.Email,
+		Name:   c.Name,
+		Groups: c.Groups,
+		Admin:  p.IsAdmin(c),
+		Exp:    time.Now().Add(p.cfg.SessionTTL).Unix(),
 	}
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
@@ -411,6 +443,9 @@ func RandomToken(n int) string {
 	}
 	return base64.RawURLEncoding.EncodeToString(buf)
 }
+
+// AdminGroupName returns the configured admin group (for messages/UI).
+func (p *Provider) AdminGroupName() string { return p.cfg.AdminGroup }
 
 // Exported cookie names for the middleware/frontend contract.
 const (

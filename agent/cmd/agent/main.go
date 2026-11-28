@@ -29,7 +29,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.28"
+const agentVersion = "0.9.32"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -510,6 +510,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 	case "compose_get":
 		var req struct {
 			ContainerID string `json:"container_id"`
+			AllowFiles  bool   `json:"allow_files"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
 		insp, err := dockerCli.ContainerInspect(ctx, req.ContainerID)
@@ -519,7 +520,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 		}
 		service := strings.TrimPrefix(insp.Name, "/")
 		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
-		if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
+		if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); req.AllowFiles && ok {
 			respPayload = map[string]any{
 				"service":    service,
 				"yaml":       fileYAML,
@@ -634,7 +635,8 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 
 	case "stack_compose":
 		var req struct {
-			Name string `json:"name"`
+			Name       string `json:"name"`
+			AllowFiles bool   `json:"allow_files"`
 		}
 		_ = json.Unmarshal(msg.Payload, &req)
 		list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
@@ -660,6 +662,9 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
 		found := false
 		for _, insp := range inspections {
+			if !req.AllowFiles {
+				break
+			}
 			if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
 				respPayload = map[string]any{
 					"name":       req.Name,

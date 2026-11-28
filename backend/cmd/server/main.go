@@ -54,7 +54,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.31"
+const appVersion = "0.9.32"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -97,8 +97,8 @@ func main() {
 	registerNodeResourceRoutes(mux, hub)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
-	registerStackRoutes(mux, dockerCli, dbStore, updateEngine)
-	registerNodeComposeRoutes(mux, hub, dbStore)
+	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider)
+	registerNodeComposeRoutes(mux, hub, dbStore, authProvider)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{
@@ -400,6 +400,7 @@ func main() {
 			service = id
 		}
 		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
+		filesAllowed := isAdminRequest(authProvider, r)
 		yaml, err := dbStore.GetCompose(service)
 		source := "stored"
 		env := ""
@@ -407,7 +408,7 @@ func main() {
 			if storedEnv, eerr := dbStore.GetComposeEnv(service); eerr == nil {
 				env = storedEnv
 			}
-		} else if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
+		} else if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); filesAllowed && ok {
 			// Original docker-compose.yml + .env found on disk (read-only mount).
 			yaml, env, source = fileYAML, fileEnv, "filesystem"
 		} else {
@@ -418,11 +419,12 @@ func main() {
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"service":    service,
-			"yaml":       yaml,
-			"source":     source,
-			"env":        env,
-			"env_exists": strings.TrimSpace(env) != "",
+			"service":       service,
+			"yaml":          yaml,
+			"source":        source,
+			"env":           env,
+			"env_exists":    strings.TrimSpace(env) != "",
+			"files_allowed": filesAllowed,
 		})
 	})
 
