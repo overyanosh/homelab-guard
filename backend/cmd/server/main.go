@@ -53,7 +53,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.50"
+const appVersion = "0.9.51"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -961,7 +961,11 @@ func main() {
 			return
 		}
 		req.Endpoint = normalized
-		pve, err := proxmox.NewClient(req.Endpoint, req.TokenID, req.TokenSecret, req.InsecureTLS)
+		var transport http.RoundTripper
+		if req.NodeID > 0 {
+			transport = proxmox.NewAgentTransport(hub, req.NodeID, req.InsecureTLS)
+		}
+		pve, err := proxmox.NewClientWithTransport(req.Endpoint, req.TokenID, req.TokenSecret, req.InsecureTLS, transport)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -998,7 +1002,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /api/proxmox/clusters/{id}/resources", func(w http.ResponseWriter, r *http.Request) {
-		pve, err := getPVEClient(dbStore, r.PathValue("id"))
+		pve, err := getPVEClient(dbStore, hub, r.PathValue("id"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -1012,7 +1016,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /api/proxmox/clusters/{id}/nodes/{node}/{type}/{vmid}/power/{action}", func(w http.ResponseWriter, r *http.Request) {
-		pve, err := getPVEClient(dbStore, r.PathValue("id"))
+		pve, err := getPVEClient(dbStore, hub, r.PathValue("id"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -1031,7 +1035,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /api/proxmox/clusters/{id}/nodes/{node}/{type}/{vmid}/snapshot", func(w http.ResponseWriter, r *http.Request) {
-		pve, err := getPVEClient(dbStore, r.PathValue("id"))
+		pve, err := getPVEClient(dbStore, hub, r.PathValue("id"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -1063,7 +1067,7 @@ func sshPublicKeyFingerprint(publicKey string) (string, error) {
 	return ssh.FingerprintSHA256(pk), nil
 }
 
-func getPVEClient(s *store.Store, rawID string) (*proxmox.Client, error) {
+func getPVEClient(s *store.Store, hub *agenthub.Hub, rawID string) (*proxmox.Client, error) {
 	id, err := strconv.ParseInt(rawID, 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("invalid cluster id")
@@ -1071,6 +1075,15 @@ func getPVEClient(s *store.Store, rawID string) (*proxmox.Client, error) {
 	cluster, err := s.GetProxmoxCluster(id)
 	if err != nil {
 		return nil, err
+	}
+	if cluster.NodeID > 0 {
+		return proxmox.NewClientWithTransport(
+			cluster.Endpoint,
+			cluster.TokenID,
+			cluster.TokenSecret,
+			cluster.InsecureTLS,
+			proxmox.NewAgentTransport(hub, cluster.NodeID, cluster.InsecureTLS),
+		)
 	}
 	return proxmox.NewClient(cluster.Endpoint, cluster.TokenID, cluster.TokenSecret, cluster.InsecureTLS)
 }

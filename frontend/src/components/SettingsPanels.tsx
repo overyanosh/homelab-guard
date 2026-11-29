@@ -758,15 +758,25 @@ interface PveCluster {
   id: number;
   name: string;
   endpoint: string;
+  node_id: number;
   token_id: string;
   insecure_tls: boolean;
 }
 
+interface PveAgent {
+  id: number;
+  name: string;
+  local?: boolean;
+  online: boolean;
+}
+
 export function ProxmoxSettings() {
   const [clusters, setClusters] = useState<PveCluster[]>([]);
+  const [agents, setAgents] = useState<PveAgent[]>([]);
   const [form, setForm] = useState({
     name: '',
     endpoint: '',
+    node_id: 0,
     token_id: '',
     token_secret: '',
     insecure_tls: true,
@@ -780,9 +790,18 @@ export function ProxmoxSettings() {
     if (res.ok) setClusters((await res.json()) ?? []);
   };
 
+  const loadAgents = async () => {
+    const res = await fetch('/api/nodes', { cache: 'no-store' });
+    if (res.ok) setAgents((await res.json()) ?? []);
+  };
+
   useEffect(() => {
     load();
+    loadAgents();
   }, []);
+
+  const agentName = (nodeID: number) =>
+    agents.find((a) => a.id === nodeID)?.name || (nodeID > 0 ? `Agent #${nodeID}` : '');
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -798,7 +817,14 @@ export function ProxmoxSettings() {
         setError(await res.text());
         return;
       }
-      setForm({ name: '', endpoint: '', token_id: '', token_secret: '', insecure_tls: true });
+      setForm({
+        name: '',
+        endpoint: '',
+        node_id: 0,
+        token_id: '',
+        token_secret: '',
+        insecure_tls: true,
+      });
       await load();
     } catch (err) {
       setError(String(err));
@@ -847,6 +873,34 @@ export function ProxmoxSettings() {
               onChange={(e) => setForm({ ...form, endpoint: e.target.value })}
               placeholder="https://pve.local:8006"
             />
+          </div>
+          <div>
+            <label className={labelCls}>{t('Accès', 'Access')}</label>
+            <select
+              className={inputCls}
+              value={form.node_id}
+              onChange={(e) => setForm({ ...form, node_id: Number(e.target.value) })}
+            >
+              <option value={0}>{t('Direct depuis Guard', 'Direct from Guard')}</option>
+              {agents
+                .filter((a) => !a.local)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.online ? '🟢' : '🟠'} {t('Via agent', 'Via agent')} {a.name}
+                  </option>
+                ))}
+            </select>
+            <p className="mt-1 text-[11px] text-stone-500">
+              {form.node_id > 0
+                ? t(
+                    "L'agent exécute la requête via son WSS sortant ; aucun port entrant requis. Agent ≥ 0.9.51.",
+                    'The agent executes the request over its outbound WSS; no inbound port required. Agent ≥ 0.9.51.'
+                  )
+                : t(
+                    'Guard se connecte directement à l’API Proxmox.',
+                    'Guard connects directly to the Proxmox API.'
+                  )}
+            </p>
           </div>
           <div>
             <label className={labelCls}>Token ID</label>
@@ -908,6 +962,7 @@ export function ProxmoxSettings() {
               <tr>
                 <th className="p-3">{t('Nom', 'Name')}</th>
                 <th className="p-3">Endpoint</th>
+                <th className="p-3">{t('Accès', 'Access')}</th>
                 <th className="p-3">Token</th>
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
@@ -915,7 +970,7 @@ export function ProxmoxSettings() {
             <tbody className="divide-y divide-[#2E2A27]/60">
               {clusters.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-4 text-center text-stone-500 text-xs">
+                  <td colSpan={5} className="p-4 text-center text-stone-500 text-xs">
                     {t('Aucune connexion Proxmox VE.', 'No Proxmox VE connection.')}
                   </td>
                 </tr>
@@ -924,6 +979,11 @@ export function ProxmoxSettings() {
                 <tr key={c.id} className="hover:bg-[#1C1A18]/70">
                   <td className="p-3 font-medium">{c.name}</td>
                   <td className="p-3 font-mono text-xs text-stone-400">{c.endpoint}</td>
+                  <td className="p-3 text-xs text-stone-300">
+                    {c.node_id > 0
+                      ? `${t('Via agent', 'Via agent')} ${agentName(c.node_id)}`
+                      : t('Direct', 'Direct')}
+                  </td>
                   <td className="p-3 font-mono text-xs text-stone-400">{c.token_id}</td>
                   <td className="p-3 text-right">
                     <button onClick={() => remove(c.id)} className={dangerBtn}>

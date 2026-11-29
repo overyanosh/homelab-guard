@@ -49,19 +49,28 @@ type pveEnvelope[T any] struct {
 }
 
 func NewClient(endpoint, tokenID, tokenSecret string, insecureTLS bool) (*Client, error) {
+	return NewClientWithTransport(endpoint, tokenID, tokenSecret, insecureTLS, nil)
+}
+
+// NewClientWithTransport allows the HTTP round trips to be executed remotely
+// (e.g. through an agent's outbound WebSocket). A nil transport keeps the
+// default direct HTTP client.
+func NewClientWithTransport(endpoint, tokenID, tokenSecret string, insecureTLS bool, transport http.RoundTripper) (*Client, error) {
 	baseURL, err := ValidateEndpoint(endpoint)
 	if err != nil {
 		return nil, err
 	}
-	transport := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecureTLS},
+	if transport == nil {
+		transport = &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: insecureTLS},
+		}
 	}
 	return &Client{
 		baseURL:    baseURL + "/api2/json",
 		authHeader: fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, tokenSecret),
 		httpClient: &http.Client{
 			Transport: transport,
-			Timeout:   15 * time.Second,
+			Timeout:   25 * time.Second,
 		},
 	}, nil
 }

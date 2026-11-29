@@ -7,10 +7,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -31,7 +34,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.50"
+const agentVersion = "0.9.51"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -248,6 +251,104 @@ func uniqueStrings(in []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+type proxmoxProxyRequest struct {
+	URL         string              `json:"url"`
+	Method      string              `json:"method"`
+	Headers     map[string][]string `json:"headers"`
+	Body        string              `json:"body"`
+	InsecureTLS bool                `json:"insecure_tls"`
+}
+
+type proxmoxProxyResponse struct {
+	Status  int                 `json:"status"`
+	Headers map[string][]string `json:"headers"`
+	Body    string              `json:"body"`
+	Error   string              `json:"error,omitempty"`
+}
+
+func validateProxmoxProxyURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("invalid Proxmox URL: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+		return nil, fmt.Errorf("Proxmox URL must use http or https")
+	}
+	if u.Host == "" || u.Hostname() == "" {
+		return nil, fmt.Errorf("Proxmox URL must include a host")
+	}
+	if u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return nil, fmt.Errorf("Proxmox URL must not contain credentials, fragment or opaque part")
+	}
+	if !strings.Contains(path.Clean(u.Path), "/api2/json/") {
+		return nil, fmt.Errorf("Proxmox proxy path must stay under /api2/json/")
+	}
+	return u, nil
+}
+
+func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest) proxmoxProxyResponse {
+	method := strings.ToUpper(strings.TrimSpace(req.Method))
+	switch method {
+	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete:
+	default:
+		return proxmoxProxyResponse{Error: "unsupported Proxmox HTTP method"}
+	}
+	u, err := validateProxmoxProxyURL(req.URL)
+	if err != nil {
+		return proxmoxProxyResponse{Error: err.Error()}
+	}
+
+	var body io.Reader
+	if req.Body != "" {
+		body = strings.NewReader(req.Body)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, method, u.String(), body)
+	if err != nil {
+		return proxmoxProxyResponse{Error: err.Error()}
+	}
+	hopByHop := map[string]bool{
+		"Connection": true, "Proxy-Connection": true, "Keep-Alive": true,
+		"Proxy-Authenticate": true, "Proxy-Authorization": true,
+		"Te": true, "Trailer": true, "Transfer-Encoding": true,
+		"Upgrade": true, "Host": true,
+	}
+	for k, values := range req.Headers {
+		if hopByHop[http.CanonicalHeaderKey(k)] {
+			continue
+		}
+		for _, v := range values {
+			httpReq.Header.Add(k, v)
+		}
+	}
+
+	client := &http.Client{
+		Timeout: 20 * time.Second,
+		Transport: &http.Transport{
+			// intentional: administrators may enable self-signed Proxmox certs.
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: req.InsecureTLS}, //nolint:gosec
+		},
+	}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return proxmoxProxyResponse{Error: err.Error()}
+	}
+	defer resp.Body.Close()
+
+	const maxBody = 16 << 20
+	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return proxmoxProxyResponse{Error: err.Error()}
+	}
+	if len(rawBody) > maxBody {
+		return proxmoxProxyResponse{Error: "Proxmox response exceeds 16 MiB"}
+	}
+	return proxmoxProxyResponse{
+		Status:  resp.StatusCode,
+		Headers: map[string][]string(resp.Header),
+		Body:    string(rawBody),
+	}
 }
 
 // resolveDockerHost returns the first reachable Docker/Podman socket. DOCKER_HOST
@@ -625,6 +726,11 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 		} else {
 			respPayload = map[string]any{"supported": true, "space_reclaimed": report.SpaceReclaimed}
 		}
+
+	case "proxmox_request":
+		var req proxmoxProxyRequest
+		_ = json.Unmarshal(msg.Payload, &req)
+		respPayload = executeProxmoxProxy(ctx, req)
 
 	case "compose_get":
 		var req struct {

@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
 
 func TestStackNameOf(t *testing.T) {
 	cases := []struct {
@@ -33,5 +38,53 @@ func TestServiceNameOf(t *testing.T) {
 		if got := serviceNameOf(tc.labels, tc.names); got != tc.want {
 			t.Fatalf("serviceNameOf(%v, %v) = %q, want %q", tc.labels, tc.names, got, tc.want)
 		}
+	}
+}
+
+func TestValidateProxmoxProxyURL(t *testing.T) {
+	valid := []string{
+		"https://pve.example.com:8006/api2/json/cluster/resources?type=node",
+		"http://192.0.2.20:8006/api2/json/nodes/pve/status",
+	}
+	for _, raw := range valid {
+		if _, err := validateProxmoxProxyURL(raw); err != nil {
+			t.Fatalf("validateProxmoxProxyURL(%q) failed: %v", raw, err)
+		}
+	}
+	invalid := []string{
+		"ftp://pve.example.com/api2/json/cluster/resources",
+		"https://pve.example.com/other/path",
+		"https://user:pass@pve.example.com/api2/json/cluster/resources",
+		"https://pve.example.com/api2/json/cluster/resources#frag",
+	}
+	for _, raw := range invalid {
+		if _, err := validateProxmoxProxyURL(raw); err == nil {
+			t.Fatalf("validateProxmoxProxyURL(%q) should have failed", raw)
+		}
+	}
+}
+
+func TestExecuteProxmoxProxy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/json/cluster/resources" {
+			http.Error(w, "bad path", http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("Authorization") != "PVEAPIToken=test" {
+			http.Error(w, "bad auth", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+
+	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
+		URL:     srv.URL + "/api2/json/cluster/resources",
+		Method:  http.MethodGet,
+		Headers: map[string][]string{"Authorization": {"PVEAPIToken=test"}},
+	})
+	if out.Error != "" || out.Status != http.StatusOK || out.Body != `{"data":[]}` {
+		t.Fatalf("unexpected proxy result: %#v", out)
 	}
 }

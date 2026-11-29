@@ -22,6 +22,7 @@
 | **OIDC et rôles** : groupes admin/user, configuration Authentik | [`docs/OIDC.md`](docs/OIDC.md) |
 | **Bastion SSH** : architecture, accès hors LAN, clé publique admin | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |
 | **Nœuds et agents** : vue consolidée, pastilles, renommage, bascule en agent | [`docs/NODES.md`](docs/NODES.md) |
+| **Proxmox via agent** : API relayée par le WSS sortant, sans port entrant | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |

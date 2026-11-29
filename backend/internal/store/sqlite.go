@@ -24,6 +24,7 @@ type ProxmoxCluster struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Endpoint    string `json:"endpoint"`
+	NodeID      int64  `json:"node_id"`
 	TokenID     string `json:"token_id"`
 	TokenSecret string `json:"token_secret,omitempty"`
 	InsecureTLS bool   `json:"insecure_tls"`
@@ -58,6 +59,7 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE,
 		endpoint TEXT NOT NULL,
+		node_id INTEGER NOT NULL DEFAULT 0,
 		token_id TEXT NOT NULL,
 		encrypted_secret TEXT NOT NULL,
 		insecure_tls INTEGER NOT NULL DEFAULT 1,
@@ -115,6 +117,13 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 	}
 	if _, err := db.Exec(`UPDATE agent_nodes SET is_local = 1 WHERE name = 'Local Host' AND is_local = 0`); err != nil {
 		return nil, fmt.Errorf("local agent migration failed: %w", err)
+	}
+
+	// Proxmox clusters can be reached directly by the server (node_id = 0) or
+	// through an agent's outbound WebSocket (node_id = agent node ID).
+	if _, err := db.Exec(`ALTER TABLE proxmox_clusters ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return nil, fmt.Errorf("proxmox_clusters migration failed: %w", err)
 	}
 
 	return &Store{db: db, vault: vault}, nil
@@ -353,8 +362,8 @@ func (s *Store) SaveProxmoxCluster(c ProxmoxCluster) (int64, error) {
 	}
 
 	res, err := s.db.Exec(
-		`INSERT INTO proxmox_clusters (name, endpoint, token_id, encrypted_secret, insecure_tls) VALUES (?, ?, ?, ?, ?)`,
-		c.Name, c.Endpoint, c.TokenID, encSecret, insecure,
+		`INSERT INTO proxmox_clusters (name, endpoint, node_id, token_id, encrypted_secret, insecure_tls) VALUES (?, ?, ?, ?, ?, ?)`,
+		c.Name, c.Endpoint, c.NodeID, c.TokenID, encSecret, insecure,
 	)
 	if err != nil {
 		return 0, err
@@ -368,8 +377,8 @@ func (s *Store) GetProxmoxCluster(id int64) (*ProxmoxCluster, error) {
 	var insecure int
 
 	err := s.db.QueryRow(
-		`SELECT id, name, endpoint, token_id, encrypted_secret, insecure_tls FROM proxmox_clusters WHERE id = ?`, id,
-	).Scan(&c.ID, &c.Name, &c.Endpoint, &c.TokenID, &encSecret, &insecure)
+		`SELECT id, name, endpoint, node_id, token_id, encrypted_secret, insecure_tls FROM proxmox_clusters WHERE id = ?`, id,
+	).Scan(&c.ID, &c.Name, &c.Endpoint, &c.NodeID, &c.TokenID, &encSecret, &insecure)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +393,7 @@ func (s *Store) GetProxmoxCluster(id int64) (*ProxmoxCluster, error) {
 }
 
 func (s *Store) ListProxmoxClusters() ([]ProxmoxCluster, error) {
-	rows, err := s.db.Query(`SELECT id, name, endpoint, token_id, insecure_tls FROM proxmox_clusters ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, endpoint, node_id, token_id, insecure_tls FROM proxmox_clusters ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +403,7 @@ func (s *Store) ListProxmoxClusters() ([]ProxmoxCluster, error) {
 	for rows.Next() {
 		var c ProxmoxCluster
 		var insecure int
-		if err := rows.Scan(&c.ID, &c.Name, &c.Endpoint, &c.TokenID, &insecure); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Endpoint, &c.NodeID, &c.TokenID, &insecure); err != nil {
 			return nil, err
 		}
 		c.InsecureTLS = insecure == 1

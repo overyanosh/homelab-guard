@@ -1,3 +1,31 @@
+## Version 0.9.51 (2026-11-29) — Proxmox via agent (WSS)
+
+### 🌐 API Proxmox relayée par l'agent
+
+Un cluster Proxmox peut désormais être joint **via un agent**, sans aucun port
+entrant côté site distant :
+
+```
+Guard ──WSS sortant──► Agent ──HTTPS local──► API Proxmox
+```
+
+- Nouveau champ `node_id` sur les clusters (`0` = accès direct historique).
+- Sélecteur **Accès : Direct / Via agent** dans les réglages Proxmox.
+- Nouvelle commande agent **`proxmox_request`** : Guard envoie endpoint, méthode,
+  chemin, en-têtes et corps ; l'agent exécute la requête et renvoie statut,
+  en-têtes et corps.
+- **Sans état** : le jeton Proxmox est fourni à chaque requête via le WSS, jamais
+  stocké par l'agent.
+- Durcissement côté agent : schéma `http`/`https`, chemin limité à
+  `/api2/json/`, méthodes GET/POST/PUT/DELETE, timeout 20 s, réponse max 16 Mio.
+- Le client Proxmox existant est réutilisé via un `http.RoundTripper` ; les
+  handlers resources/power/snapshot/clone ne changent pas.
+- Tests transport serveur, validation d'URL agent et exécution HTTP locale.
+- Documentation : [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md).
+
+> Serveur, agent et UI alignés sur **0.9.51**. L'agent doit être ≥ 0.9.51 pour
+> le mode « Via agent ».
+
 ## Version 0.9.50 (2026-11-29) — vue « Tous les nœuds »
 
 ### 🌐 Conteneurs de tous les hôtes/agents dans une seule liste
