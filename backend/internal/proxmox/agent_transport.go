@@ -36,6 +36,7 @@ func NewAgentTransport(sender AgentCommandSender, nodeID int64) *AgentTransport 
 
 type agentProxmoxRequest struct {
 	URL     string              `json:"url"`
+	Path    string              `json:"path"`
 	Method  string              `json:"method"`
 	Headers map[string][]string `json:"headers"`
 	Body    string              `json:"body"`
@@ -63,6 +64,7 @@ func (t *AgentTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	payload := agentProxmoxRequest{
 		URL:     req.URL.String(),
+		Path:    req.URL.RequestURI(),
 		Method:  req.Method,
 		Headers: make(map[string][]string, len(req.Header)),
 		Body:    string(body),

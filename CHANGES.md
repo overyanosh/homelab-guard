@@ -27,9 +27,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvelle commande agent **`proxmox_request`** : Guard envoie méthode, URL,
   en-têtes et corps ; l'agent injecte lui-même l'authentification et renvoie
   statut, en-têtes et corps.
-- Durcissement agent : cible limitée à l'URL configurée, chemin
-  `/api2/json/`, méthodes GET/POST/PUT/DELETE, redirections refusées, timeout
-  20 s, réponse max 16 Mio.
+- Durcissement agent : cible imposée par `GUARD_PROXMOX_URL` (Guard ne fournit
+  que le chemin `/api2/json/...`), méthodes GET/POST/PUT/DELETE, redirections
+  refusées, timeout 20 s, réponse max 16 Mio.
 - Le client Proxmox existant est réutilisé via un `http.RoundTripper` ; les
   handlers resources/power/snapshot/clone ne changent pas.
 - Tests transport serveur, validation d'URL agent, rejet d'un autre hôte et

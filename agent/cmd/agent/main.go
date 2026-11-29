@@ -295,7 +295,10 @@ func loadProxmoxAgentConfig() (*proxmoxAgentConfig, error) {
 }
 
 type proxmoxProxyRequest struct {
+	// URL is informational only. The agent always targets its locally
+	// configured GUARD_PROXMOX_URL; Path carries the API suffix.
 	URL     string              `json:"url"`
+	Path    string              `json:"path"`
 	Method  string              `json:"method"`
 	Headers map[string][]string `json:"headers"`
 	Body    string              `json:"body"`
@@ -325,27 +328,43 @@ func validateProxmoxEndpoint(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-func validateProxmoxProxyURL(raw string, cfg *proxmoxAgentConfig) (*url.URL, error) {
-	u, err := validateProxmoxEndpoint(raw)
-	if err != nil {
-		return nil, err
+// resolveProxmoxTarget builds the request URL from the agent's own
+// configuration. Guard can only choose the /api2/json/... suffix; it can never
+// make the agent contact another scheme, host or port.
+func resolveProxmoxTarget(req proxmoxProxyRequest, cfg *proxmoxAgentConfig) (*url.URL, error) {
+	rawPath := strings.TrimSpace(req.Path)
+	if rawPath == "" {
+		u, err := validateProxmoxEndpoint(req.URL)
+		if err != nil {
+			return nil, err
+		}
+		rawPath = u.RequestURI()
 	}
+	rel, err := url.Parse(rawPath)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Proxmox path: %w", err)
+	}
+	cleanPath := path.Clean(rel.Path)
+	idx := strings.Index(cleanPath, "/api2/json/")
+	if idx < 0 {
+		return nil, fmt.Errorf("Proxmox path must stay under /api2/json/")
+	}
+	apiPath := cleanPath[idx:]
+
 	base, err := url.Parse(cfg.URL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid configured Proxmox URL: %w", err)
-	}
-	if !strings.EqualFold(u.Scheme, base.Scheme) || !strings.EqualFold(u.Host, base.Host) {
-		return nil, fmt.Errorf("Proxmox proxy target does not match the agent configuration")
 	}
 	basePath := path.Clean(base.Path)
 	if basePath == "." || basePath == "/" {
 		basePath = ""
 	}
-	prefix := strings.TrimRight(basePath, "/") + "/api2/json/"
-	if !strings.HasPrefix(path.Clean(u.Path)+"/", prefix) {
-		return nil, fmt.Errorf("Proxmox proxy path must stay under %s", prefix)
-	}
-	return u, nil
+	target := *base
+	target.Path = strings.TrimRight(basePath, "/") + apiPath
+	target.RawPath = ""
+	target.RawQuery = rel.RawQuery
+	target.Fragment = ""
+	return &target, nil
 }
 
 func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest, cfg *proxmoxAgentConfig) proxmoxProxyResponse {
@@ -358,7 +377,7 @@ func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest, cfg *prox
 	default:
 		return proxmoxProxyResponse{Error: "unsupported Proxmox HTTP method"}
 	}
-	u, err := validateProxmoxProxyURL(req.URL, cfg)
+	u, err := resolveProxmoxTarget(req, cfg)
 	if err != nil {
 		return proxmoxProxyResponse{Error: err.Error()}
 	}

@@ -36,8 +36,9 @@ Aucun runtime de conteneur n'est nécessaire.
 - Guard envoie à l'agent la méthode, le chemin, les en-têtes et le corps de la
   requête. L'agent **injecte lui-même** l'en-tête
   `Authorization: PVEAPIToken=<token_id>=<secret>`.
-- L'agent refuse toute cible qui ne correspond pas exactement à son
-  `GUARD_PROXMOX_URL` configuré (schéma, hôte, port et préfixe de chemin).
+- L'agent ne contacte **que** son `GUARD_PROXMOX_URL` configuré. Guard ne
+  transmet qu'un suffixe `/api2/json/...` ; il ne peut pas modifier l'hôte, le
+  schéma, le port ni le préfixe de chemin.
 - L'agent refuse :
   - les schémas autres que `http`/`https` ;
   - les URL avec identifiants, fragment ou partie opaque ;

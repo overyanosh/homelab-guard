@@ -962,6 +962,14 @@ export function ProxmoxSettings() {
               onChange={(e) => setForm({ ...form, endpoint: e.target.value })}
               placeholder="https://pve.local:8006"
             />
+            {form.endpoint.trim().toLowerCase().startsWith('http://') && (
+              <p className="mt-1 text-[11px] text-orange-400">
+                {t(
+                  'Proxmox VE utilise généralement https://…:8006. Vérifiez le schéma avant d’installer l’agent.',
+                  'Proxmox VE usually uses https://…:8006. Check the scheme before installing the agent.'
+                )}
+              </p>
+            )}
           </div>
           <div>
             <label className={labelCls}>Token ID</label>

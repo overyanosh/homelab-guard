@@ -41,30 +41,54 @@ func TestServiceNameOf(t *testing.T) {
 	}
 }
 
-func TestValidateProxmoxProxyURL(t *testing.T) {
+func TestResolveProxmoxTarget(t *testing.T) {
 	cfg := &proxmoxAgentConfig{URL: "https://pve.example.com:8006"}
-	valid := []string{
-		"https://pve.example.com:8006/api2/json/cluster/resources?type=node",
-		"https://pve.example.com:8006/api2/json/nodes/pve/status",
+	cases := []struct {
+		req  proxmoxProxyRequest
+		want string
+	}{
+		{
+			proxmoxProxyRequest{Path: "/api2/json/cluster/resources?type=node"},
+			"https://pve.example.com:8006/api2/json/cluster/resources?type=node",
+		},
+		{
+			// Guard may report a stale http endpoint; the agent's own
+			// configuration must win.
+			proxmoxProxyRequest{URL: "http://127.0.0.1:8006/api2/json/nodes/pve/status"},
+			"https://pve.example.com:8006/api2/json/nodes/pve/status",
+		},
+		{
+			proxmoxProxyRequest{Path: "/api2/json/nodes/pve/status?foo=bar"},
+			"https://pve.example.com:8006/api2/json/nodes/pve/status?foo=bar",
+		},
 	}
-	for _, raw := range valid {
-		if _, err := validateProxmoxProxyURL(raw, cfg); err != nil {
-			t.Fatalf("validateProxmoxProxyURL(%q) failed: %v", raw, err)
+	for _, tc := range cases {
+		got, err := resolveProxmoxTarget(tc.req, cfg)
+		if err != nil {
+			t.Fatalf("resolveProxmoxTarget(%#v) failed: %v", tc.req, err)
+		}
+		if got.String() != tc.want {
+			t.Fatalf("resolveProxmoxTarget(%#v) = %q, want %q", tc.req, got.String(), tc.want)
 		}
 	}
-	invalid := []string{
-		"ftp://pve.example.com/api2/json/cluster/resources",
-		"https://pve.example.com/other/path",
-		"https://user:pass@pve.example.com/api2/json/cluster/resources",
-		"https://pve.example.com/api2/json/cluster/resources#frag",
-		"https://other.example.com/api2/json/cluster/resources",
-		"https://pve.example.com:8443/api2/json/cluster/resources",
-		"https://pve.example.com/api2/json/../admin",
-		"https://pve.example.com/api2/jsonx/cluster/resources",
+
+	subPathCfg := &proxmoxAgentConfig{URL: "https://pve.example.com/pve"}
+	got, err := resolveProxmoxTarget(proxmoxProxyRequest{Path: "/api2/json/cluster/resources"}, subPathCfg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, raw := range invalid {
-		if _, err := validateProxmoxProxyURL(raw, cfg); err == nil {
-			t.Fatalf("validateProxmoxProxyURL(%q) should have failed", raw)
+	if got.String() != "https://pve.example.com/pve/api2/json/cluster/resources" {
+		t.Fatalf("unexpected subpath target: %q", got.String())
+	}
+
+	for _, req := range []proxmoxProxyRequest{
+		{Path: "/other/path"},
+		{Path: "/api2/json/../admin"},
+		{Path: "/api2/jsonx/cluster/resources"},
+		{},
+	} {
+		if _, err := resolveProxmoxTarget(req, cfg); err == nil {
+			t.Fatalf("resolveProxmoxTarget(%#v) should have failed", req)
 		}
 	}
 }
@@ -87,7 +111,8 @@ func TestExecuteProxmoxProxy(t *testing.T) {
 
 	cfg := &proxmoxAgentConfig{URL: srv.URL, TokenID: "user@pve!token", TokenSecret: "agent-token"}
 	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
-		URL:     srv.URL + "/api2/json/cluster/resources",
+		URL:     "https://stale.example.com/api2/json/cluster/resources",
+		Path:    "/api2/json/cluster/resources",
 		Method:  http.MethodGet,
 		Headers: map[string][]string{"Authorization": {"PVEAPIToken=guard-should-not-use"}},
 	}, cfg)
@@ -98,7 +123,7 @@ func TestExecuteProxmoxProxy(t *testing.T) {
 
 func TestExecuteProxmoxProxyWithoutConfig(t *testing.T) {
 	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
-		URL:    "https://pve.example.com/api2/json/cluster/resources",
+		Path:   "/api2/json/cluster/resources",
 		Method: http.MethodGet,
 	}, nil)
 	if out.Error == "" {
