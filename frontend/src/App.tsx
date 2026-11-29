@@ -166,7 +166,7 @@ export default function App() {
   });
   const [resourceRefresh, setResourceRefresh] = useState(0);
   const [stackEditorOpen, setStackEditorOpen] = useState(false);
-  const [nodes, setNodes] = useState<{ id: number; name: string; online: boolean }[]>([]);
+  const [nodes, setNodes] = useState<{ id: number; name: string; online: boolean; local?: boolean }[]>([]);
   const [selectedNode, setSelectedNode] = useState<string>('local');
   const [remoteContainers, setRemoteContainers] = useState<ContainerItem[]>([]);
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -1100,7 +1100,7 @@ export default function App() {
                 </span>
               </h1>
             </div>
-            {settingsTab === 'docker' && <DockerSettings />}
+            {settingsTab === 'docker' && <DockerSettings onNodesChanged={loadNodes} />}
             {settingsTab === 'proxmox' && <ProxmoxSettings />}
             {settingsTab === 'ssh' && <SshSettings isAdmin={Boolean(auth.admin)} />}
             {settingsTab === 'ai' && <AiSettings />}
@@ -1120,7 +1120,7 @@ export default function App() {
                     >
                       <option value="local">{`🟢 ${t('Hôte local', 'Local host')}`}</option>
                       {nodes
-                        .filter((n) => !n.name.toLowerCase().includes('local'))
+                        .filter((n) => !n.local)
                         .map((n) => (
                           <option key={n.id} value={String(n.id)}>
                             {`${n.online ? '🟢' : '🟠'} ${n.name}`}

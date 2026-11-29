@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Download,
   X,
+  Pencil,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -127,6 +128,7 @@ interface AgentNode {
   name: string;
   created_at?: string;
   online: boolean;
+  local?: boolean;
   enroll_token?: string;
 }
 
@@ -169,9 +171,7 @@ function criticalDraft(cfg: CriticalConfigAPI): CriticalConfigDraft {
   };
 }
 
-const isLocal = (name: string) => name.trim() === 'Local Host';
-
-export function DockerSettings() {
+export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void }) {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
   const [runtime, setRuntime] = useState<'docker' | 'podman'>('podman');
@@ -179,6 +179,9 @@ export function DockerSettings() {
   const [created, setCreated] = useState<CreatedAgent | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [critical, setCritical] = useState<CriticalConfigDraft | null>(null);
   const [criticalSaving, setCriticalSaving] = useState(false);
   const [criticalMsg, setCriticalMsg] = useState<string | null>(null);
@@ -329,6 +332,7 @@ export function DockerSettings() {
       setCreated({ name: node.name, token: node.enroll_token, runtime, serverUrl });
       setName('');
       await load();
+      onNodesChanged?.();
     } catch (err) {
       setError(String(err));
     } finally {
@@ -346,6 +350,43 @@ export function DockerSettings() {
       return;
     }
     load();
+    onNodesChanged?.();
+  };
+
+  const startRename = (node: AgentNode) => {
+    setError(null);
+    setEditingId(node.id);
+    setEditName(node.name);
+  };
+
+  const cancelRename = () => {
+    setEditingId(null);
+    setEditName('');
+  };
+
+  const commitRename = async (id: number) => {
+    const value = editName.trim();
+    if (!value) return;
+    setRenaming(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/nodes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: value }),
+      });
+      if (!res.ok) {
+        setError(await res.text());
+        return;
+      }
+      cancelRename();
+      await load();
+      onNodesChanged?.();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setRenaming(false);
+    }
   };
 
   const deployCmd = created
@@ -460,15 +501,48 @@ export function DockerSettings() {
                 </tr>
               )}
               {nodes.map((n) => {
-                const local = isLocal(n.name);
+                const local = Boolean(n.local);
                 return (
                   <tr key={n.id} className="hover:bg-[#1C1A18]/70">
-                    <td className="p-3 font-medium flex items-center gap-2">
-                      {n.name}
-                      {local && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#2E2A27] text-stone-400">
-                          <Lock className="w-3 h-3" /> {t('local', 'local')}
-                        </span>
+                    <td className="p-3">
+                      {editingId === n.id ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            autoFocus
+                            className="w-52 rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1 text-sm text-stone-100 focus:border-orange-500 focus:outline-none"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') commitRename(n.id);
+                              if (e.key === 'Escape') cancelRename();
+                            }}
+                          />
+                          <button
+                            onClick={() => commitRename(n.id)}
+                            disabled={renaming || !editName.trim()}
+                            className="p-1.5 rounded bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-40"
+                            title={t('Valider le nouveau nom', 'Save the new name')}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={cancelRename}
+                            disabled={renaming}
+                            className="p-1.5 rounded bg-[#2E2A27] text-stone-400 hover:bg-[#3a3531] disabled:opacity-40"
+                            title={t('Annuler', 'Cancel')}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{n.name}</span>
+                          {local && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#2E2A27] text-stone-400">
+                              <Lock className="w-3 h-3" /> {t('local', 'local')}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="p-3">
@@ -484,18 +558,29 @@ export function DockerSettings() {
                     </td>
                     <td className="p-3 text-xs text-stone-500">{n.created_at || '—'}</td>
                     <td className="p-3 text-right">
-                      <button
-                        onClick={() => remove(n.id)}
-                        disabled={local}
-                        title={
-                          local
-                            ? t("L'agent local ne peut pas être supprimé", 'The local agent cannot be removed')
-                            : t('Supprimer', 'Remove')
-                        }
-                        className={dangerBtn}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
-                      </button>
+                      <div className="inline-flex items-center gap-2">
+                        {editingId !== n.id && (
+                          <button
+                            onClick={() => startRename(n)}
+                            className={ghostBtn}
+                            title={t("Renommer l'agent", 'Rename agent')}
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> {t('Renommer', 'Rename')}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => remove(n.id)}
+                          disabled={local}
+                          title={
+                            local
+                              ? t("L'agent local ne peut pas être supprimé", 'The local agent cannot be removed')
+                              : t('Supprimer', 'Remove')
+                          }
+                          className={dangerBtn}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

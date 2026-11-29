@@ -53,7 +53,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.48"
+const appVersion = "0.9.49"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -127,26 +127,12 @@ func main() {
 		})
 	})
 
-	// --- Auto-register Local Agent (skip if already exists) ---
-	localAgentNode, err := dbStore.CreateAgentNode("Local Host")
+	// --- Auto-register Local Agent (stable row, renameable) ---
+	localAgentNode, err := dbStore.EnsureLocalAgent("Local Host")
 	if err != nil {
-		// Check if it's just a duplicate name error
-		log.Printf("Note: Checking for existing local agent... %v", err)
-		// Try to get existing node
-		nodes, _ := dbStore.ListAgentNodes()
-		for _, n := range nodes {
-			if strings.Contains(n.Name, "Local") {
-				localAgentNode = &n
-				break
-			}
-		}
-		if localAgentNode != nil {
-			log.Printf("✅ Found existing local agent (ID: %d, Name: %s)", localAgentNode.ID, localAgentNode.Name)
-		} else {
-			log.Printf("Warning: Could not register local agent: %v", err)
-		}
+		log.Printf("Warning: could not register local agent: %v", err)
 	} else {
-		log.Printf("✅ New local agent auto-registered (ID: %d, Name: %s)", localAgentNode.ID, localAgentNode.Name)
+		log.Printf("✅ Local agent ready (ID: %d, Name: %s)", localAgentNode.ID, localAgentNode.Name)
 	}
 
 	// --- Remote Agent Hub ---
@@ -181,8 +167,8 @@ func main() {
 		out := make([]nodeStatus, 0, len(nodes))
 		for _, n := range nodes {
 			item := nodeStatus{AgentNode: n}
-			// Mark "Local Host" as always online since it's self-managing
-			if strings.TrimSpace(n.Name) == "Local Host" {
+			// The local agent is self-managing and always online.
+			if n.IsLocal {
 				item.Online = true
 				hb := agenthub.NodeHeartbeat{
 					Hostname:      "localhost",
@@ -216,6 +202,27 @@ func main() {
 			return
 		}
 		writeJSON(w, http.StatusCreated, node)
+	})
+
+	mux.HandleFunc("PATCH /api/nodes/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid node id", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		node, err := dbStore.RenameAgentNode(id, req.Name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, node)
 	})
 
 	mux.HandleFunc("DELETE /api/nodes/{id}", func(w http.ResponseWriter, r *http.Request) {

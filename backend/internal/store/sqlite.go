@@ -42,6 +42,7 @@ type SSHHost struct {
 type AgentNode struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
+	IsLocal     bool   `json:"local"`
 	EnrollToken string `json:"enroll_token,omitempty"`
 	CreatedAt   string `json:"created_at,omitempty"`
 }
@@ -76,6 +77,7 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE,
 		token_hash TEXT NOT NULL UNIQUE,
+		is_local INTEGER NOT NULL DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 	CREATE TABLE IF NOT EXISTS compose_files (
@@ -104,6 +106,17 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		return nil, fmt.Errorf("schema migration failed: %w", err)
 	}
 
+	// Older databases predate the stable "local agent" flag. Add it once, then
+	// mark the historical "Local Host" row. This keeps the local agent protected
+	// and marked online even if its display name is later changed.
+	if _, err := db.Exec(`ALTER TABLE agent_nodes ADD COLUMN is_local INTEGER NOT NULL DEFAULT 0`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return nil, fmt.Errorf("agent_nodes migration failed: %w", err)
+	}
+	if _, err := db.Exec(`UPDATE agent_nodes SET is_local = 1 WHERE name = 'Local Host' AND is_local = 0`); err != nil {
+		return nil, fmt.Errorf("local agent migration failed: %w", err)
+	}
+
 	return &Store{db: db, vault: vault}, nil
 }
 
@@ -118,7 +131,10 @@ func (s *Store) CreateAgentNode(name string) (*AgentNode, error) {
 		return nil, err
 	}
 	rawToken := "hlg_" + hex.EncodeToString(buf)
-	res, err := s.db.Exec(`INSERT INTO agent_nodes (name, token_hash) VALUES (?, ?)`, name, hashToken(rawToken))
+	res, err := s.db.Exec(
+		`INSERT INTO agent_nodes (name, token_hash, is_local) VALUES (?, ?, 0)`,
+		name, hashToken(rawToken),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -126,17 +142,100 @@ func (s *Store) CreateAgentNode(name string) (*AgentNode, error) {
 	return &AgentNode{ID: id, Name: name, EnrollToken: rawToken}, nil
 }
 
-func (s *Store) ValidateAgentToken(rawToken string) (*AgentNode, error) {
+// EnsureLocalAgent returns the stable local-agent row, creating it once if
+// needed. The is_local flag is authoritative; the display name can be renamed.
+func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	var n AgentNode
-	err := s.db.QueryRow(`SELECT id, name FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken)).Scan(&n.ID, &n.Name)
+	var local int
+	err := s.db.QueryRow(
+		`SELECT id, name, is_local, created_at FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`,
+	).Scan(&n.ID, &n.Name, &local, &n.CreatedAt)
+	if err == nil {
+		n.IsLocal = true
+		return &n, nil
+	}
+
+	// Migration path: the historical row may still be named "Local Host" but
+	// without the flag (handled at startup too). Adopt it.
+	err = s.db.QueryRow(
+		`SELECT id, name, created_at FROM agent_nodes WHERE name = ?`, name,
+	).Scan(&n.ID, &n.Name, &n.CreatedAt)
+	if err == nil {
+		if _, uerr := s.db.Exec(`UPDATE agent_nodes SET is_local = 1 WHERE id = ?`, n.ID); uerr != nil {
+			return nil, uerr
+		}
+		n.IsLocal = true
+		return &n, nil
+	}
+
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, err
+	}
+	rawToken := "hlg_" + hex.EncodeToString(buf)
+	res, err := s.db.Exec(
+		`INSERT INTO agent_nodes (name, token_hash, is_local) VALUES (?, ?, 1)`,
+		name, hashToken(rawToken),
+	)
 	if err != nil {
 		return nil, err
 	}
+	id, _ := res.LastInsertId()
+	return &AgentNode{ID: id, Name: name, IsLocal: true, EnrollToken: rawToken}, nil
+}
+
+func (s *Store) ValidateAgentToken(rawToken string) (*AgentNode, error) {
+	var n AgentNode
+	var local int
+	err := s.db.QueryRow(
+		`SELECT id, name, is_local FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
+	).Scan(&n.ID, &n.Name, &local)
+	if err != nil {
+		return nil, err
+	}
+	n.IsLocal = local == 1
 	return &n, nil
 }
 
+func (s *Store) GetAgentNode(id int64) (*AgentNode, error) {
+	var n AgentNode
+	var local int
+	err := s.db.QueryRow(
+		`SELECT id, name, is_local, created_at FROM agent_nodes WHERE id = ?`, id,
+	).Scan(&n.ID, &n.Name, &local, &n.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	n.IsLocal = local == 1
+	return &n, nil
+}
+
+// RenameAgentNode changes the display name only. The stable is_local flag and
+// enrollment token are preserved.
+func (s *Store) RenameAgentNode(id int64, name string) (*AgentNode, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("node name is required")
+	}
+	if len([]rune(name)) > 80 {
+		return nil, fmt.Errorf("node name is too long (max 80 characters)")
+	}
+	res, err := s.db.Exec(`UPDATE agent_nodes SET name = ? WHERE id = ?`, name, id)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			return nil, fmt.Errorf("a node with this name already exists")
+		}
+		return nil, err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return nil, fmt.Errorf("node not found")
+	}
+	return s.GetAgentNode(id)
+}
+
 func (s *Store) ListAgentNodes() ([]AgentNode, error) {
-	rows, err := s.db.Query(`SELECT id, name, created_at FROM agent_nodes ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, is_local, created_at FROM agent_nodes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -145,9 +244,11 @@ func (s *Store) ListAgentNodes() ([]AgentNode, error) {
 	list := []AgentNode{}
 	for rows.Next() {
 		var n AgentNode
-		if err := rows.Scan(&n.ID, &n.Name, &n.CreatedAt); err != nil {
+		var local int
+		if err := rows.Scan(&n.ID, &n.Name, &local, &n.CreatedAt); err != nil {
 			return nil, err
 		}
+		n.IsLocal = local == 1
 		list = append(list, n)
 	}
 	return list, nil
@@ -303,9 +404,9 @@ func (s *Store) ListProxmoxClusters() ([]ProxmoxCluster, error) {
 }
 
 // DeleteAgentNode removes a remote agent node. The self-registered local agent
-// (name containing "Local") is protected and can never be deleted.
+// is protected by the stable is_local flag and can never be deleted.
 func (s *Store) DeleteAgentNode(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM agent_nodes WHERE id = ? AND name <> 'Local Host'`, id)
+	res, err := s.db.Exec(`DELETE FROM agent_nodes WHERE id = ? AND is_local = 0`, id)
 	if err != nil {
 		return err
 	}

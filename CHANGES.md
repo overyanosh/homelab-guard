@@ -1,3 +1,22 @@
+## Version 0.9.49 (2026-11-29) — renommage des agents
+
+### ✏️ Noms d’affichage des agents modifiables
+
+- Nouvel endpoint `PATCH /api/nodes/{id}` pour renommer un agent enregistré.
+- Bouton **Renommer** dans **Réglages → Docker / Podman / Swarm**, édition en
+  ligne, validation par Entrée ou bouton, annulation par Échap.
+- Le nom affiché est mis à jour immédiatement dans le sélecteur de nœud.
+- Nouveau champ stable `local` en base : l’agent local reste protégé et marqué
+  en ligne même si son nom est modifié (plus de dépendance au libellé
+  `Local Host`).
+- Noms uniques, 80 caractères maximum.
+
+### 🔄 Instance locale remplacée par un agent
+
+- L’ancienne instance complète locale est remplacée par l’agent léger, connecté
+  au tableau de bord du NAS. Les données de l’ancienne instance restent dans
+  `data/` pour un éventuel retour arrière.
+
 ## Version 0.9.48 (2026-11-29) — état des agents dans le sélecteur
 
 ### 🟢 Pastille de connexion dans la sélection de nœud
