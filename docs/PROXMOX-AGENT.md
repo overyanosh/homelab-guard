@@ -117,6 +117,20 @@ conserve 60 échantillons en mémoire (1 heure). Le navigateur interroge Guard u
 fois par minute seulement, ce qui évite le polling toutes les 5 secondes et
 réduit la charge sur le WSS de l'agent et l'API Proxmox.
 
+## Fiabilité des appels
+
+- L'agent sérialise toutes ses écritures WebSocket : heartbeats, réponses et
+  commandes concurrentes ne peuvent plus s'entrelacer.
+- Le client HTTP Proxmox de l'agent est partagé et réutilise les connexions
+  (keep-alive), ce qui évite une poignée de main TLS à chaque requête.
+- Guard transmet un timeout par requête à l'agent : 20 s maximum pour les
+  ressources, 6 s pour les détails invité. Une API Proxmox lente renvoie donc
+  une erreur explicite avant le timeout global de Guard.
+
+> Ces améliorations sont dans le binaire agent **0.9.51** servi par Guard.
+> Réexécutez la commande d'installation sur le nœud Proxmox pour mettre à jour
+> le service.
+
 ## Test et exploitation
 
 - Le bouton **Tester** interroge `GET /api2/json/cluster/resources?type=node`

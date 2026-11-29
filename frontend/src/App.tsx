@@ -1820,6 +1820,15 @@ export default function App() {
                       {pveUpdatedAt && (
                         <span className="font-mono">{pveUpdatedAt.toLocaleTimeString()}</span>
                       )}
+                      {pveError && (
+                        <span
+                          className="inline-flex items-center gap-1 text-amber-400"
+                          title={pveError}
+                        >
+                          <AlertCircle className="w-3 h-3" />
+                          {t('actualisation en échec', 'refresh failed')}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1844,7 +1853,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {pveError && (
+                {pveError && pveResources.length === 0 && (
                   <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
                     <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                     <pre className="whitespace-pre-wrap font-sans">{pveError}</pre>

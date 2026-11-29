@@ -35,11 +35,12 @@ func NewAgentTransport(sender AgentCommandSender, nodeID int64) *AgentTransport 
 }
 
 type agentProxmoxRequest struct {
-	URL     string              `json:"url"`
-	Path    string              `json:"path"`
-	Method  string              `json:"method"`
-	Headers map[string][]string `json:"headers"`
-	Body    string              `json:"body"`
+	URL       string              `json:"url"`
+	Path      string              `json:"path"`
+	Method    string              `json:"method"`
+	Headers   map[string][]string `json:"headers"`
+	Body      string              `json:"body"`
+	TimeoutMS int64               `json:"timeout_ms,omitempty"`
 }
 
 type agentProxmoxResponse struct {
@@ -76,11 +77,32 @@ func (t *AgentTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		payload.Headers[k] = values
 	}
-	timeout := t.Timeout
-	if timeout <= 0 {
-		timeout = 30 * time.Second
+
+	// Keep the agent-side Proxmox request shorter than Guard's HTTP client
+	// timeout (25 s) so a slow PVE API returns a real error instead of the
+	// generic "agent command timed out".
+	commandTimeout := t.Timeout
+	if commandTimeout <= 0 {
+		commandTimeout = 30 * time.Second
 	}
-	raw, err := t.Sender.SendCommand(t.NodeID, "proxmox_request", payload, timeout)
+	requestTimeout := 20 * time.Second
+	if deadline, ok := req.Context().Deadline(); ok {
+		if remaining := time.Until(deadline); remaining > 0 && remaining < requestTimeout {
+			requestTimeout = remaining
+		}
+		commandTimeout = requestTimeout + 3*time.Second
+		if t.Timeout > 0 && t.Timeout < commandTimeout {
+			commandTimeout = t.Timeout
+		}
+	}
+	if commandTimeout > 23*time.Second {
+		commandTimeout = 23 * time.Second
+	}
+	if requestTimeout < time.Second {
+		requestTimeout = time.Second
+	}
+	payload.TimeoutMS = requestTimeout.Milliseconds()
+	raw, err := t.Sender.SendCommand(t.NodeID, "proxmox_request", payload, commandTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("proxmox agent request failed: %w", err)
 	}

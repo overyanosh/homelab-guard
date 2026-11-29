@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestStackNameOf(t *testing.T) {
@@ -109,12 +110,13 @@ func TestExecuteProxmoxProxy(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	cfg := &proxmoxAgentConfig{URL: srv.URL, TokenID: "user@pve!token", TokenSecret: "agent-token"}
+	cfg := &proxmoxAgentConfig{URL: srv.URL, TokenID: "user@pve!token", TokenSecret: "agent-token", client: &http.Client{Timeout: 5 * time.Second}}
 	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
-		URL:     "https://stale.example.com/api2/json/cluster/resources",
-		Path:    "/api2/json/cluster/resources",
-		Method:  http.MethodGet,
-		Headers: map[string][]string{"Authorization": {"PVEAPIToken=guard-should-not-use"}},
+		URL:       "https://stale.example.com/api2/json/cluster/resources",
+		Path:      "/api2/json/cluster/resources",
+		Method:    http.MethodGet,
+		Headers:   map[string][]string{"Authorization": {"PVEAPIToken=guard-should-not-use"}},
+		TimeoutMS: 5000,
 	}, cfg)
 	if out.Error != "" || out.Status != http.StatusOK || out.Body != `{"data":[]}` {
 		t.Fatalf("unexpected proxy result: %#v", out)
@@ -128,5 +130,33 @@ func TestExecuteProxmoxProxyWithoutConfig(t *testing.T) {
 	}, nil)
 	if out.Error == "" {
 		t.Fatal("expected an error when the agent has no Proxmox configuration")
+	}
+}
+
+func TestExecuteProxmoxProxyTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+
+	cfg := &proxmoxAgentConfig{
+		URL:         srv.URL,
+		TokenID:     "user@pve!token",
+		TokenSecret: "agent-token",
+		client:      &http.Client{Timeout: 5 * time.Second},
+	}
+	started := time.Now()
+	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
+		Path:      "/api2/json/cluster/resources",
+		Method:    http.MethodGet,
+		TimeoutMS: 50,
+	}, cfg)
+	if out.Error == "" {
+		t.Fatal("expected a timeout error")
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("request timeout was not applied: %s", elapsed)
 	}
 }

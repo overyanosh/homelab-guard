@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -270,6 +271,7 @@ type proxmoxAgentConfig struct {
 	TokenID     string
 	TokenSecret string
 	InsecureTLS bool
+	client      *http.Client
 }
 
 func loadProxmoxAgentConfig() (*proxmoxAgentConfig, error) {
@@ -286,22 +288,42 @@ func loadProxmoxAgentConfig() (*proxmoxAgentConfig, error) {
 	if tokenID == "" || tokenSecret == "" {
 		return nil, fmt.Errorf("GUARD_PROXMOX_TOKEN_ID and GUARD_PROXMOX_TOKEN_SECRET are required with GUARD_PROXMOX_URL")
 	}
+	insecureTLS := strings.EqualFold(strings.TrimSpace(os.Getenv("GUARD_PROXMOX_INSECURE_TLS")), "true")
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		// intentional: administrators may enable self-signed Proxmox certs.
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: insecureTLS}, //nolint:gosec
+		MaxIdleConns:        8,
+		MaxIdleConnsPerHost: 8,
+		IdleConnTimeout:     90 * time.Second,
+		ForceAttemptHTTP2:   true,
+	}
+	client := &http.Client{
+		Timeout:   20 * time.Second,
+		Transport: transport,
+		// A redirect could move the request off the configured Proxmox host.
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	return &proxmoxAgentConfig{
 		URL:         strings.TrimRight(u.String(), "/"),
 		TokenID:     tokenID,
 		TokenSecret: tokenSecret,
-		InsecureTLS: strings.EqualFold(strings.TrimSpace(os.Getenv("GUARD_PROXMOX_INSECURE_TLS")), "true"),
+		InsecureTLS: insecureTLS,
+		client:      client,
 	}, nil
 }
 
 type proxmoxProxyRequest struct {
 	// URL is informational only. The agent always targets its locally
 	// configured GUARD_PROXMOX_URL; Path carries the API suffix.
-	URL     string              `json:"url"`
-	Path    string              `json:"path"`
-	Method  string              `json:"method"`
-	Headers map[string][]string `json:"headers"`
-	Body    string              `json:"body"`
+	URL       string              `json:"url"`
+	Path      string              `json:"path"`
+	Method    string              `json:"method"`
+	Headers   map[string][]string `json:"headers"`
+	Body      string              `json:"body"`
+	TimeoutMS int64               `json:"timeout_ms,omitempty"`
 }
 
 type proxmoxProxyResponse struct {
@@ -381,6 +403,11 @@ func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest, cfg *prox
 	if err != nil {
 		return proxmoxProxyResponse{Error: err.Error()}
 	}
+	if req.TimeoutMS > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(req.TimeoutMS)*time.Millisecond)
+		defer cancel()
+	}
 
 	var body io.Reader
 	if req.Body != "" {
@@ -407,19 +434,10 @@ func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest, cfg *prox
 	// Credentials never leave the agent.
 	httpReq.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", cfg.TokenID, cfg.TokenSecret))
 
-	client := &http.Client{
-		Timeout: 20 * time.Second,
-		// A redirect could move the request off the administrator-configured
-		// Proxmox host. Proxmox never needs one, so surface it as-is.
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-		Transport: &http.Transport{
-			// intentional: administrators may enable self-signed Proxmox certs.
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.InsecureTLS}, //nolint:gosec
-		},
+	if cfg.client == nil {
+		return proxmoxProxyResponse{Error: "Proxmox HTTP client is not configured"}
 	}
-	resp, err := client.Do(httpReq)
+	resp, err := cfg.client.Do(httpReq)
 	if err != nil {
 		return proxmoxProxyResponse{Error: err.Error()}
 	}
@@ -521,6 +539,15 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	defer ws.Close()
 	log.Printf("Connected to control plane: %s", serverURL)
 
+	// gorilla/websocket allows only one concurrent writer. Heartbeats and
+	// command responses share this mutex to avoid interleaved frames.
+	var writeMu sync.Mutex
+	writeJSON := func(value any) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		return ws.WriteJSON(value)
+	}
+
 	go func() {
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
@@ -531,7 +558,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			case <-ticker.C:
 				hb := collectHeartbeat(ctx, dockerCli)
 				raw, _ := json.Marshal(hb)
-				_ = ws.WriteJSON(AgentMessage{Type: "heartbeat", Payload: raw})
+				_ = writeJSON(AgentMessage{Type: "heartbeat", Payload: raw})
 			}
 		}
 	}()
@@ -544,7 +571,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		if msg.Type != "command" {
 			continue
 		}
-		go handleCommand(ctx, ws, dockerCli, engine, pmxCfg, msg)
+		go handleCommand(ctx, writeJSON, dockerCli, engine, pmxCfg, msg)
 	}
 }
 
@@ -570,7 +597,7 @@ func collectHeartbeat(ctx context.Context, dockerCli *client.Client) NodeHeartbe
 	}
 }
 
-func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, msg AgentMessage) {
+func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, msg AgentMessage) {
 	var respPayload any
 
 	switch msg.Action {
@@ -1054,7 +1081,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 	}
 
 	raw, _ := json.Marshal(respPayload)
-	_ = ws.WriteJSON(AgentMessage{
+	_ = writeJSON(AgentMessage{
 		Type:      "response",
 		RequestID: msg.RequestID,
 		Payload:   raw,

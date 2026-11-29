@@ -26,6 +26,10 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Cartes VM/LXC enrichies : **sparklines CPU et RAM historisées côté serveur**
   sur 60 min (échantillon toutes les 60 s), occupation disque, **tags colorés**
   et **adresses IP** remontées par l'agent invité QEMU ou les interfaces LXC.
+- Fiabilité des appels Proxmox : écritures WebSocket de l'agent sérialisées
+  (heartbeats, réponses et commandes concurrentes), client HTTP Proxmox partagé
+  avec keep-alive, et timeout par requête transmis à l'agent (20 s max, 6 s
+  pour les détails invité) pour éviter les « agent command timed out ».
 - Couleurs de tags par constructeur : `nvidia` → vert NVIDIA **#76B900**,
   `amd`/`radeon` → rouge AMD **#ED1C24**, `intel`/`iris`/`igfx` → bleu Intel
   **#0071C5** ; palette déterministe pour les autres tags.

@@ -52,6 +52,9 @@ func TestAgentTransportRoundTrip(t *testing.T) {
 	if !strings.Contains(payload.Path, "/api2/json/cluster/resources?type=node") {
 		t.Fatalf("path not forwarded: %#v", payload)
 	}
+	if payload.TimeoutMS != 20000 {
+		t.Fatalf("unexpected agent request timeout: %d", payload.TimeoutMS)
+	}
 	if got := payload.Headers["Authorization"]; len(got) != 0 {
 		t.Fatalf("authorization header must never be forwarded by Guard: %#v", payload.Headers)
 	}
