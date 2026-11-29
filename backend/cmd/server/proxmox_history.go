@@ -63,7 +63,13 @@ func (h *pveHistory) Delete(clusterID int64) {
 }
 
 func (h *pveHistory) run(db *store.Store, hub *agenthub.Hub) {
-	h.sample(db, hub)
+	total, sampled := h.sample(db, hub)
+	// At startup the agents may still be reconnecting. Retry quickly until at
+	// least one cluster answered, then settle on the one-minute cadence.
+	for attempt := 0; total > 0 && sampled == 0 && attempt < 6; attempt++ {
+		time.Sleep(10 * time.Second)
+		total, sampled = h.sample(db, hub)
+	}
 	ticker := time.NewTicker(pveHistoryInterval)
 	defer ticker.Stop()
 	for range ticker.C {
@@ -71,15 +77,16 @@ func (h *pveHistory) run(db *store.Store, hub *agenthub.Hub) {
 	}
 }
 
-func (h *pveHistory) sample(db *store.Store, hub *agenthub.Hub) {
+func (h *pveHistory) sample(db *store.Store, hub *agenthub.Hub) (total, sampled int) {
 	clusters, err := db.ListProxmoxClusters()
 	if err != nil {
-		return
+		return 0, 0
 	}
 	for _, cluster := range clusters {
 		if cluster.NodeID <= 0 {
 			continue
 		}
+		total++
 		pve, err := getPVEClient(db, hub, strconv.FormatInt(cluster.ID, 10))
 		if err != nil {
 			continue
@@ -95,5 +102,7 @@ func (h *pveHistory) sample(db *store.Store, hub *agenthub.Hub) {
 			}
 		}
 		h.Add(cluster.ID, vms)
+		sampled++
 	}
+	return total, sampled
 }
