@@ -160,6 +160,7 @@ func main() {
 	// Networks, images, volumes and disk-usage management (local + remote).
 	registerResourceRoutes(mux, dockerCli)
 	registerNodeResourceRoutes(mux, hub)
+	registerExecRoutes(mux, dockerCli, hub, authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg)

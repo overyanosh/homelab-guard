@@ -6,7 +6,7 @@
 
 ## ✨ Core Features
 
-* **🐳 Docker & Swarm Management**: Multi-host container lifecycle, stacks/compose editor, live logs, network/volume inspection, and label-driven automated image updates via lightweight remote agents.
+* **🐳 Containers (Docker / Podman / Swarm)**: Multi-host container lifecycle, stacks/compose editor, live logs, **interactive `exec` terminal** (local and remote agents), network/volume inspection, and label-driven automated image updates.
 * **🖥️ Multi-node fleet view**: Aggregate containers from the local engine and every registered agent in one sortable table, with actions routed to the right node. Rename agents and see their connection state at a glance.
 * **🖥️ Proxmox VE Integration**: Cluster-wide resource monitoring (CPU, RAM, ZFS/LVM storage), VM & LXC lifecycle management (start, stop, reboot, snapshots, Cloud-Init cloning) via scoped API tokens.
 * **🔐 WebUI SSH Bastion & Key Vault**: Browser-based terminal (`xterm.js`) backed by an encrypted Ed25519 key vault—zero passwords, zero private keys exposed to the client browser. Admin-only public-key re-display with SHA256 fingerprint and `.pub` export.

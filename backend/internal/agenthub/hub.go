@@ -1,6 +1,7 @@
 package agenthub
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,16 +43,32 @@ type agentSession struct {
 	heartbeat   NodeHeartbeat
 }
 
+// ExecEvent is a chunk of terminal output or the end of an exec session.
+type ExecEvent struct {
+	Data []byte
+	Err  string
+	Done bool
+}
+
+type execStream struct {
+	events chan ExecEvent
+	done   chan struct{}
+}
+
 type Hub struct {
 	mu       sync.RWMutex
 	sessions map[int64]*agentSession
 	pending  map[string]chan json.RawMessage
+	execs    map[string]*execStream
+	execNode map[string]int64
 }
 
 func NewHub() *Hub {
 	return &Hub{
 		sessions: make(map[int64]*agentSession),
 		pending:  make(map[string]chan json.RawMessage),
+		execs:    make(map[string]*execStream),
+		execNode: make(map[string]int64),
 	}
 }
 
@@ -74,6 +91,17 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 		h.mu.Lock()
 		if current, ok := h.sessions[nodeID]; ok && current == sess {
 			delete(h.sessions, nodeID)
+		}
+		for execID, execNodeID := range h.execNode {
+			if execNodeID != nodeID {
+				continue
+			}
+			if stream := h.execs[execID]; stream != nil {
+				select {
+				case stream.events <- ExecEvent{Err: "agent disconnected", Done: true}:
+				default:
+				}
+			}
 		}
 		h.mu.Unlock()
 		_ = conn.Close()
@@ -103,6 +131,19 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 				default:
 				}
 			}
+		case "exec_output":
+			var payload struct {
+				Data string `json:"data"`
+			}
+			_ = json.Unmarshal(msg.Payload, &payload)
+			data, _ := base64.StdEncoding.DecodeString(payload.Data)
+			h.dispatchExec(msg.RequestID, ExecEvent{Data: data})
+		case "exec_exit":
+			var payload struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(msg.Payload, &payload)
+			h.dispatchExec(msg.RequestID, ExecEvent{Err: payload.Error, Done: true})
 		}
 	}
 }
@@ -155,6 +196,59 @@ func (h *Hub) SendCommand(nodeID int64, action string, payload any, timeout time
 	case <-time.After(timeout):
 		return nil, errors.New("agent command timed out")
 	}
+}
+
+// RegisterExec registers a terminal stream for a remote agent. The done channel
+// is closed by the cleanup function; the events channel is never closed so a
+// late agent frame cannot panic a sender.
+func (h *Hub) RegisterExec(nodeID int64, execID string) (<-chan ExecEvent, <-chan struct{}, func()) {
+	stream := &execStream{
+		events: make(chan ExecEvent, 256),
+		done:   make(chan struct{}),
+	}
+	h.mu.Lock()
+	h.execs[execID] = stream
+	h.execNode[execID] = nodeID
+	h.mu.Unlock()
+	return stream.events, stream.done, func() {
+		h.mu.Lock()
+		if current, ok := h.execs[execID]; ok && current == stream {
+			delete(h.execs, execID)
+			delete(h.execNode, execID)
+			close(stream.done)
+		}
+		h.mu.Unlock()
+	}
+}
+
+func (h *Hub) dispatchExec(execID string, event ExecEvent) {
+	h.mu.RLock()
+	stream := h.execs[execID]
+	h.mu.RUnlock()
+	if stream == nil {
+		return
+	}
+	select {
+	case stream.events <- event:
+	default:
+	}
+}
+
+// SendExecMessage writes an exec control/input frame to the agent.
+func (h *Hub) SendExecMessage(nodeID int64, msg AgentMessage) error {
+	h.mu.RLock()
+	sess, ok := h.sessions[nodeID]
+	h.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("node %d is offline", nodeID)
+	}
+	sess.writeMu.Lock()
+	defer sess.writeMu.Unlock()
+	return sess.conn.WriteJSON(msg)
+}
+
+func (h *Hub) SendExecClose(nodeID int64, execID string) error {
+	return h.SendExecMessage(nodeID, AgentMessage{Type: "exec_close", RequestID: execID})
 }
 
 func (h *Hub) ListConnectedNodes() map[int64]ConnectedNode {

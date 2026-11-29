@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
+import { ContainerTerminal } from './components/ContainerTerminal';
 import { DockerSettings, ProxmoxSettings, SshSettings, AiSettings } from './components/SettingsPanels';
 import {
   DiskUsageBar,
@@ -314,14 +315,14 @@ interface SshHost {
 }
 
 const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
-  { id: 'docker', fr: 'Podman, Docker & Swarm', en: 'Podman, Docker & Swarm', icon: Box },
+  { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
   { id: 'ssh', fr: 'Bastion SSH', en: 'SSH bastion', icon: TermIcon },
   { id: 'ai', fr: 'Agent IA Ops', en: 'AI Ops agent', icon: Bot },
 ];
 
 const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
-  docker: { fr: 'Podman, Docker & Swarm', en: 'Podman, Docker & Swarm' },
+  docker: { fr: 'Containers', en: 'Containers' },
   proxmox: { fr: 'Proxmox VE', en: 'Proxmox VE' },
   ssh: { fr: 'Bastion SSH', en: 'SSH bastion' },
   ai: { fr: 'Agent IA & Ops', en: 'AI & Ops agent' },
@@ -380,6 +381,7 @@ export default function App() {
   // New state for logs and updates
   const [logsModalOpen, setLogsModalOpen] = useState(false);
   const [containerLogs, setContainerLogs] = useState('');
+  const [execTarget, setExecTarget] = useState<{ node: string; id: string; name: string } | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState<Record<string, boolean>>({});
   const [newerVersions, setNewerVersions] = useState<Set<string>>(new Set());
 
@@ -690,6 +692,10 @@ export default function App() {
       console.error('Failed to load logs:', err);
     }
     setLoading(false);
+  };
+
+  const openExec = (id: string, name: string, node: string) => {
+    setExecTarget({ id, name, node });
   };
 
   const errorLinesOf = (v: ValidationResult | null): number[] =>
@@ -1459,7 +1465,7 @@ export default function App() {
             {tab === 'docker' && (
               <section>
                 <div className="flex justify-between items-center mb-4">
-                  <h1 className="text-xl font-semibold">Podman, Docker & Swarm</h1>
+                  <h1 className="text-xl font-semibold">{t('Containers', 'Containers')}</h1>
                   <div className="flex items-center gap-2">
                     <select
                       value={selectedNode}
@@ -1519,7 +1525,7 @@ export default function App() {
                     </button>
                     <button
                       onClick={() => openSettings('docker')}
-                      title={t('Réglages Podman, Docker & Swarm', 'Podman, Docker & Swarm settings')}
+                      title={t('Réglages Containers', 'Container settings')}
                       className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
@@ -1643,7 +1649,7 @@ export default function App() {
                         <SortHeader label={t('Mode / Test', 'Mode / Test')} sortKey="guard" />
                         <th className="p-3">Compose</th>
                         <SortHeader label={t('Mise à jour', 'Update')} sortKey="update" />
-                        <th className="p-3">Logs</th>
+                        <th className="p-3">{t('Logs & exec', 'Logs & exec')}</th>
                         <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
                       </tr>
                     </thead>
@@ -1727,13 +1733,30 @@ export default function App() {
                             )}
                           </td>
                           <td className="p-3">
-                            <button
-                              onClick={() => openLogs(c.id, nodeOf(c))}
-                              className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
-                              title={t('Voir les logs', 'View logs')}
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => openLogs(c.id, nodeOf(c))}
+                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
+                                title={t('Voir les logs', 'View logs')}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                              {(!auth?.enabled || auth?.admin) && (
+                                <button
+                                  onClick={() =>
+                                    openExec(
+                                      c.id,
+                                      c.names[0]?.replace('/', '') || c.id,
+                                      nodeOf(c)
+                                    )
+                                  }
+                                  className="p-1.5 rounded bg-[#2E2A27] hover:bg-emerald-500/30 text-stone-400 hover:text-emerald-400 transition-colors"
+                                  title={t('Ouvrir un terminal (exec)', 'Open a terminal (exec)')}
+                                >
+                                  <TermIcon className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                           <td className="p-3 text-right">
                             <div className="inline-flex items-center gap-1.5">
@@ -2395,6 +2418,35 @@ export default function App() {
                     {containerLogs || t('Aucun log disponible', 'No log available')}
                   </pre>
                 )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Container exec terminal */}
+        {execTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between p-4 border-b border-[#2E2A27]">
+                <h3 className="flex items-center gap-2 text-lg font-semibold text-stone-100">
+                  <TermIcon className="w-4 h-4 text-orange-500" />
+                  {t('Terminal conteneur', 'Container terminal')} —{' '}
+                  <span className="font-mono text-orange-400">{execTarget.name}</span>
+                </h3>
+                <button
+                  onClick={() => setExecTarget(null)}
+                  className="text-stone-400 hover:text-white transition-colors"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="min-h-0 p-4">
+                <ContainerTerminal
+                  node={execTarget.node}
+                  containerId={execTarget.id}
+                  containerName={execTarget.name}
+                  height="calc(90vh - 150px)"
+                />
               </div>
             </div>
           </div>

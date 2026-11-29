@@ -29,6 +29,13 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Installateur agent : nouveau mode `--upgrade` qui met à jour uniquement le
   binaire en réutilisant `/etc/homelab-guard/agent.env`, sans ressaisir les
   jetons.
+- Onglet **Podman, Docker & Swarm** renommé **Containers**.
+- Colonne **Logs & exec** : nouveau terminal interactif (`xterm.js`) dans le
+  conteneur, équivalent à `docker exec -it`, pour l'hôte local et les agents
+  distants. Redimensionnement PTY, accès réservé aux administrateurs lorsque
+  OIDC est activé.
+- Nouveau WebSocket `/ws/exec/{node}/{id}` et messages agent `exec_start`,
+  `exec_input`, `exec_resize`, `exec_output`, `exec_exit`.
 - Fiabilité des appels Proxmox : écritures WebSocket de l'agent sérialisées
   (heartbeats, réponses et commandes concurrentes), client HTTP Proxmox partagé
   avec keep-alive, et timeout par requête transmis à l'agent (20 s max, 6 s

@@ -16,7 +16,7 @@ Déploie uniquement l'agent, qui s'enregistre auprès de cette instance et
 remonte ses conteneurs (socket Docker monté).
 
 ```bash
-# 1. Créer le jeton dans l'UI : Podman/Docker & Swarm -> ⚙ -> "Déployer un nouvel agent"
+# 1. Créer le jeton dans l'UI : Containers -> ⚙ -> "Déployer un nouvel agent"
 # 2. Déployer
 GUARD_ENROLL_TOKEN=hlg_xxx \
 SSH_KEY=~/.ssh/id_ed25519 \

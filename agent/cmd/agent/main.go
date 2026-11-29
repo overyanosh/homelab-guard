@@ -539,6 +539,9 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	defer ws.Close()
 	log.Printf("Connected to control plane: %s", serverURL)
 
+	sessionCtx, cancelSession := context.WithCancel(ctx)
+	defer cancelSession()
+
 	// gorilla/websocket allows only one concurrent writer. Heartbeats and
 	// command responses share this mutex to avoid interleaved frames.
 	var writeMu sync.Mutex
@@ -548,15 +551,22 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		return ws.WriteJSON(value)
 	}
 
+	execSessions := make(map[string]*agentExecSession)
+	var execMu sync.Mutex
+	go func() {
+		<-sessionCtx.Done()
+		closeAllExecSessions(execSessions, &execMu)
+	}()
+
 	go func() {
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-sessionCtx.Done():
 				return
 			case <-ticker.C:
-				hb := collectHeartbeat(ctx, dockerCli)
+				hb := collectHeartbeat(sessionCtx, dockerCli)
 				raw, _ := json.Marshal(hb)
 				_ = writeJSON(AgentMessage{Type: "heartbeat", Payload: raw})
 			}
@@ -568,10 +578,18 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		if err := ws.ReadJSON(&msg); err != nil {
 			return err
 		}
-		if msg.Type != "command" {
-			continue
+		switch msg.Type {
+		case "command":
+			go handleCommand(sessionCtx, writeJSON, dockerCli, engine, pmxCfg, msg)
+		case "exec_start":
+			go handleExecStart(sessionCtx, writeJSON, dockerCli, execSessions, &execMu, msg)
+		case "exec_input":
+			handleExecInput(execSessions, &execMu, msg)
+		case "exec_resize":
+			handleExecResize(sessionCtx, dockerCli, execSessions, &execMu, msg)
+		case "exec_close":
+			handleExecClose(execSessions, &execMu, msg)
 		}
-		go handleCommand(ctx, writeJSON, dockerCli, engine, pmxCfg, msg)
 	}
 }
 
