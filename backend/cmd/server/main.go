@@ -950,9 +950,19 @@ func main() {
 			http.Error(w, "droits administrateur requis pour configurer Proxmox VE", http.StatusForbidden)
 			return
 		}
-		var req store.ProxmoxCluster
+		var req struct {
+			Name        string `json:"name"`
+			Endpoint    string `json:"endpoint"`
+			TokenID     string `json:"token_id"`
+			InsecureTLS bool   `json:"insecure_tls"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		name := strings.TrimSpace(req.Name)
+		if name == "" {
+			http.Error(w, "cluster name is required", http.StatusBadRequest)
 			return
 		}
 		normalized, err := proxmox.ValidateEndpoint(req.Endpoint)
@@ -960,28 +970,41 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		req.Endpoint = normalized
-		var transport http.RoundTripper
-		if req.NodeID > 0 {
-			transport = proxmox.NewAgentTransport(hub, req.NodeID, req.InsecureTLS)
-		}
-		pve, err := proxmox.NewClientWithTransport(req.Endpoint, req.TokenID, req.TokenSecret, req.InsecureTLS, transport)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+		if strings.TrimSpace(req.TokenID) == "" {
+			http.Error(w, "Proxmox token ID is required", http.StatusBadRequest)
 			return
 		}
-		if _, err := pve.GetClusterResources("node"); err != nil {
-			http.Error(w, fmt.Sprintf("proxmox connection failed: %v", err), http.StatusBadGateway)
+		// The Proxmox API token secret is never sent to Guard: the browser builds
+		// the deployment command and passes it directly to the agent.
+
+		node, err := dbStore.CreateAgentNodeKind(name, "proxmox")
+		if err != nil {
+			status := http.StatusBadRequest
+			if strings.Contains(strings.ToLower(err.Error()), "unique") {
+				status = http.StatusConflict
+			}
+			http.Error(w, err.Error(), status)
 			return
 		}
-		id, err := dbStore.SaveProxmoxCluster(req)
+		cluster := store.ProxmoxCluster{
+			Name:        name,
+			Endpoint:    normalized,
+			NodeID:      node.ID,
+			TokenID:     strings.TrimSpace(req.TokenID),
+			InsecureTLS: req.InsecureTLS,
+		}
+		id, err := dbStore.SaveProxmoxCluster(cluster)
 		if err != nil {
+			_ = dbStore.DeleteAgentNode(node.ID)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		req.ID = id
-		req.TokenSecret = ""
-		writeJSON(w, http.StatusCreated, req)
+		cluster.ID = id
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"cluster":      cluster,
+			"node":         node,
+			"enroll_token": node.EnrollToken,
+		})
 	})
 
 	mux.HandleFunc("DELETE /api/proxmox/clusters/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -994,9 +1017,17 @@ func main() {
 			http.Error(w, "invalid cluster id", http.StatusBadRequest)
 			return
 		}
+		cluster, cerr := dbStore.GetProxmoxCluster(id)
+		if cerr != nil {
+			http.Error(w, cerr.Error(), http.StatusNotFound)
+			return
+		}
 		if err := dbStore.DeleteProxmoxCluster(id); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		if cluster.NodeID > 0 {
+			_ = dbStore.DeleteAgentNode(cluster.NodeID)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -1079,13 +1110,13 @@ func getPVEClient(s *store.Store, hub *agenthub.Hub, rawID string) (*proxmox.Cli
 	if cluster.NodeID > 0 {
 		return proxmox.NewClientWithTransport(
 			cluster.Endpoint,
-			cluster.TokenID,
-			cluster.TokenSecret,
-			cluster.InsecureTLS,
-			proxmox.NewAgentTransport(hub, cluster.NodeID, cluster.InsecureTLS),
+			"",
+			"",
+			false,
+			proxmox.NewAgentTransport(hub, cluster.NodeID),
 		)
 	}
-	return proxmox.NewClient(cluster.Endpoint, cluster.TokenID, cluster.TokenSecret, cluster.InsecureTLS)
+	return nil, fmt.Errorf("cluster not attached to a Proxmox agent; recreate it from Proxmox settings")
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

@@ -82,16 +82,28 @@ func main() {
 	// running?", which is misleading. Log an actionable warning instead.
 	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	if _, err := dockerCli.Ping(pingCtx); err != nil {
-		log.Printf("Warning: Docker API unreachable at %s: %v", host, err)
-		log.Printf("  → soit le socket n'est pas monté (-v /var/run/docker.sock:/var/run/docker.sock),")
-		log.Printf("  → soit l'utilisateur de l'agent n'y a pas accès : lancer avec --group-add <gid du socket> (ici 988)")
-		log.Printf("    ou --user 0:0. Vérifier sur l'hôte : stat -c %%g /var/run/docker.sock")
+		if strings.TrimSpace(os.Getenv("GUARD_PROXMOX_URL")) != "" {
+			log.Printf("Docker API unreachable (%s): running as a Proxmox-only agent", host)
+		} else {
+			log.Printf("Warning: Docker API unreachable at %s: %v", host, err)
+			log.Printf("  → soit le socket n'est pas monté (-v /var/run/docker.sock:/var/run/docker.sock),")
+			log.Printf("  → soit l'utilisateur de l'agent n'y a pas accès : lancer avec --group-add <gid du socket> (ici 988)")
+			log.Printf("    ou --user 0:0. Vérifier sur l'hôte : stat -c %%g /var/run/docker.sock")
+		}
 	} else {
 		log.Printf("Docker API reachable (%s)", host)
 	}
 	pingCancel()
 
 	engine := updater.NewEngine(dockerCli, serverURL)
+
+	pmxCfg, err := loadProxmoxAgentConfig()
+	if err != nil {
+		log.Fatalf("Proxmox agent configuration error: %v", err)
+	}
+	if pmxCfg != nil {
+		log.Printf("Proxmox endpoint: %s (proxy mode)", pmxCfg.URL)
+	}
 
 	tlsCfg, err := buildMTLSConfig()
 	if err != nil {
@@ -112,7 +124,7 @@ func main() {
 			log.Println("Shutting down homelab-guard-agent")
 			return
 		default:
-			if err := runSession(ctx, dialer, wsURL, enrollToken, dockerCli, engine); err != nil {
+			if err := runSession(ctx, dialer, wsURL, enrollToken, dockerCli, engine, pmxCfg); err != nil {
 				log.Printf("Connection lost (%v), reconnecting in 5s...", err)
 				time.Sleep(5 * time.Second)
 			}
@@ -253,12 +265,40 @@ func uniqueStrings(in []string) []string {
 	return out
 }
 
+type proxmoxAgentConfig struct {
+	URL         string
+	TokenID     string
+	TokenSecret string
+	InsecureTLS bool
+}
+
+func loadProxmoxAgentConfig() (*proxmoxAgentConfig, error) {
+	rawURL := strings.TrimSpace(os.Getenv("GUARD_PROXMOX_URL"))
+	if rawURL == "" {
+		return nil, nil
+	}
+	u, err := validateProxmoxEndpoint(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	tokenID := strings.TrimSpace(os.Getenv("GUARD_PROXMOX_TOKEN_ID"))
+	tokenSecret := strings.TrimSpace(os.Getenv("GUARD_PROXMOX_TOKEN_SECRET"))
+	if tokenID == "" || tokenSecret == "" {
+		return nil, fmt.Errorf("GUARD_PROXMOX_TOKEN_ID and GUARD_PROXMOX_TOKEN_SECRET are required with GUARD_PROXMOX_URL")
+	}
+	return &proxmoxAgentConfig{
+		URL:         strings.TrimRight(u.String(), "/"),
+		TokenID:     tokenID,
+		TokenSecret: tokenSecret,
+		InsecureTLS: strings.EqualFold(strings.TrimSpace(os.Getenv("GUARD_PROXMOX_INSECURE_TLS")), "true"),
+	}, nil
+}
+
 type proxmoxProxyRequest struct {
-	URL         string              `json:"url"`
-	Method      string              `json:"method"`
-	Headers     map[string][]string `json:"headers"`
-	Body        string              `json:"body"`
-	InsecureTLS bool                `json:"insecure_tls"`
+	URL     string              `json:"url"`
+	Method  string              `json:"method"`
+	Headers map[string][]string `json:"headers"`
+	Body    string              `json:"body"`
 }
 
 type proxmoxProxyResponse struct {
@@ -268,7 +308,7 @@ type proxmoxProxyResponse struct {
 	Error   string              `json:"error,omitempty"`
 }
 
-func validateProxmoxProxyURL(raw string) (*url.URL, error) {
+func validateProxmoxEndpoint(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return nil, fmt.Errorf("invalid Proxmox URL: %w", err)
@@ -282,20 +322,43 @@ func validateProxmoxProxyURL(raw string) (*url.URL, error) {
 	if u.User != nil || u.Fragment != "" || u.Opaque != "" {
 		return nil, fmt.Errorf("Proxmox URL must not contain credentials, fragment or opaque part")
 	}
-	if !strings.Contains(path.Clean(u.Path), "/api2/json/") {
-		return nil, fmt.Errorf("Proxmox proxy path must stay under /api2/json/")
+	return u, nil
+}
+
+func validateProxmoxProxyURL(raw string, cfg *proxmoxAgentConfig) (*url.URL, error) {
+	u, err := validateProxmoxEndpoint(raw)
+	if err != nil {
+		return nil, err
+	}
+	base, err := url.Parse(cfg.URL)
+	if err != nil {
+		return nil, fmt.Errorf("invalid configured Proxmox URL: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, base.Scheme) || !strings.EqualFold(u.Host, base.Host) {
+		return nil, fmt.Errorf("Proxmox proxy target does not match the agent configuration")
+	}
+	basePath := path.Clean(base.Path)
+	if basePath == "." || basePath == "/" {
+		basePath = ""
+	}
+	prefix := strings.TrimRight(basePath, "/") + "/api2/json/"
+	if !strings.HasPrefix(path.Clean(u.Path)+"/", prefix) {
+		return nil, fmt.Errorf("Proxmox proxy path must stay under %s", prefix)
 	}
 	return u, nil
 }
 
-func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest) proxmoxProxyResponse {
+func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest, cfg *proxmoxAgentConfig) proxmoxProxyResponse {
+	if cfg == nil {
+		return proxmoxProxyResponse{Error: "Proxmox proxying is not configured on this agent"}
+	}
 	method := strings.ToUpper(strings.TrimSpace(req.Method))
 	switch method {
 	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete:
 	default:
 		return proxmoxProxyResponse{Error: "unsupported Proxmox HTTP method"}
 	}
-	u, err := validateProxmoxProxyURL(req.URL)
+	u, err := validateProxmoxProxyURL(req.URL, cfg)
 	if err != nil {
 		return proxmoxProxyResponse{Error: err.Error()}
 	}
@@ -315,19 +378,26 @@ func executeProxmoxProxy(ctx context.Context, req proxmoxProxyRequest) proxmoxPr
 		"Upgrade": true, "Host": true,
 	}
 	for k, values := range req.Headers {
-		if hopByHop[http.CanonicalHeaderKey(k)] {
+		if strings.EqualFold(k, "Authorization") || hopByHop[http.CanonicalHeaderKey(k)] {
 			continue
 		}
 		for _, v := range values {
 			httpReq.Header.Add(k, v)
 		}
 	}
+	// Credentials never leave the agent.
+	httpReq.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", cfg.TokenID, cfg.TokenSecret))
 
 	client := &http.Client{
 		Timeout: 20 * time.Second,
+		// A redirect could move the request off the administrator-configured
+		// Proxmox host. Proxmox never needs one, so surface it as-is.
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 		Transport: &http.Transport{
 			// intentional: administrators may enable self-signed Proxmox certs.
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: req.InsecureTLS}, //nolint:gosec
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.InsecureTLS}, //nolint:gosec
 		},
 	}
 	resp, err := client.Do(httpReq)
@@ -421,7 +491,7 @@ func normalizeServerURL(raw string) string {
 	}
 }
 
-func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, dockerCli *client.Client, engine *updater.Engine) error {
+func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig) error {
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+token)
 
@@ -455,7 +525,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		if msg.Type != "command" {
 			continue
 		}
-		go handleCommand(ctx, ws, dockerCli, engine, msg)
+		go handleCommand(ctx, ws, dockerCli, engine, pmxCfg, msg)
 	}
 }
 
@@ -481,7 +551,7 @@ func collectHeartbeat(ctx context.Context, dockerCli *client.Client) NodeHeartbe
 	}
 }
 
-func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Client, engine *updater.Engine, msg AgentMessage) {
+func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, msg AgentMessage) {
 	var respPayload any
 
 	switch msg.Action {
@@ -730,7 +800,7 @@ func handleCommand(ctx context.Context, ws *websocket.Conn, dockerCli *client.Cl
 	case "proxmox_request":
 		var req proxmoxProxyRequest
 		_ = json.Unmarshal(msg.Payload, &req)
-		respPayload = executeProxmoxProxy(ctx, req)
+		respPayload = executeProxmoxProxy(ctx, req, pmxCfg)
 
 	case "compose_get":
 		var req struct {

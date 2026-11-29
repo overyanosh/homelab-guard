@@ -126,6 +126,7 @@ function SectionTitle({ icon: Icon, title, subtitle }: { icon: typeof Box; title
 interface AgentNode {
   id: number;
   name: string;
+  kind?: string;
   created_at?: string;
   online: boolean;
   local?: boolean;
@@ -190,7 +191,11 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
 
   const load = async () => {
     const res = await fetch('/api/nodes');
-    if (res.ok) setNodes((await res.json()) ?? []);
+    if (res.ok) {
+      const list = ((await res.json()) ?? []) as AgentNode[];
+      // Proxmox-only agents are managed from the Proxmox tab.
+      setNodes(list.filter((n) => n.kind !== 'proxmox'));
+    }
   };
 
   const loadCritical = async () => {
@@ -766,8 +771,33 @@ interface PveCluster {
 interface PveAgent {
   id: number;
   name: string;
+  kind?: string;
   local?: boolean;
   online: boolean;
+}
+
+interface CreatedPveConnection {
+  name: string;
+  container: string;
+  endpoint: string;
+  tokenID: string;
+  tokenSecret: string;
+  insecureTLS: boolean;
+  runtime: 'docker' | 'podman';
+  serverUrl: string;
+  enrollToken: string;
+}
+
+function shellQuote(value: string) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+function agentContainerName(name: string) {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `homelab-guard-agent-${slug || 'proxmox'}`.slice(0, 60);
 }
 
 export function ProxmoxSettings() {
@@ -776,17 +806,21 @@ export function ProxmoxSettings() {
   const [form, setForm] = useState({
     name: '',
     endpoint: '',
-    node_id: 0,
     token_id: '',
     token_secret: '',
     insecure_tls: true,
+    runtime: 'podman' as 'docker' | 'podman',
+    serverUrl: window.location.origin,
   });
+  const [created, setCreated] = useState<CreatedPveConnection | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [testing, setTesting] = useState<number | null>(null);
+  const [testResults, setTestResults] = useState<Record<number, string>>({});
   const { t } = useI18n();
 
   const load = async () => {
-    const res = await fetch('/api/proxmox/clusters');
+    const res = await fetch('/api/proxmox/clusters', { cache: 'no-store' });
     if (res.ok) setClusters((await res.json()) ?? []);
   };
 
@@ -800,8 +834,7 @@ export function ProxmoxSettings() {
     loadAgents();
   }, []);
 
-  const agentName = (nodeID: number) =>
-    agents.find((a) => a.id === nodeID)?.name || (nodeID > 0 ? `Agent #${nodeID}` : '');
+  const agentFor = (nodeID: number) => agents.find((a) => a.id === nodeID);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -811,21 +844,38 @@ export function ProxmoxSettings() {
       const res = await fetch('/api/proxmox/clusters', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          name: form.name.trim(),
+          endpoint: form.endpoint.trim(),
+          token_id: form.token_id.trim(),
+          insecure_tls: form.insecure_tls,
+        }),
       });
       if (!res.ok) {
         setError(await res.text());
         return;
       }
+      const data = await res.json();
+      setCreated({
+        name: data.cluster?.name || form.name.trim(),
+        container: agentContainerName(data.cluster?.name || form.name),
+        endpoint: data.cluster?.endpoint || form.endpoint.trim(),
+        tokenID: form.token_id.trim(),
+        tokenSecret: form.token_secret,
+        insecureTLS: form.insecure_tls,
+        runtime: form.runtime,
+        serverUrl: form.serverUrl.trim(),
+        enrollToken: data.enroll_token,
+      });
       setForm({
+        ...form,
         name: '',
         endpoint: '',
-        node_id: 0,
         token_id: '',
         token_secret: '',
-        insecure_tls: true,
       });
       await load();
+      await loadAgents();
     } catch (err) {
       setError(String(err));
     } finally {
@@ -834,7 +884,15 @@ export function ProxmoxSettings() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm(t('Supprimer cette connexion Proxmox VE ?', 'Remove this Proxmox VE connection?'))) return;
+    if (
+      !confirm(
+        t(
+          'Supprimer cette connexion Proxmox VE et son agent ?',
+          'Remove this Proxmox VE connection and its agent?'
+        )
+      )
+    )
+      return;
     setError(null);
     const res = await fetch(`/api/proxmox/clusters/${id}`, { method: 'DELETE' });
     if (!res.ok) {
@@ -842,7 +900,49 @@ export function ProxmoxSettings() {
       return;
     }
     load();
+    loadAgents();
   };
+
+  const test = async (cluster: PveCluster) => {
+    setTesting(cluster.id);
+    setTestResults((prev) => ({ ...prev, [cluster.id]: '' }));
+    try {
+      const res = await fetch(`/api/proxmox/clusters/${cluster.id}/resources?type=node`, {
+        cache: 'no-store',
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        setTestResults((prev) => ({ ...prev, [cluster.id]: `❌ ${text}` }));
+        return;
+      }
+      const resources = JSON.parse(text);
+      const count = Array.isArray(resources) ? resources.length : 0;
+      setTestResults((prev) => ({
+        ...prev,
+        [cluster.id]: count
+          ? t(`✅ ${count} nœud(s) Proxmox joignable(s)`, `✅ ${count} Proxmox node(s) reachable`)
+          : t('✅ API Proxmox joignable', '✅ Proxmox API reachable'),
+      }));
+    } catch (err) {
+      setTestResults((prev) => ({ ...prev, [cluster.id]: `❌ ${String(err)}` }));
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const deployCmd = created
+    ? [
+        `${created.runtime} run -d --name ${created.container} \\`,
+        `  --restart unless-stopped \\`,
+        `  -e GUARD_SERVER_URL=${shellQuote(created.serverUrl)} \\`,
+        `  -e GUARD_ENROLL_TOKEN=${shellQuote(created.enrollToken)} \\`,
+        `  -e GUARD_PROXMOX_URL=${shellQuote(created.endpoint)} \\`,
+        `  -e GUARD_PROXMOX_TOKEN_ID=${shellQuote(created.tokenID)} \\`,
+        `  -e GUARD_PROXMOX_TOKEN_SECRET=${shellQuote(created.tokenSecret)} \\`,
+        ...(created.insecureTLS ? [`  -e GUARD_PROXMOX_INSECURE_TLS=true \\`] : []),
+        `  ghcr.io/overyanosh/homelab-guard-agent:latest`,
+      ].join('\n')
+    : '';
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -851,13 +951,13 @@ export function ProxmoxSettings() {
           icon={Server}
           title={t('Nouvelle connexion Proxmox VE', 'New Proxmox VE connection')}
           subtitle={t(
-            "La connexion est testée avant d'être enregistrée.",
-            'The connection is tested before being saved.'
+            "L'agent se connecte lui-même à Guard puis exécute les appels Proxmox : aucun port entrant requis.",
+            'The agent connects outbound to Guard and then executes Proxmox API calls: no inbound port required.'
           )}
         />
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>{t('Nom', 'Name')}</label>
+            <label className={labelCls}>{t('Nom du cluster Proxmox', 'Proxmox cluster name')}</label>
             <input
               className={inputCls}
               value={form.name}
@@ -866,41 +966,13 @@ export function ProxmoxSettings() {
             />
           </div>
           <div>
-            <label className={labelCls}>Endpoint</label>
+            <label className={labelCls}>{t('URL Proxmox', 'Proxmox URL')}</label>
             <input
               className={inputCls}
               value={form.endpoint}
               onChange={(e) => setForm({ ...form, endpoint: e.target.value })}
               placeholder="https://pve.local:8006"
             />
-          </div>
-          <div>
-            <label className={labelCls}>{t('Accès', 'Access')}</label>
-            <select
-              className={inputCls}
-              value={form.node_id}
-              onChange={(e) => setForm({ ...form, node_id: Number(e.target.value) })}
-            >
-              <option value={0}>{t('Direct depuis Guard', 'Direct from Guard')}</option>
-              {agents
-                .filter((a) => !a.local)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.online ? '🟢' : '🟠'} {t('Via agent', 'Via agent')} {a.name}
-                  </option>
-                ))}
-            </select>
-            <p className="mt-1 text-[11px] text-stone-500">
-              {form.node_id > 0
-                ? t(
-                    "L'agent exécute la requête via son WSS sortant ; aucun port entrant requis. Agent ≥ 0.9.51.",
-                    'The agent executes the request over its outbound WSS; no inbound port required. Agent ≥ 0.9.51.'
-                  )
-                : t(
-                    'Guard se connecte directement à l’API Proxmox.',
-                    'Guard connects directly to the Proxmox API.'
-                  )}
-            </p>
           </div>
           <div>
             <label className={labelCls}>Token ID</label>
@@ -921,6 +993,26 @@ export function ProxmoxSettings() {
               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
             />
           </div>
+          <div>
+            <label className={labelCls}>{t('Runtime de l’agent', 'Agent runtime')}</label>
+            <select
+              className={inputCls}
+              value={form.runtime}
+              onChange={(e) => setForm({ ...form, runtime: e.target.value as 'docker' | 'podman' })}
+            >
+              <option value="podman">Podman</option>
+              <option value="docker">Docker</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{t('URL du serveur Guard', 'Guard server URL')}</label>
+            <input
+              className={inputCls}
+              value={form.serverUrl}
+              onChange={(e) => setForm({ ...form, serverUrl: e.target.value })}
+              placeholder="https://guard.example.com"
+            />
+          </div>
           <label className="md:col-span-2 flex items-center gap-2 text-sm text-stone-300">
             <input
               type="checkbox"
@@ -929,30 +1021,74 @@ export function ProxmoxSettings() {
               className="accent-orange-500"
             />
             {t(
-              'Ignorer la vérification TLS (certificat auto-signé)',
-              'Skip TLS verification (self-signed certificate)'
+              'Ignorer la vérification TLS (certificat Proxmox auto-signé)',
+              'Skip TLS verification (self-signed Proxmox certificate)'
             )}
           </label>
+          <p className="md:col-span-2 text-[11px] text-stone-500">
+            {t(
+              "Le token Proxmox est intégré à la commande de déploiement, affichée une seule fois, sans passer par Guard.",
+              'The Proxmox token is embedded in the one-time deployment command and never sent to Guard.'
+            )}
+          </p>
           <div className="md:col-span-2">
             <button
               type="submit"
-              disabled={loading || !form.name.trim() || !form.endpoint.trim()}
+              disabled={
+                loading ||
+                !form.name.trim() ||
+                !form.endpoint.trim() ||
+                !form.token_id.trim() ||
+                !form.token_secret.trim()
+              }
               className={primaryBtn}
             >
               <Plus className="w-4 h-4" />
               {loading
-                ? t('Test & enregistrement...', 'Testing & saving...')
-                : t('Tester & enregistrer', 'Test & save')}
+                ? t('Enregistrement...', 'Saving...')
+                : t('Enregistrer la connexion', 'Save connection')}
             </button>
           </div>
         </form>
+
+        {created && (
+          <div className="mt-5 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-4">
+            <p className="text-sm text-emerald-300 mb-2">
+              {t('Connexion', 'Connection')} <span className="font-semibold">{created.name}</span>{' '}
+              {t(
+                'enregistrée. Déployez son agent avec cette commande (affichée une seule fois) :',
+                'saved. Deploy its agent with this command (shown only once):'
+              )}
+            </p>
+            <div className="flex items-start gap-3">
+              <pre className="flex-1 font-mono text-xs text-stone-200 bg-[#121110] p-3 rounded-lg overflow-x-auto whitespace-pre">
+                {deployCmd}
+              </pre>
+              <CopyButton text={deployCmd} />
+            </div>
+            <p className="text-xs text-stone-500 mt-2">
+              {t(
+                "Collez cette commande sur la machine qui peut joindre l'API Proxmox. L'agent se connectera à Guard et apparaîtra en ligne.",
+                'Paste this command on the machine that can reach the Proxmox API. The agent will connect to Guard and appear online.'
+              )}
+            </p>
+          </div>
+        )}
+
         {error && <ErrorNote message={error} />}
       </div>
 
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <SectionTitle icon={Server} title={t('Connexions enregistrées', 'Saved connections')} />
-          <button onClick={load} className={ghostBtn} type="button">
+          <button
+            onClick={() => {
+              load();
+              loadAgents();
+            }}
+            className={ghostBtn}
+            type="button"
+          >
             <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
@@ -960,9 +1096,9 @@ export function ProxmoxSettings() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-[#2E2A27] text-stone-400">
               <tr>
-                <th className="p-3">{t('Nom', 'Name')}</th>
-                <th className="p-3">Endpoint</th>
-                <th className="p-3">{t('Accès', 'Access')}</th>
+                <th className="p-3">{t('Cluster', 'Cluster')}</th>
+                <th className="p-3">Proxmox</th>
+                <th className="p-3">{t('Agent', 'Agent')}</th>
                 <th className="p-3">Token</th>
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
@@ -975,23 +1111,49 @@ export function ProxmoxSettings() {
                   </td>
                 </tr>
               )}
-              {clusters.map((c) => (
-                <tr key={c.id} className="hover:bg-[#1C1A18]/70">
-                  <td className="p-3 font-medium">{c.name}</td>
-                  <td className="p-3 font-mono text-xs text-stone-400">{c.endpoint}</td>
-                  <td className="p-3 text-xs text-stone-300">
-                    {c.node_id > 0
-                      ? `${t('Via agent', 'Via agent')} ${agentName(c.node_id)}`
-                      : t('Direct', 'Direct')}
-                  </td>
-                  <td className="p-3 font-mono text-xs text-stone-400">{c.token_id}</td>
-                  <td className="p-3 text-right">
-                    <button onClick={() => remove(c.id)} className={dangerBtn}>
-                      <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {clusters.map((c) => {
+                const agent = c.node_id > 0 ? agentFor(c.node_id) : undefined;
+                return (
+                  <tr key={c.id} className="hover:bg-[#1C1A18]/70 align-top">
+                    <td className="p-3 font-medium">{c.name}</td>
+                    <td className="p-3 font-mono text-xs text-stone-400">{c.endpoint}</td>
+                    <td className="p-3 text-xs text-stone-300">
+                      {c.node_id > 0 ? (
+                        <span>
+                          {agent ? `${agent.online ? '🟢' : '🟠'} ${agent.name}` : `Agent #${c.node_id}`}
+                        </span>
+                      ) : (
+                        <span className="text-orange-400">
+                          {t('⚠️ À recréer (accès direct supprimé)', '⚠️ Recreate (direct access removed)')}
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-3 font-mono text-xs text-stone-400">{c.token_id}</td>
+                    <td className="p-3 text-right whitespace-nowrap">
+                      <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => test(c)}
+                            disabled={testing === c.id || c.node_id <= 0}
+                            className={ghostBtn}
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${testing === c.id ? 'animate-spin' : ''}`} />
+                            {t('Tester', 'Test')}
+                          </button>
+                          <button onClick={() => remove(c.id)} className={dangerBtn}>
+                            <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
+                          </button>
+                        </div>
+                        {testResults[c.id] && (
+                          <span className="max-w-64 text-right text-[11px] text-stone-400 break-words">
+                            {testResults[c.id]}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -42,12 +42,13 @@ func TestServiceNameOf(t *testing.T) {
 }
 
 func TestValidateProxmoxProxyURL(t *testing.T) {
+	cfg := &proxmoxAgentConfig{URL: "https://pve.example.com:8006"}
 	valid := []string{
 		"https://pve.example.com:8006/api2/json/cluster/resources?type=node",
-		"http://192.0.2.20:8006/api2/json/nodes/pve/status",
+		"https://pve.example.com:8006/api2/json/nodes/pve/status",
 	}
 	for _, raw := range valid {
-		if _, err := validateProxmoxProxyURL(raw); err != nil {
+		if _, err := validateProxmoxProxyURL(raw, cfg); err != nil {
 			t.Fatalf("validateProxmoxProxyURL(%q) failed: %v", raw, err)
 		}
 	}
@@ -56,9 +57,13 @@ func TestValidateProxmoxProxyURL(t *testing.T) {
 		"https://pve.example.com/other/path",
 		"https://user:pass@pve.example.com/api2/json/cluster/resources",
 		"https://pve.example.com/api2/json/cluster/resources#frag",
+		"https://other.example.com/api2/json/cluster/resources",
+		"https://pve.example.com:8443/api2/json/cluster/resources",
+		"https://pve.example.com/api2/json/../admin",
+		"https://pve.example.com/api2/jsonx/cluster/resources",
 	}
 	for _, raw := range invalid {
-		if _, err := validateProxmoxProxyURL(raw); err == nil {
+		if _, err := validateProxmoxProxyURL(raw, cfg); err == nil {
 			t.Fatalf("validateProxmoxProxyURL(%q) should have failed", raw)
 		}
 	}
@@ -70,7 +75,8 @@ func TestExecuteProxmoxProxy(t *testing.T) {
 			http.Error(w, "bad path", http.StatusNotFound)
 			return
 		}
-		if r.Header.Get("Authorization") != "PVEAPIToken=test" {
+		// The agent must inject its own token and ignore whatever Guard sent.
+		if r.Header.Get("Authorization") != "PVEAPIToken=user@pve!token=agent-token" {
 			http.Error(w, "bad auth", http.StatusUnauthorized)
 			return
 		}
@@ -79,12 +85,23 @@ func TestExecuteProxmoxProxy(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	cfg := &proxmoxAgentConfig{URL: srv.URL, TokenID: "user@pve!token", TokenSecret: "agent-token"}
 	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
 		URL:     srv.URL + "/api2/json/cluster/resources",
 		Method:  http.MethodGet,
-		Headers: map[string][]string{"Authorization": {"PVEAPIToken=test"}},
-	})
+		Headers: map[string][]string{"Authorization": {"PVEAPIToken=guard-should-not-use"}},
+	}, cfg)
 	if out.Error != "" || out.Status != http.StatusOK || out.Body != `{"data":[]}` {
 		t.Fatalf("unexpected proxy result: %#v", out)
+	}
+}
+
+func TestExecuteProxmoxProxyWithoutConfig(t *testing.T) {
+	out := executeProxmoxProxy(context.Background(), proxmoxProxyRequest{
+		URL:    "https://pve.example.com/api2/json/cluster/resources",
+		Method: http.MethodGet,
+	}, nil)
+	if out.Error == "" {
+		t.Fatal("expected an error when the agent has no Proxmox configuration")
 	}
 }

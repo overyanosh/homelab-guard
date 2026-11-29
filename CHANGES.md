@@ -1,30 +1,39 @@
 ## Version 0.9.51 (2026-11-29) — Proxmox via agent (WSS)
 
-### 🌐 API Proxmox relayée par l'agent
+### 🌐 Connexion Proxmox portée par l'agent
 
-Un cluster Proxmox peut désormais être joint **via un agent**, sans aucun port
-entrant côté site distant :
+L'onglet **Proxmox VE** ne crée plus d'accès direct depuis Guard. Enregistrer un
+cluster crée un **agent Proxmox dédié**, qui initie lui-même la connexion vers
+Guard puis joint l'API Proxmox :
 
 ```
-Guard ──WSS sortant──► Agent ──HTTPS local──► API Proxmox
+Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 ```
 
-- Nouveau champ `node_id` sur les clusters (`0` = accès direct historique).
-- Sélecteur **Accès : Direct / Via agent** dans les réglages Proxmox.
-- Nouvelle commande agent **`proxmox_request`** : Guard envoie endpoint, méthode,
-  chemin, en-têtes et corps ; l'agent exécute la requête et renvoie statut,
-  en-têtes et corps.
-- **Sans état** : le jeton Proxmox est fourni à chaque requête via le WSS, jamais
-  stocké par l'agent.
-- Durcissement côté agent : schéma `http`/`https`, chemin limité à
-  `/api2/json/`, méthodes GET/POST/PUT/DELETE, timeout 20 s, réponse max 16 Mio.
+- Formulaire : nom du cluster, URL Proxmox, Token ID/Secret, TLS, runtime et
+  **URL du serveur Guard**.
+- À l'enregistrement, Guard génère un **jeton d'enrôlement** et affiche une
+  commande de déploiement complète (jeton affiché une seule fois).
+- L'agent reçoit `GUARD_PROXMOX_URL`, `GUARD_PROXMOX_TOKEN_ID`,
+  `GUARD_PROXMOX_TOKEN_SECRET` et `GUARD_PROXMOX_INSECURE_TLS` ; **il est le seul
+  à détenir le secret Proxmox**. Guard ne reçoit ni ne stocke ce secret.
+- Les agents Proxmox (`kind=proxmox`) sont gérés depuis l'onglet Proxmox et
+  masqués des sélecteurs Docker/Podman.
+- Bouton **Tester** sur chaque connexion pour vérifier l'API via l'agent.
+- Nouvelle commande agent **`proxmox_request`** : Guard envoie méthode, URL,
+  en-têtes et corps ; l'agent injecte lui-même l'authentification et renvoie
+  statut, en-têtes et corps.
+- Durcissement agent : cible limitée à l'URL configurée, chemin
+  `/api2/json/`, méthodes GET/POST/PUT/DELETE, redirections refusées, timeout
+  20 s, réponse max 16 Mio.
 - Le client Proxmox existant est réutilisé via un `http.RoundTripper` ; les
   handlers resources/power/snapshot/clone ne changent pas.
-- Tests transport serveur, validation d'URL agent et exécution HTTP locale.
+- Tests transport serveur, validation d'URL agent, rejet d'un autre hôte et
+  exécution HTTP locale.
 - Documentation : [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md).
 
-> Serveur, agent et UI alignés sur **0.9.51**. L'agent doit être ≥ 0.9.51 pour
-> le mode « Via agent ».
+> Serveur, agent et UI alignés sur **0.9.51**. Un cluster existant sans agent
+> (`node_id=0`) doit être recréé depuis l'onglet Proxmox.
 
 ## Version 0.9.50 (2026-11-29) — vue « Tous les nœuds »
 

@@ -43,6 +43,7 @@ type SSHHost struct {
 type AgentNode struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
+	Kind        string `json:"kind"`
 	IsLocal     bool   `json:"local"`
 	EnrollToken string `json:"enroll_token,omitempty"`
 	CreatedAt   string `json:"created_at,omitempty"`
@@ -79,6 +80,7 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE,
 		token_hash TEXT NOT NULL UNIQUE,
+		kind TEXT NOT NULL DEFAULT 'docker',
 		is_local INTEGER NOT NULL DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
@@ -118,6 +120,10 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 	if _, err := db.Exec(`UPDATE agent_nodes SET is_local = 1 WHERE name = 'Local Host' AND is_local = 0`); err != nil {
 		return nil, fmt.Errorf("local agent migration failed: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE agent_nodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'docker'`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return nil, fmt.Errorf("agent kind migration failed: %w", err)
+	}
 
 	// Proxmox clusters can be reached directly by the server (node_id = 0) or
 	// through an agent's outbound WebSocket (node_id = agent node ID).
@@ -135,20 +141,30 @@ func hashToken(raw string) string {
 }
 
 func (s *Store) CreateAgentNode(name string) (*AgentNode, error) {
+	return s.CreateAgentNodeKind(name, "docker")
+}
+
+// CreateAgentNodeKind creates a node with a role: "docker" (default) or
+// "proxmox". Proxmox agents are hidden from the Docker node selector.
+func (s *Store) CreateAgentNodeKind(name, kind string) (*AgentNode, error) {
+	kind = strings.TrimSpace(strings.ToLower(kind))
+	if kind != "docker" && kind != "proxmox" {
+		return nil, fmt.Errorf("invalid agent kind %q", kind)
+	}
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
 		return nil, err
 	}
 	rawToken := "hlg_" + hex.EncodeToString(buf)
 	res, err := s.db.Exec(
-		`INSERT INTO agent_nodes (name, token_hash, is_local) VALUES (?, ?, 0)`,
-		name, hashToken(rawToken),
+		`INSERT INTO agent_nodes (name, token_hash, kind, is_local) VALUES (?, ?, ?, 0)`,
+		name, hashToken(rawToken), kind,
 	)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &AgentNode{ID: id, Name: name, EnrollToken: rawToken}, nil
+	return &AgentNode{ID: id, Name: name, Kind: kind, EnrollToken: rawToken}, nil
 }
 
 // EnsureLocalAgent returns the stable local-agent row, creating it once if
@@ -157,8 +173,8 @@ func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	var n AgentNode
 	var local int
 	err := s.db.QueryRow(
-		`SELECT id, name, is_local, created_at FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`,
-	).Scan(&n.ID, &n.Name, &local, &n.CreatedAt)
+		`SELECT id, name, kind, is_local, created_at FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`,
+	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.CreatedAt)
 	if err == nil {
 		n.IsLocal = true
 		return &n, nil
@@ -167,13 +183,14 @@ func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	// Migration path: the historical row may still be named "Local Host" but
 	// without the flag (handled at startup too). Adopt it.
 	err = s.db.QueryRow(
-		`SELECT id, name, created_at FROM agent_nodes WHERE name = ?`, name,
-	).Scan(&n.ID, &n.Name, &n.CreatedAt)
+		`SELECT id, name, kind, created_at FROM agent_nodes WHERE name = ?`, name,
+	).Scan(&n.ID, &n.Name, &n.Kind, &n.CreatedAt)
 	if err == nil {
-		if _, uerr := s.db.Exec(`UPDATE agent_nodes SET is_local = 1 WHERE id = ?`, n.ID); uerr != nil {
+		if _, uerr := s.db.Exec(`UPDATE agent_nodes SET is_local = 1, kind = 'docker' WHERE id = ?`, n.ID); uerr != nil {
 			return nil, uerr
 		}
 		n.IsLocal = true
+		n.Kind = "docker"
 		return &n, nil
 	}
 
@@ -183,22 +200,22 @@ func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	}
 	rawToken := "hlg_" + hex.EncodeToString(buf)
 	res, err := s.db.Exec(
-		`INSERT INTO agent_nodes (name, token_hash, is_local) VALUES (?, ?, 1)`,
+		`INSERT INTO agent_nodes (name, token_hash, kind, is_local) VALUES (?, ?, 'docker', 1)`,
 		name, hashToken(rawToken),
 	)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &AgentNode{ID: id, Name: name, IsLocal: true, EnrollToken: rawToken}, nil
+	return &AgentNode{ID: id, Name: name, Kind: "docker", IsLocal: true, EnrollToken: rawToken}, nil
 }
 
 func (s *Store) ValidateAgentToken(rawToken string) (*AgentNode, error) {
 	var n AgentNode
 	var local int
 	err := s.db.QueryRow(
-		`SELECT id, name, is_local FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
-	).Scan(&n.ID, &n.Name, &local)
+		`SELECT id, name, kind, is_local FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
+	).Scan(&n.ID, &n.Name, &n.Kind, &local)
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +227,8 @@ func (s *Store) GetAgentNode(id int64) (*AgentNode, error) {
 	var n AgentNode
 	var local int
 	err := s.db.QueryRow(
-		`SELECT id, name, is_local, created_at FROM agent_nodes WHERE id = ?`, id,
-	).Scan(&n.ID, &n.Name, &local, &n.CreatedAt)
+		`SELECT id, name, kind, is_local, created_at FROM agent_nodes WHERE id = ?`, id,
+	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +261,7 @@ func (s *Store) RenameAgentNode(id int64, name string) (*AgentNode, error) {
 }
 
 func (s *Store) ListAgentNodes() ([]AgentNode, error) {
-	rows, err := s.db.Query(`SELECT id, name, is_local, created_at FROM agent_nodes ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, kind, is_local, created_at FROM agent_nodes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +271,7 @@ func (s *Store) ListAgentNodes() ([]AgentNode, error) {
 	for rows.Next() {
 		var n AgentNode
 		var local int
-		if err := rows.Scan(&n.ID, &n.Name, &local, &n.CreatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.Name, &n.Kind, &local, &n.CreatedAt); err != nil {
 			return nil, err
 		}
 		n.IsLocal = local == 1

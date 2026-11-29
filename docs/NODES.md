@@ -9,6 +9,7 @@ seule interface.
 |---|---|
 | **Hôte local** | Le serveur Homelab Guard lui-même (Podman ou Docker local). Toujours en ligne. |
 | **Agent distant** | Conteneur léger déployé sur une autre machine, connecté en sortie au serveur. |
+| **Agent Proxmox** | Agent dédié créé depuis l'onglet Proxmox VE : il joint l'API Proxmox et n'apparaît pas dans les sélecteurs Docker. |
 
 Le sélecteur de nœud affiche une pastille de connexion :
 

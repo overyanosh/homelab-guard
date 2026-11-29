@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -16,30 +17,28 @@ type AgentCommandSender interface {
 }
 
 // AgentTransport executes Proxmox API requests through an agent's outbound
-// WebSocket. Credentials are supplied per request by the server (stateless);
-// the agent never stores them.
+// WebSocket. The agent owns the Proxmox credentials (configured locally); Guard
+// only sends the endpoint path, method, headers and body, and strips any
+// Authorization header before transmission.
 type AgentTransport struct {
-	Sender      AgentCommandSender
-	NodeID      int64
-	InsecureTLS bool
-	Timeout     time.Duration
+	Sender  AgentCommandSender
+	NodeID  int64
+	Timeout time.Duration
 }
 
-func NewAgentTransport(sender AgentCommandSender, nodeID int64, insecureTLS bool) *AgentTransport {
+func NewAgentTransport(sender AgentCommandSender, nodeID int64) *AgentTransport {
 	return &AgentTransport{
-		Sender:      sender,
-		NodeID:      nodeID,
-		InsecureTLS: insecureTLS,
-		Timeout:     30 * time.Second,
+		Sender:  sender,
+		NodeID:  nodeID,
+		Timeout: 30 * time.Second,
 	}
 }
 
 type agentProxmoxRequest struct {
-	URL         string              `json:"url"`
-	Method      string              `json:"method"`
-	Headers     map[string][]string `json:"headers"`
-	Body        string              `json:"body"`
-	InsecureTLS bool                `json:"insecure_tls"`
+	URL     string              `json:"url"`
+	Method  string              `json:"method"`
+	Headers map[string][]string `json:"headers"`
+	Body    string              `json:"body"`
 }
 
 type agentProxmoxResponse struct {
@@ -63,11 +62,17 @@ func (t *AgentTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	payload := agentProxmoxRequest{
-		URL:         req.URL.String(),
-		Method:      req.Method,
-		Headers:     map[string][]string(req.Header),
-		Body:        string(body),
-		InsecureTLS: t.InsecureTLS,
+		URL:     req.URL.String(),
+		Method:  req.Method,
+		Headers: make(map[string][]string, len(req.Header)),
+		Body:    string(body),
+	}
+	for k, values := range req.Header {
+		// Credentials stay on the agent: they are never sent by Guard.
+		if strings.EqualFold(k, "Authorization") {
+			continue
+		}
+		payload.Headers[k] = values
 	}
 	timeout := t.Timeout
 	if timeout <= 0 {
