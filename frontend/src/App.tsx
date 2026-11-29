@@ -41,6 +41,7 @@ import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
 import { ContainerTerminal } from './components/ContainerTerminal';
 import { CloudflarePanel } from './components/CloudflarePanel';
+import { TailscalePanel } from './components/TailscalePanel';
 import { DockerSettings, ProxmoxSettings, SshSettings, AiSettings } from './components/SettingsPanels';
 import {
   DiskUsageBar,
@@ -60,7 +61,7 @@ import { LoginPage } from './components/LoginPage';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { useI18n } from './i18n';
 
-type Tab = 'docker' | 'proxmox' | 'cloudflare' | 'ssh' | 'ai';
+type Tab = 'docker' | 'proxmox' | 'cloudflare' | 'tailscale' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
 type ContainerSortKey =
   | 'node'
@@ -320,6 +321,7 @@ const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
   { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
   { id: 'cloudflare', fr: 'Cloudflare', en: 'Cloudflare', icon: Cloud },
+  { id: 'tailscale', fr: 'Tailscale', en: 'Tailscale', icon: Network },
   { id: 'ssh', fr: 'Bastion SSH', en: 'SSH bastion', icon: TermIcon },
   { id: 'ai', fr: 'Agent IA Ops', en: 'AI Ops agent', icon: Bot },
 ];
@@ -328,6 +330,7 @@ const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
   docker: { fr: 'Containers', en: 'Containers' },
   proxmox: { fr: 'Proxmox VE', en: 'Proxmox VE' },
   cloudflare: { fr: 'Cloudflare & WARP', en: 'Cloudflare & WARP' },
+  tailscale: { fr: 'Tailscale', en: 'Tailscale' },
   ssh: { fr: 'Bastion SSH', en: 'SSH bastion' },
   ai: { fr: 'Agent IA & Ops', en: 'AI & Ops agent' },
 };
@@ -1464,6 +1467,9 @@ export default function App() {
             {settingsTab === 'cloudflare' && (
               <CloudflarePanel view="settings" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
             )}
+            {settingsTab === 'tailscale' && (
+              <TailscalePanel view="settings" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+            )}
             {settingsTab === 'ssh' && <SshSettings isAdmin={Boolean(auth.admin)} />}
             {settingsTab === 'ai' && <AiSettings />}
           </div>
@@ -2081,6 +2087,12 @@ export default function App() {
             {tab === 'cloudflare' && (
               <section>
                 <CloudflarePanel view="publications" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+              </section>
+            )}
+
+            {tab === 'tailscale' && (
+              <section>
+                <TailscalePanel view="info" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
               </section>
             )}
 

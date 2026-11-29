@@ -1,0 +1,665 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Lock,
+  Network,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  Save,
+  Server,
+  ShieldCheck,
+  Square,
+  Trash2,
+  Wifi,
+} from 'lucide-react';
+import { useI18n } from '../i18n';
+
+const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
+const inputCls =
+  'w-full rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none';
+const labelCls = 'block text-xs font-medium text-stone-400 mb-1';
+const primaryBtn =
+  'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors';
+const ghostBtn =
+  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors disabled:opacity-50';
+
+interface TailscaleConfig {
+  tailnet: string;
+  container_name: string;
+  has_api_key: boolean;
+}
+
+interface TsDevice {
+  id: string;
+  nodeId: string;
+  name: string;
+  hostname: string;
+  os: string;
+  user: string;
+  addresses: string[];
+  tags?: string[];
+  authorized: boolean;
+  connectedToControl: boolean;
+  keyExpiryDisabled: boolean;
+  lastSeen: string;
+  created: string;
+  expires: string;
+  clientVersion: string;
+  advertisedRoutes?: string[];
+  enabledRoutes?: string[];
+}
+
+interface TsContainer {
+  name: string;
+  image: string;
+  status: string;
+  running: boolean;
+  started_at: string;
+  restart_policy: string;
+  network_mode: string;
+  ts_env: Record<string, string>;
+}
+
+interface TsStatus {
+  config: { tailnet: string; container_name: string };
+  devices: TsDevice[];
+  container?: TsContainer;
+  container_error?: string;
+  api_error?: string;
+}
+
+interface TsKey {
+  id: string;
+  keyType: string;
+  description: string;
+  created: string;
+  expires: string;
+  expirySeconds: number;
+  reusable: boolean;
+  ephemeral: boolean;
+  preauthorized: boolean;
+  scopes?: string[];
+}
+
+interface TsDNS {
+  nameservers?: string[];
+  search_paths?: string[];
+}
+
+interface CreatedKey extends TsKey {
+  key: string;
+}
+
+function shortDate(value?: string) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
+
+function routeSet(device: TsDevice) {
+  return new Set(device.enabledRoutes ?? []);
+}
+
+function advertisedRoutes(device: TsDevice) {
+  return new Set(device.advertisedRoutes ?? []);
+}
+
+function hasExitNode(device: TsDevice) {
+  const routes = routeSet(device);
+  return routes.has('0.0.0.0/0') || routes.has('::/0');
+}
+
+function exitNodeAdvertised(device: TsDevice) {
+  const routes = advertisedRoutes(device);
+  return routes.has('0.0.0.0/0') || routes.has('::/0');
+}
+
+export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'info' | 'settings' }) {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<TsStatus | null>(null);
+  const [config, setConfig] = useState<TailscaleConfig | null>(null);
+  const [keys, setKeys] = useState<TsKey[]>([]);
+  const [acl, setAcl] = useState('');
+  const [dns, setDns] = useState<TsDNS | null>(null);
+  const [form, setForm] = useState({ tailnet: '-', container_name: 'homelab-guard-tailscale', api_key: '' });
+  const [createKey, setCreateKey] = useState({
+    description: 'guard-generated',
+    expiry_hours: 24,
+    reusable: false,
+    ephemeral: false,
+    preauthorized: true,
+    tags: '',
+  });
+  const [createdKey, setCreatedKey] = useState<CreatedKey | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const statusRes = await fetch('/api/tailscale/status', { cache: 'no-store' });
+      if (!statusRes.ok) throw new Error(await statusRes.text());
+      setStatus((await statusRes.json()) as TsStatus);
+      if (view === 'info') {
+        const [keysRes, aclRes, dnsRes] = await Promise.all([
+          fetch('/api/tailscale/keys', { cache: 'no-store' }),
+          fetch('/api/tailscale/acl', { cache: 'no-store' }),
+          fetch('/api/tailscale/dns', { cache: 'no-store' }),
+        ]);
+        if (keysRes.ok) setKeys((await keysRes.json()) as TsKey[]);
+        if (aclRes.ok) setAcl(await aclRes.text());
+        if (dnsRes.ok) setDns((await dnsRes.json()) as TsDNS);
+      } else {
+        const configRes = await fetch('/api/tailscale/config', { cache: 'no-store' });
+        if (!configRes.ok) throw new Error(await configRes.text());
+        const cfg = (await configRes.json()) as TailscaleConfig;
+        setConfig(cfg);
+        setForm({ tailnet: cfg.tailnet, container_name: cfg.container_name, api_key: '' });
+      }
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, view]);
+
+  const saveConfig = async () => {
+    setSaving(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/tailscale/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Configuration Tailscale enregistrée.', 'Tailscale configuration saved.'));
+      setForm((prev) => ({ ...prev, api_key: '' }));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/tailscale/test', { method: 'POST' });
+      const text = await res.text();
+      if (!res.ok) throw new Error(text);
+      const data = JSON.parse(text);
+      setMessage(Object.entries(data).map(([k, v]) => `${k}: ${String(v)}`).join(' · '));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const setRoutes = async (device: TsDevice, routes: string[]) => {
+    setBusy(`routes:${device.id}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/devices/${device.id}/routes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ routes }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Routes Tailscale mises à jour.', 'Tailscale routes updated.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const approveAllRoutes = (device: TsDevice) => {
+    const routes = Array.from(advertisedRoutes(device));
+    if (routes.length) setRoutes(device, routes);
+  };
+
+  const toggleExitNode = (device: TsDevice) => {
+    const routes = routeSet(device);
+    if (hasExitNode(device)) {
+      setRoutes(device, Array.from(routes).filter((r) => r !== '0.0.0.0/0' && r !== '::/0'));
+    } else {
+      setRoutes(device, Array.from(new Set([...routes, '0.0.0.0/0', '::/0'])));
+    }
+  };
+
+  const containerAction = async (action: 'start' | 'stop' | 'restart') => {
+    setBusy(`container:${action}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/container/${action}`, { method: 'POST' });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t(`Conteneur Tailscale : ${action}.`, `Tailscale container: ${action}.`));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const createAuthKey = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('create-key');
+    setMessage(null);
+    setError(null);
+    setCreatedKey(null);
+    try {
+      const res = await fetch('/api/tailscale/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          description: createKey.description,
+          expiry_seconds: createKey.expiry_hours * 3600,
+          reusable: createKey.reusable,
+          ephemeral: createKey.ephemeral,
+          preauthorized: createKey.preauthorized,
+          tags: createKey.tags.split(',').map((x) => x.trim()).filter(Boolean),
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setCreatedKey((await res.json()) as CreatedKey);
+      setMessage(t('Clé d’authentification créée. Copiez-la maintenant.', 'Auth key created. Copy it now.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revokeKey = async (key: TsKey) => {
+    if (!confirm(t(`Révoquer la clé ${key.description || key.id} ?`, `Revoke key ${key.description || key.id}?`))) return;
+    setBusy(`key:${key.id}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/keys/${key.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Clé révoquée.', 'Key revoked.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const copyCreatedKey = async () => {
+    if (!createdKey) return;
+    try {
+      await navigator.clipboard.writeText(createdKey.key);
+      setMessage(t('Clé copiée.', 'Key copied.'));
+    } catch {
+      setError(t('Copie impossible : sélectionnez la clé manuellement.', 'Copy failed: select the key manually.'));
+    }
+  };
+
+  if (!isAdmin) {
+    return (
+      <div className={cardCls}>
+        <div className="flex items-center gap-2 text-amber-400">
+          <Lock className="w-4 h-4" />
+          <span className="text-sm">{t('Accès administrateur requis pour Tailscale.', 'Administrator access required for Tailscale.')}</span>
+        </div>
+      </div>
+    );
+  }
+
+  const devices = status?.devices ?? [];
+  const container = status?.container;
+  const nasHostname = container?.ts_env?.TS_HOSTNAME || '';
+  const nasDevice = devices.find((d) => d.hostname === nasHostname) || devices.find((d) => d.os === 'linux');
+  const authKeys = keys.filter((k) => k.keyType === 'auth');
+
+  if (view === 'settings') {
+    return (
+      <div className="space-y-6">
+        <div className="flex justify-end">
+          <button onClick={load} disabled={loading} className={ghostBtn}>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {t('Actualiser', 'Refresh')}
+          </button>
+        </div>
+        {message && (
+          <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-sm text-emerald-300">
+            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /><pre className="whitespace-pre-wrap font-sans">{message}</pre>
+          </div>
+        )}
+        {error && (
+          <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /><pre className="whitespace-pre-wrap font-sans">{error}</pre>
+          </div>
+        )}
+        <div className={cardCls}>
+          <div className="mb-4 flex items-center gap-2">
+            <Network className="w-5 h-5 text-orange-500" />
+            <h2 className="font-semibold text-stone-100">{t('Connexion Tailscale', 'Tailscale connection')}</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className={labelCls}>{t('Tailnet', 'Tailnet')}</label>
+              <input className={inputCls} value={form.tailnet} onChange={(e) => setForm({ ...form, tailnet: e.target.value })} placeholder="-" />
+            </div>
+            <div>
+              <label className={labelCls}>{t('Nom du conteneur', 'Container name')}</label>
+              <input className={inputCls} value={form.container_name} onChange={(e) => setForm({ ...form, container_name: e.target.value })} />
+            </div>
+            <div className="md:col-span-2">
+              <label className={labelCls}>API Access Token</label>
+              <input
+                type="password"
+                className={inputCls}
+                value={form.api_key}
+                onChange={(e) => setForm({ ...form, api_key: e.target.value })}
+                placeholder={config?.has_api_key ? t('laisser vide pour conserver', 'leave blank to keep') : ''}
+              />
+              <p className="mt-1 text-[11px] text-stone-500">
+                {t(
+                  'Token API Tailscale avec accès au tailnet. Stocké chiffré dans Guard.',
+                  'Tailscale API token with tailnet access. Stored encrypted in Guard.'
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button onClick={saveConfig} disabled={saving} className={primaryBtn}>
+              <Save className="w-4 h-4" /> {saving ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
+            </button>
+            <button onClick={test} disabled={testing} className={ghostBtn}>
+              <ShieldCheck className="w-4 h-4" /> {testing ? t('Test...', 'Testing...') : t('Tester', 'Test')}
+            </button>
+          </div>
+        </div>
+        <div className={cardCls}>
+          <div className="mb-3 flex items-center gap-2">
+            <Server className="w-5 h-5 text-orange-500" />
+            <h2 className="font-semibold text-stone-100">{t('Conteneur Tailscale', 'Tailscale container')}</h2>
+          </div>
+          {container ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <div><span className="text-stone-500">{t('État', 'State')} : </span>{container.status}</div>
+              <div><span className="text-stone-500">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{container.image}</span></div>
+              <div><span className="text-stone-500">{t('Réseau', 'Network')} : </span>{container.network_mode}</div>
+              <div><span className="text-stone-500">{t('Redémarrage', 'Restart')} : </span>{container.restart_policy}</div>
+              <div className="md:col-span-2"><span className="text-stone-500">{t('Variables TS', 'TS variables')} : </span><span className="font-mono text-xs">{JSON.stringify(container.ts_env)}</span></div>
+            </div>
+          ) : (
+            <p className="text-sm text-stone-500">{status?.container_error || t('Conteneur introuvable.', 'Container not found.')}</p>
+          )}
+          <p className="mt-3 text-[11px] text-stone-500">
+            {t(
+              'Le conteneur utilise le mode userspace et le réseau hôte. Les routes et l’exit node se gèrent depuis la page Tailscale.',
+              'The container uses userspace mode and host networking. Routes and exit node are managed from the Tailscale page.'
+            )}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">{t('Tailscale', 'Tailscale')}</h1>
+          <p className="mt-1 text-xs text-stone-500">
+            {status?.config?.tailnet || '-'} · {devices.length} {t('appareils', 'devices')} ·{' '}
+            {devices.filter((d) => d.connectedToControl).length} {t('en ligne', 'online')}
+          </p>
+        </div>
+        <button onClick={load} disabled={loading} className={ghostBtn}>
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {t('Actualiser', 'Refresh')}
+        </button>
+      </div>
+
+      {message && (
+        <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-sm text-emerald-300">
+          <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /><pre className="whitespace-pre-wrap font-sans">{message}</pre>
+        </div>
+      )}
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /><pre className="whitespace-pre-wrap font-sans">{error}</pre>
+        </div>
+      )}
+      {status?.api_error && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-sm text-amber-300">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /><pre className="whitespace-pre-wrap font-sans">{status.api_error}</pre>
+        </div>
+      )}
+
+      <div className={cardCls}>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Server className="w-5 h-5 text-orange-500" />
+            <h2 className="font-semibold text-stone-100">{t('Nœud Tailscale du NAS', 'NAS Tailscale node')}</h2>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => containerAction('start')} disabled={!container || container.running || busy === 'container:start'} className={ghostBtn}>
+              <Play className="w-4 h-4" /> {t('Démarrer', 'Start')}
+            </button>
+            <button onClick={() => containerAction('stop')} disabled={!container?.running || busy === 'container:stop'} className={ghostBtn}>
+              <Square className="w-4 h-4" /> {t('Arrêter', 'Stop')}
+            </button>
+            <button onClick={() => containerAction('restart')} disabled={!container || busy === 'container:restart'} className={ghostBtn}>
+              <RotateCw className="w-4 h-4" /> {t('Redémarrer', 'Restart')}
+            </button>
+          </div>
+        </div>
+        {container ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+            <div><span className="text-stone-500">{t('Conteneur', 'Container')} : </span>{container.status}</div>
+            <div><span className="text-stone-500">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{container.image}</span></div>
+            <div><span className="text-stone-500">{t('IP', 'IP')} : </span><span className="font-mono text-xs">{nasDevice?.addresses?.join(', ') || '—'}</span></div>
+            <div><span className="text-stone-500">{t('Nom', 'Name')} : </span><span className="font-mono text-xs">{nasDevice?.name || container.ts_env?.TS_HOSTNAME || '—'}</span></div>
+            <div className="md:col-span-2"><span className="text-stone-500">{t('Routes', 'Routes')} : </span><span className="font-mono text-xs">{(nasDevice?.enabledRoutes || []).join(', ') || '—'}</span></div>
+            <div><span className="text-stone-500">{t('Exit node', 'Exit node')} : </span>{nasDevice && hasExitNode(nasDevice) ? '✅' : '—'}</div>
+            <div><span className="text-stone-500">{t('Expiration', 'Expiry')} : </span>{shortDate(nasDevice?.expires)}</div>
+          </div>
+        ) : (
+          <p className="text-sm text-stone-500">{status?.container_error || t('Conteneur introuvable.', 'Container not found.')}</p>
+        )}
+      </div>
+
+      <div className={cardCls}>
+        <h2 className="mb-3 font-semibold text-stone-100">{t('Appareils', 'Devices')}</h2>
+        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#2E2A27] text-stone-400">
+              <tr>
+                <th className="p-3">{t('Appareil', 'Device')}</th>
+                <th className="p-3">OS</th>
+                <th className="p-3">{t('État', 'State')}</th>
+                <th className="p-3">IP</th>
+                <th className="p-3">{t('Routes', 'Routes')}</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#2E2A27]/60">
+              {devices.map((device) => {
+                const routes = routeSet(device);
+                const advertised = advertisedRoutes(device);
+                const canApprove = Array.from(advertised).some((r) => !routes.has(r));
+                return (
+                  <tr key={device.id} className="align-top hover:bg-[#1C1A18]/70">
+                    <td className="p-3">
+                      <div className="font-medium text-stone-100">{device.hostname || device.name}</div>
+                      <div className="font-mono text-[10px] text-stone-500">{device.name}</div>
+                      {!!device.tags?.length && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {device.tags.map((tag) => (
+                            <span key={tag} className="rounded border border-sky-500/30 bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">{tag}</span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3 text-xs capitalize text-stone-300">{device.os}</td>
+                    <td className="p-3">
+                      <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${device.connectedToControl ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#2E2A27] text-stone-400'}`}>
+                        <Wifi className="w-3 h-3" /> {device.connectedToControl ? t('en ligne', 'online') : t('hors ligne', 'offline')}
+                      </span>
+                      <div className="mt-1 text-[10px] text-stone-500">{shortDate(device.lastSeen)}</div>
+                    </td>
+                    <td className="p-3 font-mono text-[11px] text-stone-300">{device.addresses?.join(', ')}</td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap gap-1">
+                        {Array.from(routes).map((route) => (
+                          <span key={route} className="rounded border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-mono text-[10px] text-orange-300">{route}</span>
+                        ))}
+                        {routes.size === 0 && <span className="text-[11px] text-stone-500">—</span>}
+                      </div>
+                    </td>
+                    <td className="p-3 text-right">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {canApprove && (
+                          <button onClick={() => approveAllRoutes(device)} disabled={busy === `routes:${device.id}`} className={ghostBtn}>
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {t('Approuver', 'Approve')}
+                          </button>
+                        )}
+                        {exitNodeAdvertised(device) && (
+                          <button onClick={() => toggleExitNode(device)} disabled={busy === `routes:${device.id}`} className={ghostBtn}>
+                            <Network className="w-3.5 h-3.5" /> {hasExitNode(device) ? t('Retirer exit', 'Remove exit') : t('Activer exit', 'Enable exit')}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className={cardCls}>
+        <div className="mb-4 flex items-center gap-2">
+          <KeyRound className="w-5 h-5 text-orange-500" />
+          <h2 className="font-semibold text-stone-100">{t('Clés d’authentification', 'Auth keys')}</h2>
+        </div>
+        <form onSubmit={createAuthKey} className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="md:col-span-2">
+            <label className={labelCls}>{t('Description', 'Description')}</label>
+            <input className={inputCls} value={createKey.description} onChange={(e) => setCreateKey({ ...createKey, description: e.target.value })} />
+          </div>
+          <div>
+            <label className={labelCls}>{t('Expiration (heures)', 'Expiry (hours)')}</label>
+            <input type="number" min={1} className={inputCls} value={createKey.expiry_hours} onChange={(e) => setCreateKey({ ...createKey, expiry_hours: Number(e.target.value) })} />
+          </div>
+          <div>
+            <label className={labelCls}>{t('Tags', 'Tags')}</label>
+            <input className={inputCls} value={createKey.tags} onChange={(e) => setCreateKey({ ...createKey, tags: e.target.value })} placeholder="tag:homelab" />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-stone-300">
+            <input type="checkbox" checked={createKey.reusable} onChange={(e) => setCreateKey({ ...createKey, reusable: e.target.checked })} className="accent-orange-500" />
+            {t('Réutilisable', 'Reusable')}
+          </label>
+          <label className="flex items-center gap-2 text-xs text-stone-300">
+            <input type="checkbox" checked={createKey.ephemeral} onChange={(e) => setCreateKey({ ...createKey, ephemeral: e.target.checked })} className="accent-orange-500" />
+            {t('Éphémère', 'Ephemeral')}
+          </label>
+          <label className="flex items-center gap-2 text-xs text-stone-300">
+            <input type="checkbox" checked={createKey.preauthorized} onChange={(e) => setCreateKey({ ...createKey, preauthorized: e.target.checked })} className="accent-orange-500" />
+            {t('Pré-autorisée', 'Preauthorized')}
+          </label>
+          <button type="submit" disabled={busy === 'create-key'} className={primaryBtn}>
+            <Plus className="w-4 h-4" /> {busy === 'create-key' ? t('Création...', 'Creating...') : t('Créer la clé', 'Create key')}
+          </button>
+        </form>
+        {createdKey && (
+          <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
+            <p className="text-xs text-emerald-300">{t('Clé affichée une seule fois :', 'Key shown only once:')}</p>
+            <div className="mt-2 flex items-start gap-2">
+              <pre className="flex-1 overflow-x-auto rounded bg-[#121110] p-2 font-mono text-xs text-stone-200">{createdKey.key}</pre>
+              <button onClick={copyCreatedKey} className={ghostBtn}><Copy className="w-3.5 h-3.5" /> {t('Copier', 'Copy')}</button>
+            </div>
+          </div>
+        )}
+        <div className="mt-4 overflow-x-auto rounded-lg border border-[#2E2A27]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#2E2A27] text-stone-400">
+              <tr>
+                <th className="p-3">{t('Clé', 'Key')}</th>
+                <th className="p-3">{t('Type', 'Type')}</th>
+                <th className="p-3">{t('Expiration', 'Expiry')}</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#2E2A27]/60">
+              {authKeys.length === 0 && (
+                <tr><td colSpan={4} className="p-3 text-center text-xs text-stone-500">{t('Aucune clé d’authentification.', 'No auth key.')}</td></tr>
+              )}
+              {authKeys.map((key) => (
+                <tr key={key.id} className="hover:bg-[#1C1A18]/70">
+                  <td className="p-3">
+                    <div className="text-sm text-stone-100">{key.description || key.id}</div>
+                    <div className="font-mono text-[10px] text-stone-500">{key.id}</div>
+                  </td>
+                  <td className="p-3 text-xs text-stone-300">
+                    {key.reusable ? t('réutilisable', 'reusable') : t('usage unique', 'one-time')}
+                    {key.ephemeral ? ' · éphémère' : ''}
+                    {key.preauthorized ? ' · pré-autorisée' : ''}
+                  </td>
+                  <td className="p-3 text-xs text-stone-400">{shortDate(key.expires)}</td>
+                  <td className="p-3 text-right">
+                    <button onClick={() => revokeKey(key)} disabled={busy === `key:${key.id}`} className={ghostBtn}>
+                      <Trash2 className="w-3.5 h-3.5" /> {t('Révoquer', 'Revoke')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className={cardCls}>
+          <h2 className="mb-3 font-semibold text-stone-100">{t('DNS Tailscale (lecture seule)', 'Tailscale DNS (read-only)')}</h2>
+          <div className="space-y-2 text-xs text-stone-300">
+            <div><span className="text-stone-500">{t('Serveurs', 'Servers')} : </span><span className="font-mono">{(dns?.nameservers || []).join(', ') || '—'}</span></div>
+            <div><span className="text-stone-500">{t('Domaines de recherche', 'Search paths')} : </span><span className="font-mono">{(dns?.search_paths || []).join(', ') || '—'}</span></div>
+          </div>
+        </div>
+        <div className={cardCls}>
+          <h2 className="mb-3 font-semibold text-stone-100">{t('ACL Tailscale (lecture seule)', 'Tailscale ACL (read-only)')}</h2>
+          <pre className="max-h-64 overflow-auto rounded bg-[#121110] p-3 font-mono text-[11px] text-stone-300">{acl || t('ACL indisponible.', 'ACL unavailable.')}</pre>
+        </div>
+      </div>
+    </div>
+  );
+}

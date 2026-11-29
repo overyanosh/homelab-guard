@@ -32,6 +32,13 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
   publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
   pour WARP et édition des profils WARP (include/exclude, fallback DNS).
+- Nouvel onglet **Tailscale** : état du nœud NAS, appareils du tailnet,
+  approbation des routes, exit node, clés d'authentification, DNS/ACL en lecture
+  seule, et contrôle du conteneur (start/stop/restart).
+- **Réglages → Tailscale** : token API, tailnet et nom du conteneur.
+- Conteneur `homelab-guard-tailscale` déployé sur le NAS en mode userspace,
+  routes `192.168.0.0/24` et exit node approuvés.
+- Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
 - DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.
 - DNS interne AdGuard : rewrites par service poussés sur le main
