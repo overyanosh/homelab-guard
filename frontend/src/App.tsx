@@ -150,21 +150,66 @@ interface PveIP {
   error?: string;
 }
 
-const PVE_TAG_STYLES = [
-  'border-orange-500/30 bg-orange-500/15 text-orange-300',
-  'border-amber-500/30 bg-amber-500/15 text-amber-300',
-  'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-  'border-sky-500/30 bg-sky-500/15 text-sky-300',
-  'border-violet-500/30 bg-violet-500/15 text-violet-300',
-  'border-rose-500/30 bg-rose-500/15 text-rose-300',
+interface PveTagStyle {
+  border: string;
+  background: string;
+  text: string;
+  dot: string;
+}
+
+const PVE_TAG_PALETTE: PveTagStyle[] = [
+  { border: 'rgba(249,115,22,0.45)', background: 'rgba(249,115,22,0.14)', text: '#fdba74', dot: '#f97316' },
+  { border: 'rgba(245,158,11,0.45)', background: 'rgba(245,158,11,0.14)', text: '#fcd34d', dot: '#f59e0b' },
+  { border: 'rgba(139,92,246,0.45)', background: 'rgba(139,92,246,0.14)', text: '#c4b5fd', dot: '#8b5cf6' },
+  { border: 'rgba(217,70,239,0.45)', background: 'rgba(217,70,239,0.14)', text: '#f0abfc', dot: '#d946ef' },
+  { border: 'rgba(236,72,153,0.45)', background: 'rgba(236,72,153,0.14)', text: '#f9a8d4', dot: '#ec4899' },
+  { border: 'rgba(148,163,184,0.45)', background: 'rgba(148,163,184,0.14)', text: '#cbd5e1', dot: '#94a3b8' },
 ];
 
-function pveTagClass(tag: string) {
+// Vendor keywords use the manufacturer's brand color. Other tags fall back to
+// a deterministic, Proxmox-like palette.
+const PVE_BRAND_TAGS: { keywords: string[]; style: PveTagStyle }[] = [
+  {
+    keywords: ['nvidia'],
+    style: {
+      border: 'rgba(118,185,0,0.55)',
+      background: 'rgba(118,185,0,0.16)',
+      text: '#b7f34a',
+      dot: '#76B900',
+    },
+  },
+  {
+    keywords: ['amd', 'radeon'],
+    style: {
+      border: 'rgba(237,28,36,0.55)',
+      background: 'rgba(237,28,36,0.16)',
+      text: '#ff8a8f',
+      dot: '#ED1C24',
+    },
+  },
+  {
+    keywords: ['intel', 'iris', 'igfx'],
+    style: {
+      border: 'rgba(0,113,197,0.55)',
+      background: 'rgba(0,113,197,0.18)',
+      text: '#62b8ff',
+      dot: '#0071C5',
+    },
+  },
+];
+
+function pveTagStyle(tag: string): PveTagStyle {
+  const words = tag.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (const brand of PVE_BRAND_TAGS) {
+    if (brand.keywords.some((keyword) => words.includes(keyword))) {
+      return brand.style;
+    }
+  }
   let hash = 0;
   for (let i = 0; i < tag.length; i += 1) {
     hash = (hash * 31 + tag.charCodeAt(i)) >>> 0;
   }
-  return PVE_TAG_STYLES[hash % PVE_TAG_STYLES.length];
+  return PVE_TAG_PALETTE[hash % PVE_TAG_PALETTE.length];
 }
 
 function pvePercent(used?: number, total?: number) {
@@ -1872,14 +1917,26 @@ export default function App() {
                             {tags.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1">
                                 <Tags className="w-3 h-3 text-stone-500" />
-                                {tags.map((tag) => (
-                                  <span
-                                    key={tag}
-                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${pveTagClass(tag)}`}
-                                  >
-                                    {tag}
-                                  </span>
-                                ))}
+                                {tags.map((tag) => {
+                                  const style = pveTagStyle(tag);
+                                  return (
+                                    <span
+                                      key={tag}
+                                      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                                      style={{
+                                        borderColor: style.border,
+                                        backgroundColor: style.background,
+                                        color: style.text,
+                                      }}
+                                    >
+                                      <span
+                                        className="h-1.5 w-1.5 rounded-full"
+                                        style={{ backgroundColor: style.dot }}
+                                      />
+                                      {tag}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             )}
 

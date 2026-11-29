@@ -99,7 +99,11 @@ L'onglet **Proxmox VE** affiche pour chaque VM/LXC :
 - l'**occupation du disque** (utilisé / taille allouée), complétée pour les
   VM QEMU par `get-fsinfo` de l'agent invité quand PVE ne fournit pas la taille
   utilisée ;
-- les **tags Proxmox** avec une couleur déterministe de la palette Guard ;
+- les **tags Proxmox** colorés : les mots-clés constructeur utilisent leur
+  couleur de marque — `nvidia` → vert **#76B900**, `amd`/`radeon` → rouge
+  **#ED1C24**, `intel`/`iris`/`igfx` → bleu **#0071C5**. Les autres tags
+  reçoivent une couleur déterministe de la palette Guard, proche des tags
+  Proxmox ;
 - les **adresses IP** remontées par l'agent invité QEMU
   (`network-get-interfaces`) ou par les interfaces LXC. Les adresses loopback et
   link-local sont filtrées ; un invité sans agent affiche « IP non reportée ».

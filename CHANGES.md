@@ -26,6 +26,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Cartes VM/LXC enrichies : **sparklines CPU et RAM historisées côté serveur**
   sur 60 min (échantillon toutes les 60 s), occupation disque, **tags colorés**
   et **adresses IP** remontées par l'agent invité QEMU ou les interfaces LXC.
+- Couleurs de tags par constructeur : `nvidia` → vert NVIDIA **#76B900**,
+  `amd`/`radeon` → rouge AMD **#ED1C24**, `intel`/`iris`/`igfx` → bleu Intel
+  **#0071C5** ; palette déterministe pour les autres tags.
 - Historique Proxmox en mémoire : 60 échantillons par cluster (1 h), collectés
   par le serveur toutes les 60 s ; le navigateur ne rafraîchit le tableau
   qu'une fois par minute (fin du polling toutes les 5 s).
