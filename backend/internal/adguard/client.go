@@ -123,10 +123,11 @@ func (c *Client) ListRewrites(ctx context.Context) ([]Rewrite, error) {
 	return rewrites, nil
 }
 
-func (c *Client) AddRewrite(ctx context.Context, domain, answer string) error {
-	return c.do(ctx, http.MethodPost, "/control/rewrite/add", map[string]string{
-		"domain": domain,
-		"answer": answer,
+func (c *Client) AddRewrite(ctx context.Context, domain, answer string, enabled bool) error {
+	return c.do(ctx, http.MethodPost, "/control/rewrite/add", map[string]any{
+		"domain":  domain,
+		"answer":  answer,
+		"enabled": enabled,
 	}, nil)
 }
 

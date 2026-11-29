@@ -486,9 +486,41 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
     }
   };
 
+  const disableInternalDNS = async (domain: string) => {
+    if (
+      !confirm(
+        t(
+          `Désactiver le rewrite DNS interne de ${domain} ? Le nom ne sera plus résolu en interne via AdGuard.`,
+          `Disable the internal DNS rewrite for ${domain}? The name will no longer resolve internally via AdGuard.`
+        )
+      )
+    )
+      return;
+    setBusy(`dns:${domain}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/adguard/rewrites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          answer: publications?.adguard_answer,
+          enabled: false,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t(`Rewrite ${domain} désactivé.`, `Rewrite ${domain} disabled.`));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const ensureInternalDNS = async (domain: string, status: string) => {
     const force = status === 'different';
-    const enable = status === 'disabled';
     if (
       force &&
       !confirm(
@@ -509,7 +541,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         body: JSON.stringify({
           domain,
           answer: publications?.adguard_answer,
-          enable,
+          enabled: true,
           force,
         }),
       });
@@ -878,6 +910,15 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                                     : t('Remplacer', 'Replace')}
                               </button>
                             )}
+                          {publications?.adguard_configured && status?.internal_dns === 'ok' && (
+                            <button
+                              onClick={() => disableInternalDNS(domain)}
+                              disabled={busy === `dns:${domain}`}
+                              className="text-[10px] font-medium text-amber-400 hover:text-amber-300 disabled:opacity-50"
+                            >
+                              {t('Désactiver', 'Disable')}
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="p-3 text-right">

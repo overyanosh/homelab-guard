@@ -365,7 +365,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		if internalDNS {
 			password := loadAdGuardPassword(db)
 			if adguardConfigured(cfg, password) {
-				internalStatus, internalWarning = ensureAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, false, false)
+				internalStatus, internalWarning = applyAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, true, false, true)
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -508,10 +508,10 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			return
 		}
 		var req struct {
-			Domain string `json:"domain"`
-			Answer string `json:"answer"`
-			Enable bool   `json:"enable"`
-			Force  bool   `json:"force"`
+			Domain  string `json:"domain"`
+			Answer  string `json:"answer"`
+			Enabled *bool  `json:"enabled"`
+			Force   bool   `json:"force"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Domain) == "" {
 			http.Error(w, "domain is required", http.StatusBadRequest)
@@ -529,7 +529,11 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		status, message := ensureAdGuardRewrite(ctx, cfg, password, req.Domain, answer, req.Enable, req.Force)
+		enabled := true
+		if req.Enabled != nil {
+			enabled = *req.Enabled
+		}
+		status, message := applyAdGuardRewrite(ctx, cfg, password, req.Domain, answer, enabled, req.Force, false)
 		if status == "conflict" {
 			http.Error(w, message, http.StatusConflict)
 			return
@@ -538,7 +542,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			http.Error(w, message, http.StatusBadGateway)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": status, "domain": req.Domain, "answer": answer})
+		writeJSON(w, http.StatusOK, map[string]any{"status": status, "domain": req.Domain, "answer": answer, "enabled": enabled})
 	})
 
 	mux.HandleFunc("DELETE /api/adguard/rewrites", func(w http.ResponseWriter, r *http.Request) {
@@ -714,7 +718,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		if internalDNS {
 			password := loadAdGuardPassword(db)
 			if adguardConfigured(cfg, password) {
-				internalStatus, internalWarning = ensureAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, false, false)
+				internalStatus, internalWarning = applyAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, true, false, true)
 				if internalWarning != "" {
 					if warning != "" {
 						warning += "; "
@@ -804,7 +808,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 				return
 			}
 			if adguardConfigured(cfg, password) {
-				status, message := ensureAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, false, false)
+				status, message := applyAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, true, false, true)
 				internalDNS[domain] = status
 				if message != "" {
 					internalWarnings = append(internalWarnings, domain+": "+message)
@@ -849,7 +853,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 	})
 }
 
-func ensureAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, domain, answer string, enable, force bool) (string, string) {
+func applyAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, domain, answer string, enabled, force, createOnly bool) (string, string) {
 	client := adguardClient(cfg, password)
 	rewrites, err := client.ListRewrites(ctx)
 	if err != nil {
@@ -863,36 +867,45 @@ func ensureAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, 
 		}
 	}
 	if existing == nil {
-		if err := client.AddRewrite(ctx, domain, answer); err != nil {
+		if err := client.AddRewrite(ctx, domain, answer, enabled); err != nil {
 			return "error", err.Error()
 		}
-		return "created", ""
-	}
-	if strings.EqualFold(existing.Answer, answer) {
-		if existing.Enabled {
-			return "unchanged", ""
+		if enabled {
+			return "created", ""
 		}
-		if !enable {
-			return "disabled", "AdGuard rewrite exists but is disabled"
+		return "created-disabled", ""
+	}
+	if !strings.EqualFold(existing.Answer, answer) {
+		if !force || createOnly {
+			return "conflict", fmt.Sprintf("AdGuard rewrite already points %s to %s", domain, existing.Answer)
 		}
 		if err := client.DeleteRewrite(ctx, existing.Domain, existing.Answer); err != nil {
 			return "error", err.Error()
 		}
-		if err := client.AddRewrite(ctx, domain, answer); err != nil {
+		if err := client.AddRewrite(ctx, domain, answer, enabled); err != nil {
 			return "error", err.Error()
 		}
-		return "enabled", ""
+		return "replaced", ""
 	}
-	if !force {
-		return "conflict", fmt.Sprintf("AdGuard rewrite already points %s to %s", domain, existing.Answer)
+	if existing.Enabled == enabled {
+		return "unchanged", ""
+	}
+	if createOnly {
+		if !existing.Enabled {
+			return "disabled", "AdGuard rewrite exists but is disabled"
+		}
+		return "unchanged", ""
 	}
 	if err := client.DeleteRewrite(ctx, existing.Domain, existing.Answer); err != nil {
 		return "error", err.Error()
 	}
-	if err := client.AddRewrite(ctx, domain, answer); err != nil {
+	if err := client.AddRewrite(ctx, domain, answer, enabled); err != nil {
 		return "error", err.Error()
 	}
-	return "replaced", ""
+	if enabled {
+		return "enabled", ""
+	}
+	return "disabled", ""
 }
 
 func deleteAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, domain, answer string) (bool, error) {

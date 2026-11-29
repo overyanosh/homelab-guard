@@ -82,6 +82,7 @@ Sur la page de publication, une colonne **DNS interne** affiche `ok`,
 
 - **Créer** ajoute `service.lebas.me → 192.168.0.6` ;
 - **Activer** réactive un rewrite existant désactivé ;
+- **Désactiver** conserve le rewrite mais le passe en `enabled: false` ;
 - **Remplacer** remplace une réponse différente après confirmation.
 
 Le formulaire **Nouveau service** propose **Créer le rewrite DNS interne
