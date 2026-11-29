@@ -32,8 +32,12 @@ interface CloudflareConfig {
   npm_identity: string;
   npm_service: string;
   adguard_dns: string;
+  adguard_url: string;
+  adguard_username: string;
+  adguard_answer: string;
   has_api_token: boolean;
   has_npm_secret: boolean;
+  has_adguard_password: boolean;
   source: string;
 }
 
@@ -41,6 +45,7 @@ interface DomainStatus {
   domain: string;
   dns: string;
   tunnel: string;
+  internal_dns: string;
   service?: string;
 }
 
@@ -76,6 +81,9 @@ interface PublicationsResponse {
   required_networks: string[];
   npm_service: string;
   adguard_dns: string;
+  adguard_answer: string;
+  adguard_configured: boolean;
+  adguard_error: string;
   zone_name: string;
   target: string;
 }
@@ -113,14 +121,14 @@ interface WarpResponse {
 
 function statusBadge(value: string) {
   if (value === 'ok') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-  if (value === 'conflict') return 'bg-red-500/15 text-red-400 border-red-500/30';
-  if (value === 'different') return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+  if (value === 'conflict' || value === 'error') return 'bg-red-500/15 text-red-400 border-red-500/30';
+  if (value === 'different' || value === 'disabled') return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
   return 'bg-[#2E2A27] text-stone-400 border-[#3a3531]';
 }
 
 function statusIcon(value: string) {
   if (value === 'ok') return <CheckCircle2 className="w-3 h-3" />;
-  if (value === 'conflict' || value === 'different') return <AlertCircle className="w-3 h-3" />;
+  if (value === 'conflict' || value === 'different' || value === 'disabled' || value === 'error') return <AlertCircle className="w-3 h-3" />;
   return <XCircle className="w-3 h-3" />;
 }
 
@@ -179,6 +187,10 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
     npm_identity: '',
     npm_service: '',
     adguard_dns: '',
+    adguard_url: '',
+    adguard_username: '',
+    adguard_answer: '',
+    adguard_password: '',
     api_token: '',
     npm_secret: '',
   });
@@ -206,6 +218,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
     access_mode: 'public' as 'public' | 'local',
     allow_websocket_upgrade: true,
     publish: true,
+    internal_dns: true,
   });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -232,6 +245,10 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           npm_identity: cfg.npm_identity,
           npm_service: cfg.npm_service,
           adguard_dns: cfg.adguard_dns,
+          adguard_url: cfg.adguard_url,
+          adguard_username: cfg.adguard_username,
+          adguard_answer: cfg.adguard_answer,
+          adguard_password: '',
           api_token: '',
           npm_secret: '',
         }));
@@ -293,7 +310,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
       });
       if (!res.ok) throw new Error(await res.text());
       setMessage(t('Configuration enregistrée.', 'Configuration saved.'));
-      setForm((prev) => ({ ...prev, api_token: '', npm_secret: '' }));
+      setForm((prev) => ({ ...prev, api_token: '', npm_secret: '', adguard_password: '' }));
       await load();
     } catch (err) {
       setError(String(err));
@@ -341,10 +358,15 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
       const res = await fetch('/api/cloudflare/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ host_id: host.id, domain }),
+        body: JSON.stringify({ host_id: host.id, domain, internal_dns: true }),
       });
       if (!res.ok) throw new Error(await res.text());
-      setMessage(t(`${domain} publié.`, `${domain} published.`));
+      const data = await res.json().catch(() => null);
+      setMessage(
+        data?.internal_dns_warning
+          ? t(`Service ${domain} publié, mais DNS interne : ${data.internal_dns_warning}`, `Service ${domain} published, but internal DNS: ${data.internal_dns_warning}`)
+          : t(`${domain} publié.`, `${domain} published.`)
+      );
       await load();
     } catch (err) {
       setError(String(err));
@@ -407,6 +429,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         access_mode: 'public',
         allow_websocket_upgrade: true,
         publish: true,
+        internal_dns: true,
       });
       setMessage(
         data.warning
@@ -447,16 +470,60 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         body: JSON.stringify({ mode }),
       });
       if (!res.ok) throw new Error(await res.text());
+      const data = await res.json().catch(() => null);
       setMessage(
-        mode === 'local'
-          ? t('Service passé en Local Only (LAN/WARP).', 'Service switched to Local Only (LAN/WARP).')
-          : t('Service passé en Public. Publiez-le pour créer le DNS/tunnel.', 'Service switched to Public. Publish it to create DNS/tunnel.')
+        data?.warning
+          ? t(`Mode ${mode} appliqué, mais : ${data.warning}`, `Mode ${mode} applied, but: ${data.warning}`)
+          : mode === 'local'
+            ? t('Service passé en Local Only (LAN/WARP).', 'Service switched to Local Only (LAN/WARP).')
+            : t('Service passé en Public. Publiez-le pour créer le DNS/tunnel.', 'Service switched to Public. Publish it to create DNS/tunnel.')
       );
       await load();
     } catch (err) {
       setError(String(err));
     } finally {
       setAccessBusy(null);
+    }
+  };
+
+  const ensureInternalDNS = async (domain: string, status: string) => {
+    const force = status === 'different';
+    const enable = status === 'disabled';
+    if (
+      force &&
+      !confirm(
+        t(
+          `Un rewrite AdGuard existe déjà pour ${domain} avec une autre réponse. Le remplacer ?`,
+          `An AdGuard rewrite already exists for ${domain} with another answer. Replace it?`
+        )
+      )
+    )
+      return;
+    setBusy(`dns:${domain}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/adguard/rewrites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          answer: publications?.adguard_answer,
+          enable,
+          force,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(
+        status === 'disabled'
+          ? t(`Rewrite ${domain} activé.`, `Rewrite ${domain} enabled.`)
+          : t(`Rewrite ${domain} configuré.`, `Rewrite ${domain} configured.`)
+      );
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -650,8 +717,39 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
             <input className={inputCls} value={form.npm_service} onChange={(e) => setForm({ ...form, npm_service: e.target.value })} />
           </div>
           <div>
-            <label className={labelCls}>{t('DNS AdGuard', 'AdGuard DNS')}</label>
+            <label className={labelCls}>{t('DNS AdGuard pour WARP', 'AdGuard DNS for WARP')}</label>
             <input className={inputCls} value={form.adguard_dns} onChange={(e) => setForm({ ...form, adguard_dns: e.target.value })} placeholder="192.168.0.224" />
+          </div>
+          <div className="md:col-span-2 border-t border-[#2E2A27] pt-3 mt-1">
+            <h3 className="text-sm font-semibold text-stone-200">{t('DNS interne (AdGuard main)', 'Internal DNS (AdGuard main)')}</h3>
+            <p className="text-[11px] text-stone-500 mt-1">
+              {t(
+                'AdGuardHome-sync propage les rewrites du main vers le réplica. Guard ne modifie que le main.',
+                'AdGuardHome-sync propagates rewrites from the main to the replica. Guard only changes the main.'
+              )}
+            </p>
+          </div>
+          <div>
+            <label className={labelCls}>{t('URL API AdGuard', 'AdGuard API URL')}</label>
+            <input className={inputCls} value={form.adguard_url} onChange={(e) => setForm({ ...form, adguard_url: e.target.value })} placeholder="http://192.168.0.6:3000" />
+          </div>
+          <div>
+            <label className={labelCls}>{t('Utilisateur AdGuard', 'AdGuard username')}</label>
+            <input className={inputCls} value={form.adguard_username} onChange={(e) => setForm({ ...form, adguard_username: e.target.value })} />
+          </div>
+          <div>
+            <label className={labelCls}>{t('Mot de passe AdGuard', 'AdGuard password')}</label>
+            <input
+              type="password"
+              className={inputCls}
+              value={form.adguard_password}
+              onChange={(e) => setForm({ ...form, adguard_password: e.target.value })}
+              placeholder={config?.has_adguard_password ? t('laisser vide pour conserver', 'leave blank to keep') : ''}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t('Réponse rewrite', 'Rewrite answer')}</label>
+            <input className={inputCls} value={form.adguard_answer} onChange={(e) => setForm({ ...form, adguard_answer: e.target.value })} placeholder="192.168.0.6" />
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -710,6 +808,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                 <th className="p-3">{t('Cible NPM', 'NPM target')}</th>
                 <th className="p-3">{t('Accès', 'Access')}</th>
                 <th className="p-3">{t('DNS / Tunnel', 'DNS / Tunnel')}</th>
+                <th className="p-3">{t('DNS interne', 'Internal DNS')}</th>
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
@@ -747,6 +846,38 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                           <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] ${statusBadge(tunnel)}`}>
                             {statusIcon(tunnel)} Tunnel: {tunnel}
                           </span>
+                        </div>
+                      </td>
+                      <td className="p-3">
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] ${statusBadge(status?.internal_dns ?? 'missing')}`}>
+                            {statusIcon(status?.internal_dns ?? 'missing')} {status?.internal_dns ?? 'missing'}
+                          </span>
+                          {status?.internal_dns === 'unconfigured' && (
+                            <span className="text-[10px] text-stone-500">{t('AdGuard non configuré', 'AdGuard not configured')}</span>
+                          )}
+                          {status?.internal_dns === 'error' && (
+                            <span className="max-w-40 text-[10px] text-red-400" title={publications?.adguard_error}>
+                              {t('Erreur AdGuard', 'AdGuard error')}
+                            </span>
+                          )}
+                          {publications?.adguard_configured &&
+                            status?.internal_dns &&
+                            status.internal_dns !== 'ok' &&
+                            status.internal_dns !== 'unconfigured' &&
+                            status.internal_dns !== 'error' && (
+                              <button
+                                onClick={() => ensureInternalDNS(domain, status.internal_dns)}
+                                disabled={busy === `dns:${domain}`}
+                                className="text-[10px] font-medium text-orange-400 hover:text-orange-300 disabled:opacity-50"
+                              >
+                                {status.internal_dns === 'missing'
+                                  ? t('Créer', 'Create')
+                                  : status.internal_dns === 'disabled'
+                                    ? t('Activer', 'Enable')
+                                    : t('Remplacer', 'Replace')}
+                              </button>
+                            )}
                         </div>
                       </td>
                       <td className="p-3 text-right">
@@ -1021,6 +1152,19 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   className="accent-orange-500"
                 />
                 {t('Publier dans le tunnel', 'Publish to the tunnel')}
+              </label>
+              <label className={`md:col-span-2 flex items-center gap-2 text-sm ${publications?.adguard_configured === false ? 'text-stone-600' : 'text-stone-300'}`}>
+                <input
+                  type="checkbox"
+                  checked={createForm.internal_dns}
+                  disabled={publications?.adguard_configured === false}
+                  onChange={(e) => setCreateForm({ ...createForm, internal_dns: e.target.checked })}
+                  className="accent-orange-500"
+                />
+                {t('Créer le rewrite DNS interne AdGuard', 'Create internal AdGuard DNS rewrite')}
+                {publications?.adguard_configured === false && (
+                  <span className="text-[11px] text-stone-500">({t('AdGuard non configuré', 'AdGuard not configured')})</span>
+                )}
               </label>
             </div>
             <p className="mt-3 text-[11px] text-stone-500">

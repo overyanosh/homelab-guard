@@ -62,6 +62,33 @@ Dans la colonne **Accès** de la page de publication :
   réseaux WARP si besoin et **retire le service du tunnel public** (règle
   ingress + CNAME). Le service reste accessible via le LAN et WARP.
 
+## DNS interne AdGuard
+
+Guard peut pousser les rewrites DNS du **AdGuard principal** lors de la
+création/publication d'un service. Le réplica est synchronisé par
+AdGuardHome-sync : Guard ne modifie que le main.
+
+- URL API : `http://192.168.0.6:3000` ;
+- utilisateur/mot de passe AdGuard stockés chiffrés ;
+- réponse des rewrites : `192.168.0.6` (NPM) ;
+- mode **par service**, pour reproduire la configuration actuelle.
+
+Dans **Réglages → Cloudflare & WARP**, la section **DNS interne (AdGuard main)**
+permet de saisir l'URL, l'utilisateur, le mot de passe et la réponse. Le bouton
+**Tester** affiche le nombre de rewrites.
+
+Sur la page de publication, une colonne **DNS interne** affiche `ok`,
+`manquant`, `désactivé`, `différent` ou `non configuré` :
+
+- **Créer** ajoute `service.lebas.me → 192.168.0.6` ;
+- **Activer** réactive un rewrite existant désactivé ;
+- **Remplacer** remplace une réponse différente après confirmation.
+
+Le formulaire **Nouveau service** propose **Créer le rewrite DNS interne
+AdGuard**, coché par défaut. Le passage en **Local Only** garantit le rewrite ;
+la publication publique l'ajoute aussi par défaut, ce qui permet aux clients
+internes de joindre NPM directement.
+
 ## Access list NPM et WARP
 
 Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit

@@ -15,6 +15,7 @@ import (
 
 	dockerNetwork "github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/adguard"
 	"github.com/overyanosh/homelab-guard/backend/internal/cloudflare"
 	"github.com/overyanosh/homelab-guard/backend/internal/npm"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
@@ -39,14 +40,17 @@ real_ip_recursive on;`
 var serviceNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 type integrationConfig struct {
-	AccountID   string `json:"account_id"`
-	ZoneID      string `json:"zone_id"`
-	ZoneName    string `json:"zone_name"`
-	TunnelID    string `json:"tunnel_id"`
-	NPMURL      string `json:"npm_url"`
-	NPMIdentity string `json:"npm_identity"`
-	NPMService  string `json:"npm_service"`
-	AdGuardDNS  string `json:"adguard_dns"`
+	AccountID       string `json:"account_id"`
+	ZoneID          string `json:"zone_id"`
+	ZoneName        string `json:"zone_name"`
+	TunnelID        string `json:"tunnel_id"`
+	NPMURL          string `json:"npm_url"`
+	NPMIdentity     string `json:"npm_identity"`
+	NPMService      string `json:"npm_service"`
+	AdGuardDNS      string `json:"adguard_dns"`
+	AdGuardURL      string `json:"adguard_url"`
+	AdGuardUsername string `json:"adguard_username"`
+	AdGuardAnswer   string `json:"adguard_answer"`
 }
 
 func (c *integrationConfig) applyDefaults() {
@@ -55,6 +59,9 @@ func (c *integrationConfig) applyDefaults() {
 	}
 	if c.AdGuardDNS == "" {
 		c.AdGuardDNS = defaultAdGuardDNS
+	}
+	if c.AdGuardAnswer == "" {
+		c.AdGuardAnswer = "192.168.0.6"
 	}
 }
 
@@ -83,6 +90,15 @@ func loadIntegration(db *store.Store) (integrationConfig, string, string, string
 	}
 	if cfg.NPMIdentity == "" {
 		cfg.NPMIdentity = os.Getenv("NPM_IDENTITY")
+	}
+	if cfg.AdGuardURL == "" {
+		cfg.AdGuardURL = os.Getenv("ADGUARD_URL")
+	}
+	if cfg.AdGuardUsername == "" {
+		cfg.AdGuardUsername = os.Getenv("ADGUARD_USERNAME")
+	}
+	if cfg.AdGuardAnswer == "" {
+		cfg.AdGuardAnswer = os.Getenv("ADGUARD_ANSWER")
 	}
 	cfg.applyDefaults()
 
@@ -121,9 +137,36 @@ func saveIntegration(db *store.Store, cfg integrationConfig, apiToken, npmSecret
 
 type cloudflareConfigResponse struct {
 	integrationConfig
-	HasAPIToken  bool   `json:"has_api_token"`
-	HasNPMSecret bool   `json:"has_npm_secret"`
-	Source       string `json:"source"`
+	HasAPIToken        bool   `json:"has_api_token"`
+	HasNPMSecret       bool   `json:"has_npm_secret"`
+	HasAdGuardPassword bool   `json:"has_adguard_password"`
+	Source             string `json:"source"`
+}
+
+func loadAdGuardPassword(db *store.Store) string {
+	if value, err := db.GetEncryptedSetting("adguard_password"); err == nil && value != "" {
+		return value
+	}
+	return os.Getenv("ADGUARD_PASSWORD")
+}
+
+func saveAdGuardPassword(db *store.Store, password string) error {
+	if strings.TrimSpace(password) == "" {
+		return nil
+	}
+	return db.SaveEncryptedSetting("adguard_password", password)
+}
+
+func adguardClient(cfg integrationConfig, password string) *adguard.Client {
+	return adguard.New(adguard.Config{
+		URL:      cfg.AdGuardURL,
+		Username: cfg.AdGuardUsername,
+		Password: password,
+	})
+}
+
+func adguardConfigured(cfg integrationConfig, password string) bool {
+	return strings.TrimSpace(cfg.AdGuardURL) != "" && strings.TrimSpace(cfg.AdGuardUsername) != "" && strings.TrimSpace(password) != ""
 }
 
 func cfClient(cfg integrationConfig, token string) *cloudflare.Client {
@@ -155,10 +198,11 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		cfg, token, secret, source := loadIntegration(db)
 		writeJSON(w, http.StatusOK, cloudflareConfigResponse{
-			integrationConfig: cfg,
-			HasAPIToken:       token != "",
-			HasNPMSecret:      secret != "",
-			Source:            source,
+			integrationConfig:  cfg,
+			HasAPIToken:        token != "",
+			HasNPMSecret:       secret != "",
+			HasAdGuardPassword: loadAdGuardPassword(db) != "",
+			Source:             source,
 		})
 	})
 
@@ -168,8 +212,9 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		var req struct {
 			integrationConfig
-			APIToken  string `json:"api_token"`
-			NPMSecret string `json:"npm_secret"`
+			APIToken        string `json:"api_token"`
+			NPMSecret       string `json:"npm_secret"`
+			AdGuardPassword string `json:"adguard_password"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
@@ -179,12 +224,17 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if err := saveAdGuardPassword(db, req.AdGuardPassword); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 		cfg, token, secret, source := loadIntegration(db)
 		writeJSON(w, http.StatusOK, cloudflareConfigResponse{
-			integrationConfig: cfg,
-			HasAPIToken:       token != "",
-			HasNPMSecret:      secret != "",
-			Source:            source,
+			integrationConfig:  cfg,
+			HasAPIToken:        token != "",
+			HasNPMSecret:       secret != "",
+			HasAdGuardPassword: loadAdGuardPassword(db) != "",
+			Source:             source,
 		})
 	})
 
@@ -218,6 +268,14 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		} else {
 			out["npm"] = fmt.Sprintf("%d proxy hosts", len(hosts))
 		}
+		adguardPassword := loadAdGuardPassword(db)
+		if !adguardConfigured(cfg, adguardPassword) {
+			out["adguard"] = "not configured"
+		} else if count, err := adguardClient(cfg, adguardPassword).Test(ctx); err != nil {
+			out["adguard"] = "error: " + err.Error()
+		} else {
+			out["adguard"] = fmt.Sprintf("%d rewrites", count)
+		}
 		writeJSON(w, http.StatusOK, out)
 	})
 
@@ -241,8 +299,9 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			return
 		}
 		var req struct {
-			HostID int    `json:"host_id"`
-			Domain string `json:"domain"`
+			HostID      int    `json:"host_id"`
+			Domain      string `json:"domain"`
+			InternalDNS *bool  `json:"internal_dns"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.HostID <= 0 || strings.TrimSpace(req.Domain) == "" {
 			http.Error(w, "host_id and domain are required", http.StatusBadRequest)
@@ -298,8 +357,20 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		internalDNS := true
+		if req.InternalDNS != nil {
+			internalDNS = *req.InternalDNS
+		}
+		internalStatus, internalWarning := "unconfigured", ""
+		if internalDNS {
+			password := loadAdGuardPassword(db)
+			if adguardConfigured(cfg, password) {
+				internalStatus, internalWarning = ensureAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, false, false)
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"domain": domain, "dns": dnsStatus, "tunnel_updated": changed, "target": target,
+			"internal_dns": internalStatus, "internal_dns_warning": internalWarning,
 		})
 	})
 
@@ -412,6 +483,112 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		writeJSON(w, http.StatusOK, state)
 	})
 
+	mux.HandleFunc("GET /api/adguard/rewrites", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		cfg, _, _, _ := loadIntegration(db)
+		password := loadAdGuardPassword(db)
+		if !adguardConfigured(cfg, password) {
+			http.Error(w, "AdGuard API is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		rewrites, err := adguardClient(cfg, password).ListRewrites(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"answer": cfg.AdGuardAnswer, "rewrites": rewrites})
+	})
+
+	mux.HandleFunc("POST /api/adguard/rewrites", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Domain string `json:"domain"`
+			Answer string `json:"answer"`
+			Enable bool   `json:"enable"`
+			Force  bool   `json:"force"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Domain) == "" {
+			http.Error(w, "domain is required", http.StatusBadRequest)
+			return
+		}
+		cfg, _, _, _ := loadIntegration(db)
+		password := loadAdGuardPassword(db)
+		if !adguardConfigured(cfg, password) {
+			http.Error(w, "AdGuard API is not configured", http.StatusBadRequest)
+			return
+		}
+		answer := strings.TrimSpace(req.Answer)
+		if answer == "" {
+			answer = cfg.AdGuardAnswer
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		status, message := ensureAdGuardRewrite(ctx, cfg, password, req.Domain, answer, req.Enable, req.Force)
+		if status == "conflict" {
+			http.Error(w, message, http.StatusConflict)
+			return
+		}
+		if status == "error" {
+			http.Error(w, message, http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"status": status, "domain": req.Domain, "answer": answer})
+	})
+
+	mux.HandleFunc("DELETE /api/adguard/rewrites", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Domain string `json:"domain"`
+			Answer string `json:"answer"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Domain) == "" {
+			http.Error(w, "domain is required", http.StatusBadRequest)
+			return
+		}
+		cfg, _, _, _ := loadIntegration(db)
+		password := loadAdGuardPassword(db)
+		if !adguardConfigured(cfg, password) {
+			http.Error(w, "AdGuard API is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		deleted, err := deleteAdGuardRewrite(ctx, cfg, password, req.Domain, req.Answer)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted, "domain": req.Domain})
+	})
+
+	mux.HandleFunc("POST /api/adguard/test", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		cfg, _, _, _ := loadIntegration(db)
+		password := loadAdGuardPassword(db)
+		if !adguardConfigured(cfg, password) {
+			http.Error(w, "AdGuard API is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		count, err := adguardClient(cfg, password).Test(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "rewrites": count, "answer": cfg.AdGuardAnswer})
+	})
+
 	mux.HandleFunc("POST /api/cloudflare/npm/hosts", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {
 			return
@@ -425,6 +602,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			AccessMode            string `json:"access_mode"`
 			AllowWebsocketUpgrade bool   `json:"allow_websocket_upgrade"`
 			Publish               bool   `json:"publish"`
+			InternalDNS           *bool  `json:"internal_dns"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
@@ -528,9 +706,26 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 				published = true
 			}
 		}
+		internalDNS := true
+		if req.InternalDNS != nil {
+			internalDNS = *req.InternalDNS
+		}
+		internalStatus, internalWarning := "unconfigured", ""
+		if internalDNS {
+			password := loadAdGuardPassword(db)
+			if adguardConfigured(cfg, password) {
+				internalStatus, internalWarning = ensureAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, false, false)
+				if internalWarning != "" {
+					if warning != "" {
+						warning += "; "
+					}
+					warning += "internal DNS: " + internalWarning
+				}
+			}
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"host_id": created.ID, "domain": domain, "access_mode": req.AccessMode,
-			"published": published, "warning": warning,
+			"published": published, "warning": warning, "internal_dns": internalStatus,
 		})
 	})
 
@@ -593,6 +788,9 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		cf := cfClient(cfg, token)
 		unpublished := []string{}
+		internalDNS := map[string]string{}
+		internalWarnings := []string{}
+		password := loadAdGuardPassword(db)
 		for _, domain := range host.DomainNames {
 			if changed, err := unpublishIngress(ctx, cf, domain); err == nil && changed {
 				unpublished = append(unpublished, domain)
@@ -605,10 +803,22 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 				})
 				return
 			}
+			if adguardConfigured(cfg, password) {
+				status, message := ensureAdGuardRewrite(ctx, cfg, password, domain, cfg.AdGuardAnswer, false, false)
+				internalDNS[domain] = status
+				if message != "" {
+					internalWarnings = append(internalWarnings, domain+": "+message)
+				}
+			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		response := map[string]any{
 			"mode": "local", "access_list_id": local.ID, "unpublished": unpublished,
-		})
+			"internal_dns": internalDNS,
+		}
+		if len(internalWarnings) > 0 {
+			response["warning"] = strings.Join(internalWarnings, "; ")
+		}
+		writeJSON(w, http.StatusOK, response)
 	})
 
 	mux.HandleFunc("POST /api/cloudflare/npm/access-lists/{id}/warp", func(w http.ResponseWriter, r *http.Request) {
@@ -637,6 +847,73 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		updated, _ := n.GetAccessList(ctx, id)
 		writeJSON(w, http.StatusOK, map[string]any{"access_list": updated, "required_networks": networks})
 	})
+}
+
+func ensureAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, domain, answer string, enable, force bool) (string, string) {
+	client := adguardClient(cfg, password)
+	rewrites, err := client.ListRewrites(ctx)
+	if err != nil {
+		return "error", err.Error()
+	}
+	var existing *adguard.Rewrite
+	for i := range rewrites {
+		if strings.EqualFold(rewrites[i].Domain, domain) {
+			existing = &rewrites[i]
+			break
+		}
+	}
+	if existing == nil {
+		if err := client.AddRewrite(ctx, domain, answer); err != nil {
+			return "error", err.Error()
+		}
+		return "created", ""
+	}
+	if strings.EqualFold(existing.Answer, answer) {
+		if existing.Enabled {
+			return "unchanged", ""
+		}
+		if !enable {
+			return "disabled", "AdGuard rewrite exists but is disabled"
+		}
+		if err := client.DeleteRewrite(ctx, existing.Domain, existing.Answer); err != nil {
+			return "error", err.Error()
+		}
+		if err := client.AddRewrite(ctx, domain, answer); err != nil {
+			return "error", err.Error()
+		}
+		return "enabled", ""
+	}
+	if !force {
+		return "conflict", fmt.Sprintf("AdGuard rewrite already points %s to %s", domain, existing.Answer)
+	}
+	if err := client.DeleteRewrite(ctx, existing.Domain, existing.Answer); err != nil {
+		return "error", err.Error()
+	}
+	if err := client.AddRewrite(ctx, domain, answer); err != nil {
+		return "error", err.Error()
+	}
+	return "replaced", ""
+}
+
+func deleteAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, domain, answer string) (bool, error) {
+	client := adguardClient(cfg, password)
+	rewrites, err := client.ListRewrites(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, rewrite := range rewrites {
+		if !strings.EqualFold(rewrite.Domain, domain) {
+			continue
+		}
+		if strings.TrimSpace(answer) != "" && !strings.EqualFold(rewrite.Answer, answer) {
+			continue
+		}
+		if err := client.DeleteRewrite(ctx, rewrite.Domain, rewrite.Answer); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 func findLocalAccessList(ctx context.Context, n *npm.Client) (*npm.AccessList, error) {
@@ -875,6 +1152,19 @@ func buildPublicationState(ctx context.Context, db *store.Store, dockerCli *clie
 		return nil, err
 	}
 	networks := requiredWarpNetworks(ctx, dockerCli)
+	adguardPassword := loadAdGuardPassword(db)
+	adguardOK := adguardConfigured(cfg, adguardPassword)
+	adguardError := ""
+	rewritesByDomain := map[string]adguard.Rewrite{}
+	if adguardOK {
+		if rewrites, err := adguardClient(cfg, adguardPassword).ListRewrites(ctx); err != nil {
+			adguardError = err.Error()
+		} else {
+			for _, rewrite := range rewrites {
+				rewritesByDomain[strings.ToLower(rewrite.Domain)] = rewrite
+			}
+		}
+	}
 
 	dnsByName := map[string]cloudflare.DNSRecord{}
 	for _, record := range records {
@@ -964,8 +1254,24 @@ func buildPublicationState(ctx context.Context, db *store.Store, dockerCli *clie
 					tunnelStatus = "different"
 				}
 			}
+			internalDNS := "unconfigured"
+			if adguardOK {
+				switch rewrite, ok := rewritesByDomain[strings.ToLower(domain)]; {
+				case adguardError != "":
+					internalDNS = "error"
+				case !ok:
+					internalDNS = "missing"
+				case !strings.EqualFold(rewrite.Answer, cfg.AdGuardAnswer):
+					internalDNS = "different"
+				case !rewrite.Enabled:
+					internalDNS = "disabled"
+				default:
+					internalDNS = "ok"
+				}
+			}
 			domainRows = append(domainRows, map[string]any{
 				"domain": domain, "dns": dnsStatus, "tunnel": tunnelStatus, "service": service,
+				"internal_dns": internalDNS,
 			})
 		}
 		hostRows = append(hostRows, map[string]any{
@@ -981,7 +1287,9 @@ func buildPublicationState(ctx context.Context, db *store.Store, dockerCli *clie
 	return map[string]any{
 		"tunnel": tunnel, "hosts": hostRows, "access_lists": accessLists,
 		"required_networks": networks, "npm_service": cfg.NPMService,
-		"adguard_dns": cfg.AdGuardDNS, "zone_name": cfg.ZoneName, "target": target,
+		"adguard_dns": cfg.AdGuardDNS, "adguard_answer": cfg.AdGuardAnswer,
+		"adguard_configured": adguardOK, "adguard_error": adguardError,
+		"zone_name": cfg.ZoneName, "target": target,
 	}, nil
 }
 

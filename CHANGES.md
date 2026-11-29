@@ -32,6 +32,10 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
   publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
   pour WARP et édition des profils WARP (include/exclude, fallback DNS).
+- DNS interne AdGuard : rewrites par service poussés sur le main
+  (`192.168.0.6:3000`), avec détection `manquant/désactivé/différent`, création
+  à la publication et activation/remplacement manuels. Le réplica reste géré par
+  AdGuardHome-sync.
 - Page de publication Cloudflare : création d'un proxy host NPM (nom, cible,
   port, websockets, mode public/local) et bascule **Public / Local Only** avec
   retrait automatique du tunnel public en mode local.
