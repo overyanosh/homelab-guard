@@ -17,6 +17,7 @@ import {
   Download,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
 const inputCls =
@@ -60,6 +61,7 @@ function legacyCopy(value: string) {
 
 function CopyButton({ text }: { text: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const { t } = useI18n();
 
   const copy = async () => {
     try {
@@ -88,11 +90,14 @@ function CopyButton({ text }: { text: string }) {
         ) : (
           <Copy className="w-4 h-4" />
         )}
-        {state === 'copied' ? 'Copié' : 'Copier'}
+        {state === 'copied' ? t('Copié', 'Copied') : t('Copier', 'Copy')}
       </button>
       {state === 'failed' && (
         <span className="max-w-40 text-right text-[10px] text-orange-400">
-          Copie bloquée par le navigateur : sélectionnez le texte et faites Ctrl+C.
+          {t(
+            'Copie bloquée par le navigateur : sélectionnez le texte et faites Ctrl+C.',
+            'Copy blocked by the browser: select the text and press Ctrl+C.'
+          )}
         </span>
       )}
     </div>
@@ -178,6 +183,7 @@ export function DockerSettings() {
   const [criticalSaving, setCriticalSaving] = useState(false);
   const [criticalMsg, setCriticalMsg] = useState<string | null>(null);
   const [criticalError, setCriticalError] = useState<string | null>(null);
+  const { t } = useI18n();
 
   const load = async () => {
     const res = await fetch('/api/nodes');
@@ -232,7 +238,7 @@ export function DockerSettings() {
       }
       const data = JSON.parse(text);
       setCritical(criticalDraft(data.config));
-      setCriticalMsg('Types critiques enregistrés.');
+      setCriticalMsg(t('Types critiques enregistrés.', 'Critical types saved.'));
     } catch (err) {
       setCriticalError(String(err));
     } finally {
@@ -241,7 +247,14 @@ export function DockerSettings() {
   };
 
   const resetCritical = async () => {
-    if (!confirm('Rétablir les types critiques par défaut (DNS, auth, proxy, cloudflared, Homelab Guard) ?')) {
+    if (
+      !confirm(
+        t(
+          'Rétablir les types critiques par défaut (DNS, auth, proxy, cloudflared, Homelab Guard) ?',
+          'Restore the default critical types (DNS, auth, proxy, cloudflared, Homelab Guard)?'
+        )
+      )
+    ) {
       return;
     }
     setCriticalSaving(true);
@@ -256,7 +269,7 @@ export function DockerSettings() {
       }
       const data = JSON.parse(text);
       setCritical(criticalDraft(data.config));
-      setCriticalMsg('Types critiques réinitialisés.');
+      setCriticalMsg(t('Types critiques réinitialisés.', 'Critical types reset.'));
     } catch (err) {
       setCriticalError(String(err));
     } finally {
@@ -281,7 +294,7 @@ export function DockerSettings() {
               ...prev.categories,
               {
                 id: `custom-${Date.now().toString(36)}`,
-                label: 'Nouveau type',
+                label: t('Nouveau type', 'New type'),
                 enabled: true,
                 patterns: '',
               },
@@ -324,7 +337,8 @@ export function DockerSettings() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm('Supprimer cet agent ? Cette action est irréversible.')) return;
+    if (!confirm(t('Supprimer cet agent ? Cette action est irréversible.', 'Remove this agent? This cannot be undone.')))
+      return;
     setError(null);
     const res = await fetch(`/api/nodes/${id}`, { method: 'DELETE' });
     if (!res.ok) {
@@ -349,21 +363,24 @@ export function DockerSettings() {
       <div className={cardCls}>
         <SectionTitle
           icon={Box}
-          title="Déployer un nouvel agent Docker / Podman"
-          subtitle="Enregistre un nœud distant, puis déploie l'agent avec le jeton d'enrôlement généré."
+          title={t('Déployer un nouvel agent Docker / Podman', 'Deploy a new Docker / Podman agent')}
+          subtitle={t(
+            "Enregistre un nœud distant, puis déploie l'agent avec le jeton d'enrôlement généré.",
+            'Registers a remote node, then deploys the agent with the generated enrollment token.'
+          )}
         />
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className={labelCls}>Nom du nœud</label>
+            <label className={labelCls}>{t('Nom du nœud', 'Node name')}</label>
             <input
               className={inputCls}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="ex: nas-01"
+              placeholder={t('ex: nas-01', 'e.g. nas-01')}
             />
           </div>
           <div>
-            <label className={labelCls}>Runtime</label>
+            <label className={labelCls}>{t('Runtime', 'Runtime')}</label>
             <select
               className={inputCls}
               value={runtime}
@@ -374,7 +391,7 @@ export function DockerSettings() {
             </select>
           </div>
           <div>
-            <label className={labelCls}>URL du serveur Guard</label>
+            <label className={labelCls}>{t('URL du serveur Guard', 'Guard server URL')}</label>
             <input
               className={inputCls}
               value={serverUrl}
@@ -385,7 +402,7 @@ export function DockerSettings() {
           <div className="md:col-span-3">
             <button type="submit" disabled={loading || !name.trim()} className={primaryBtn}>
               <Plus className="w-4 h-4" />
-              {loading ? 'Enregistrement...' : "Enregistrer l'agent"}
+              {loading ? t('Enregistrement...', 'Saving...') : t("Enregistrer l'agent", 'Save agent')}
             </button>
           </div>
         </form>
@@ -393,8 +410,11 @@ export function DockerSettings() {
         {created && (
           <div className="mt-5 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-4">
             <p className="text-sm text-emerald-300 mb-2">
-              Agent <span className="font-semibold">{created.name}</span> enregistré. Jeton d'enrôlement
-              (affiché une seule fois) :
+              {t('Agent', 'Agent')} <span className="font-semibold">{created.name}</span>{' '}
+              {t(
+                "enregistré. Jeton d'enrôlement (affiché une seule fois) :",
+                'registered. Enrollment token (shown only once):'
+              )}
             </p>
             <div className="flex items-start gap-3">
               <pre className="flex-1 font-mono text-xs text-stone-200 bg-[#121110] p-3 rounded-lg overflow-x-auto whitespace-pre">
@@ -403,7 +423,10 @@ export function DockerSettings() {
               <CopyButton text={deployCmd} />
             </div>
             <p className="text-xs text-stone-500 mt-2">
-              Collez cette commande sur la machine cible. L'agent se connectera automatiquement au hub.
+              {t(
+                "Collez cette commande sur la machine cible. L'agent se connectera automatiquement au hub.",
+                'Paste this command on the target machine. The agent will connect to the hub automatically.'
+              )}
             </p>
           </div>
         )}
@@ -413,26 +436,26 @@ export function DockerSettings() {
 
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
-          <SectionTitle icon={Server} title="Agents enregistrés" />
+          <SectionTitle icon={Server} title={t('Agents enregistrés', 'Registered agents')} />
           <button onClick={load} className={ghostBtn} type="button">
-            <RefreshCw className="w-4 h-4" /> Actualiser
+            <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
         <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-[#2E2A27] text-stone-400">
               <tr>
-                <th className="p-3">Nom</th>
-                <th className="p-3">État</th>
-                <th className="p-3">Enregistré le</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('Nom', 'Name')}</th>
+                <th className="p-3">{t('État', 'State')}</th>
+                <th className="p-3">{t('Enregistré le', 'Registered')}</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
               {nodes.length === 0 && (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-stone-500 text-xs">
-                    Aucun agent enregistré.
+                    {t('Aucun agent enregistré.', 'No registered agent.')}
                   </td>
                 </tr>
               )}
@@ -444,7 +467,7 @@ export function DockerSettings() {
                       {n.name}
                       {local && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#2E2A27] text-stone-400">
-                          <Lock className="w-3 h-3" /> local
+                          <Lock className="w-3 h-3" /> {t('local', 'local')}
                         </span>
                       )}
                     </td>
@@ -456,7 +479,7 @@ export function DockerSettings() {
                             : 'bg-[#2E2A27] text-stone-400'
                         }`}
                       >
-                        {n.online ? 'en ligne' : 'hors ligne'}
+                        {n.online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
                       </span>
                     </td>
                     <td className="p-3 text-xs text-stone-500">{n.created_at || '—'}</td>
@@ -464,10 +487,14 @@ export function DockerSettings() {
                       <button
                         onClick={() => remove(n.id)}
                         disabled={local}
-                        title={local ? "L'agent local ne peut pas être supprimé" : 'Supprimer'}
+                        title={
+                          local
+                            ? t("L'agent local ne peut pas être supprimé", 'The local agent cannot be removed')
+                            : t('Supprimer', 'Remove')
+                        }
                         className={dangerBtn}
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                        <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                       </button>
                     </td>
                   </tr>
@@ -482,12 +509,15 @@ export function DockerSettings() {
         <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
           <SectionTitle
             icon={ShieldAlert}
-            title="Types de services critiques automatiques"
-            subtitle="Détection par image, nom de conteneur ou nom de service. Les services détectés sont protégés immédiatement et reçoivent guard.critical dans les composes."
+            title={t('Types de services critiques automatiques', 'Automatic critical service types')}
+            subtitle={t(
+              'Détection par image, nom de conteneur ou nom de service. Les services détectés sont protégés immédiatement et reçoivent guard.critical dans les composes.',
+              'Detection by image, container name or service name. Detected services are protected immediately and receive guard.critical in composes.'
+            )}
           />
           <div className="flex items-center gap-2">
             <button onClick={resetCritical} disabled={criticalSaving} className={ghostBtn} type="button">
-              <RefreshCw className="w-4 h-4" /> Défauts
+              <RefreshCw className="w-4 h-4" /> {t('Défauts', 'Defaults')}
             </button>
             <button
               onClick={saveCritical}
@@ -496,13 +526,13 @@ export function DockerSettings() {
               type="button"
             >
               <Save className="w-4 h-4" />
-              {criticalSaving ? 'Enregistrement...' : 'Enregistrer'}
+              {criticalSaving ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
             </button>
           </div>
         </div>
 
         {!critical ? (
-          <p className="text-xs text-stone-500">Chargement…</p>
+          <p className="text-xs text-stone-500">{t('Chargement…', 'Loading…')}</p>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 mb-4">
@@ -516,10 +546,14 @@ export function DockerSettings() {
                   }
                 />
                 <span>
-                  <strong className="text-stone-100">Détection automatique</strong>
+                  <strong className="text-stone-100">
+                    {t('Détection automatique', 'Automatic detection')}
+                  </strong>
                   <br />
-                  Protège immédiatement les conteneurs dont l'image ou le nom correspond, même sans
-                  label.
+                  {t(
+                    "Protège immédiatement les conteneurs dont l'image ou le nom correspond, même sans label.",
+                    'Immediately protects containers whose image or name matches, even without a label.'
+                  )}
                 </span>
               </label>
               <label className="flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs text-stone-300">
@@ -532,10 +566,16 @@ export function DockerSettings() {
                   }
                 />
                 <span>
-                  <strong className="text-stone-100">Déclarer dans les composes</strong>
+                  <strong className="text-stone-100">
+                    {t('Déclarer dans les composes', 'Declare in composes')}
+                  </strong>
                   <br />
-                  Ajoute <code className="font-mono">guard.critical: "true"</code> aux composes
-                  enregistrés, déployés et aux définitions générées.
+                  {t('Ajoute ', 'Adds ')}
+                  <code className="font-mono">guard.critical: "true"</code>{' '}
+                  {t(
+                    'aux composes enregistrés, déployés et aux définitions générées.',
+                    'to saved, deployed and generated compose definitions.'
+                  )}
                 </span>
               </label>
             </div>
@@ -544,9 +584,9 @@ export function DockerSettings() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-[#2E2A27] text-stone-400">
                   <tr>
-                    <th className="p-3 w-16">Actif</th>
-                    <th className="p-3 w-48">Type</th>
-                    <th className="p-3">Motifs (séparés par des virgules)</th>
+                    <th className="p-3 w-16">{t('Actif', 'Enabled')}</th>
+                    <th className="p-3 w-48">{t('Type', 'Type')}</th>
+                    <th className="p-3">{t('Motifs (séparés par des virgules)', 'Patterns (comma-separated)')}</th>
                     <th className="p-3 w-16 text-right">—</th>
                   </tr>
                 </thead>
@@ -582,7 +622,7 @@ export function DockerSettings() {
                         <button
                           onClick={() => removeCategory(c.id)}
                           className={dangerBtn}
-                          title="Supprimer ce type"
+                          title={t('Supprimer ce type', 'Remove this type')}
                           type="button"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -596,12 +636,23 @@ export function DockerSettings() {
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <button onClick={addCategory} className={ghostBtn} type="button">
-                <Plus className="w-4 h-4" /> Ajouter un type
+                <Plus className="w-4 h-4" /> {t('Ajouter un type', 'Add a type')}
               </button>
               <p className="text-[11px] text-stone-500">
-                Un motif avec <code className="font-mono">*</code> est un glob ; sinon il doit
-                correspondre à un composant complet (image/nom découpés sur{' '}
-                <code className="font-mono">/ . : _ -</code>), pas à une sous-chaîne arbitraire.
+                {t(
+                  'Un motif avec ',
+                  'A pattern with '
+                )}
+                <code className="font-mono">*</code>{' '}
+                {t(
+                  'est un glob ; sinon il doit correspondre à un composant complet (image/nom découpés sur ',
+                  'is a glob; otherwise it must match a complete component (image/name split on '
+                )}
+                <code className="font-mono">/ . : _ -</code>
+                {t(
+                  '), pas à une sous-chaîne arbitraire.',
+                  '), not an arbitrary substring.'
+                )}
               </p>
             </div>
 
@@ -637,6 +688,7 @@ export function ProxmoxSettings() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useI18n();
 
   const load = async () => {
     const res = await fetch('/api/proxmox/clusters');
@@ -671,7 +723,7 @@ export function ProxmoxSettings() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm('Supprimer cette connexion Proxmox VE ?')) return;
+    if (!confirm(t('Supprimer cette connexion Proxmox VE ?', 'Remove this Proxmox VE connection?'))) return;
     setError(null);
     const res = await fetch(`/api/proxmox/clusters/${id}`, { method: 'DELETE' });
     if (!res.ok) {
@@ -686,17 +738,20 @@ export function ProxmoxSettings() {
       <div className={cardCls}>
         <SectionTitle
           icon={Server}
-          title="Nouvelle connexion Proxmox VE"
-          subtitle="La connexion est testée avant d'être enregistrée."
+          title={t('Nouvelle connexion Proxmox VE', 'New Proxmox VE connection')}
+          subtitle={t(
+            "La connexion est testée avant d'être enregistrée.",
+            'The connection is tested before being saved.'
+          )}
         />
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Nom</label>
+            <label className={labelCls}>{t('Nom', 'Name')}</label>
             <input
               className={inputCls}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="ex: pve-prod"
+              placeholder={t('ex: pve-prod', 'e.g. pve-prod')}
             />
           </div>
           <div>
@@ -734,7 +789,10 @@ export function ProxmoxSettings() {
               onChange={(e) => setForm({ ...form, insecure_tls: e.target.checked })}
               className="accent-orange-500"
             />
-            Ignorer la vérification TLS (certificat auto-signé)
+            {t(
+              'Ignorer la vérification TLS (certificat auto-signé)',
+              'Skip TLS verification (self-signed certificate)'
+            )}
           </label>
           <div className="md:col-span-2">
             <button
@@ -743,7 +801,9 @@ export function ProxmoxSettings() {
               className={primaryBtn}
             >
               <Plus className="w-4 h-4" />
-              {loading ? 'Test & enregistrement...' : 'Tester & enregistrer'}
+              {loading
+                ? t('Test & enregistrement...', 'Testing & saving...')
+                : t('Tester & enregistrer', 'Test & save')}
             </button>
           </div>
         </form>
@@ -752,26 +812,26 @@ export function ProxmoxSettings() {
 
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
-          <SectionTitle icon={Server} title="Connexions enregistrées" />
+          <SectionTitle icon={Server} title={t('Connexions enregistrées', 'Saved connections')} />
           <button onClick={load} className={ghostBtn} type="button">
-            <RefreshCw className="w-4 h-4" /> Actualiser
+            <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
         <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-[#2E2A27] text-stone-400">
               <tr>
-                <th className="p-3">Nom</th>
+                <th className="p-3">{t('Nom', 'Name')}</th>
                 <th className="p-3">Endpoint</th>
                 <th className="p-3">Token</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
               {clusters.length === 0 && (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-stone-500 text-xs">
-                    Aucune connexion Proxmox VE.
+                    {t('Aucune connexion Proxmox VE.', 'No Proxmox VE connection.')}
                   </td>
                 </tr>
               )}
@@ -782,7 +842,7 @@ export function ProxmoxSettings() {
                   <td className="p-3 font-mono text-xs text-stone-400">{c.token_id}</td>
                   <td className="p-3 text-right">
                     <button onClick={() => remove(c.id)} className={dangerBtn}>
-                      <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                      <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                     </button>
                   </td>
                 </tr>
@@ -821,6 +881,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
   const [keyLoading, setKeyLoading] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useI18n();
 
   const load = async () => {
     const res = await fetch('/api/ssh/hosts');
@@ -857,7 +918,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
   };
 
   const remove = async (id: number) => {
-    if (!confirm('Supprimer cet hôte SSH ?')) return;
+    if (!confirm(t('Supprimer cet hôte SSH ?', 'Remove this SSH host?'))) return;
     setError(null);
     const res = await fetch(`/api/ssh/hosts/${id}`, { method: 'DELETE' });
     if (!res.ok) {
@@ -911,21 +972,24 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
       <div className={cardCls}>
         <SectionTitle
           icon={KeyRound}
-          title="Nouvelle connexion SSH"
-          subtitle="Une paire de clés Ed25519 est générée automatiquement pour l'hôte."
+          title={t('Nouvelle connexion SSH', 'New SSH connection')}
+          subtitle={t(
+            "Une paire de clés Ed25519 est générée automatiquement pour l'hôte.",
+            'An Ed25519 key pair is generated automatically for the host.'
+          )}
         />
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className={labelCls}>Nom</label>
+            <label className={labelCls}>{t('Nom', 'Name')}</label>
             <input
               className={inputCls}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="ex: web-01"
+              placeholder={t('ex: web-01', 'e.g. web-01')}
             />
           </div>
           <div>
-            <label className={labelCls}>Hôte</label>
+            <label className={labelCls}>{t('Hôte', 'Host')}</label>
             <input
               className={inputCls}
               value={form.host}
@@ -943,7 +1007,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
             />
           </div>
           <div>
-            <label className={labelCls}>Utilisateur</label>
+            <label className={labelCls}>{t('Utilisateur', 'Username')}</label>
             <input
               className={inputCls}
               value={form.username}
@@ -958,7 +1022,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
               className={primaryBtn}
             >
               <Plus className="w-4 h-4" />
-              {loading ? 'Enregistrement...' : "Enregistrer l'hôte"}
+              {loading ? t('Enregistrement...', 'Saving...') : t("Enregistrer l'hôte", 'Save host')}
             </button>
           </div>
         </form>
@@ -966,8 +1030,9 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
         {createdKey && (
           <div className="mt-5 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-4">
             <p className="text-sm text-emerald-300 mb-2">
-              Hôte <span className="font-semibold">{createdKey.name}</span> créé. Ajoutez cette clé
-              publique dans <code className="font-mono">~/.ssh/authorized_keys</code> :
+              {t('Hôte', 'Host')} <span className="font-semibold">{createdKey.name}</span>{' '}
+              {t('créé. Ajoutez cette clé publique dans', 'created. Add this public key to')}{' '}
+              <code className="font-mono">~/.ssh/authorized_keys</code> :
             </p>
             <div className="flex items-start gap-3">
               <pre className="flex-1 font-mono text-xs text-stone-200 bg-[#121110] p-3 rounded-lg overflow-x-auto whitespace-pre-wrap break-all">
@@ -983,26 +1048,26 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
 
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
-          <SectionTitle icon={KeyRound} title="Hôtes enregistrés" />
+          <SectionTitle icon={KeyRound} title={t('Hôtes enregistrés', 'Saved hosts')} />
           <button onClick={load} className={ghostBtn} type="button">
-            <RefreshCw className="w-4 h-4" /> Actualiser
+            <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
         <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-[#2E2A27] text-stone-400">
               <tr>
-                <th className="p-3">Nom</th>
-                <th className="p-3">Adresse</th>
-                <th className="p-3">Utilisateur</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('Nom', 'Name')}</th>
+                <th className="p-3">{t('Adresse', 'Address')}</th>
+                <th className="p-3">{t('Utilisateur', 'Username')}</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
               {hosts.length === 0 && (
                 <tr>
                   <td colSpan={4} className="p-4 text-center text-stone-500 text-xs">
-                    Aucun hôte SSH enregistré.
+                    {t('Aucun hôte SSH enregistré.', 'No SSH host saved.')}
                   </td>
                 </tr>
               )}
@@ -1020,18 +1085,18 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                           onClick={() => showKey(h)}
                           disabled={keyLoading === h.id}
                           className={ghostBtn}
-                          title="Réafficher la clé publique (admin)"
+                          title={t('Réafficher la clé publique (admin)', 'Show public key again (admin)')}
                         >
                           {keyLoading === h.id ? (
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <KeyRound className="w-3.5 h-3.5" />
                           )}
-                          Clé publique
+                          {t('Clé publique', 'Public key')}
                         </button>
                       )}
                       <button onClick={() => remove(h.id)} className={dangerBtn}>
-                        <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                        <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                       </button>
                     </div>
                   </td>
@@ -1042,7 +1107,10 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
         </div>
         {!isAdmin && (
           <p className="mt-3 text-[11px] text-stone-500">
-            L'affichage des clés publiques est réservé aux administrateurs OIDC.
+            {t(
+              "L'affichage des clés publiques est réservé aux administrateurs OIDC.",
+              'Public key display is restricted to OIDC administrators.'
+            )}
           </p>
         )}
       </div>
@@ -1061,7 +1129,9 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                 <KeyRound className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-semibold text-stone-100">Clé publique — {viewedKey.name}</h3>
+                <h3 className="font-semibold text-stone-100">
+                  {t('Clé publique — {name}', 'Public key — {name}', { name: viewedKey.name })}
+                </h3>
                 <p className="truncate font-mono text-[11px] text-stone-500">
                   {viewedKey.fingerprint}
                 </p>
@@ -1069,7 +1139,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
               <button
                 onClick={() => setViewedKey(null)}
                 className="ml-auto text-stone-400 transition-colors hover:text-white"
-                aria-label="Fermer"
+                aria-label={t('Fermer', 'Close')}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1077,21 +1147,26 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
 
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <p className="mb-3 text-xs text-stone-400">
-                Ajoutez cette clé dans <code className="font-mono">~/.ssh/authorized_keys</code> de
-                l'utilisateur cible sur l'hôte.
+                {t('Ajoutez cette clé dans', 'Add this key to')}{' '}
+                <code className="font-mono">~/.ssh/authorized_keys</code>{' '}
+                {t(
+                  "de l'utilisateur cible sur l'hôte.",
+                  'for the target user on the host.'
+                )}
               </p>
               <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[#2E2A27] bg-[#121110] p-3 font-mono text-xs text-stone-200">
                 {viewedKey.publicKey}
               </pre>
               <p className="mt-3 text-[11px] text-stone-500">
-                Empreinte SHA256 : <span className="font-mono">{viewedKey.fingerprint}</span>
+                {t('Empreinte SHA256 :', 'SHA256 fingerprint:')}{' '}
+                <span className="font-mono">{viewedKey.fingerprint}</span>
               </p>
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#2E2A27] p-4">
               <CopyButton text={viewedKey.publicKey} />
               <button onClick={downloadKey} className={primaryBtn} type="button">
-                <Download className="w-4 h-4" /> Télécharger .pub
+                <Download className="w-4 h-4" /> {t('Télécharger .pub', 'Download .pub')}
               </button>
             </div>
           </div>
@@ -1114,6 +1189,7 @@ interface AiConfig {
 export function AiSettings() {
   const [config, setConfig] = useState<AiConfig | null>(null);
   const [loading, setLoading] = useState(false);
+  const { t } = useI18n();
 
   const load = async () => {
     setLoading(true);
@@ -1135,17 +1211,20 @@ export function AiSettings() {
         <div className="flex items-center justify-between mb-4">
           <SectionTitle
             icon={Bot}
-            title="Worker IA & Ops"
-            subtitle="État du worker local qui génère les stacks Compose et diagnostique les régressions."
+            title={t('Worker IA & Ops', 'AI & Ops worker')}
+            subtitle={t(
+              'État du worker local qui génère les stacks Compose et diagnostique les régressions.',
+              'Status of the local worker that generates Compose stacks and diagnoses regressions.'
+            )}
           />
           <button onClick={load} className={ghostBtn} type="button" disabled={loading}>
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Tester
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {t('Tester', 'Test')}
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
-            <p className="text-xs text-stone-500 mb-1">État du worker</p>
+            <p className="text-xs text-stone-500 mb-1">{t('État du worker', 'Worker status')}</p>
             {config ? (
               <span
                 className={`inline-flex items-center gap-2 px-2 py-0.5 rounded-full text-xs ${
@@ -1159,18 +1238,20 @@ export function AiSettings() {
                     config.worker_online ? 'bg-emerald-500' : 'bg-red-500'
                   }`}
                 />
-                {config.worker_online ? 'en ligne' : 'hors ligne'}
+                {config.worker_online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
               </span>
             ) : (
               <span className="text-xs text-stone-500">—</span>
             )}
           </div>
           <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
-            <p className="text-xs text-stone-500 mb-1">Modèle</p>
+            <p className="text-xs text-stone-500 mb-1">{t('Modèle', 'Model')}</p>
             <p className="font-mono text-sm text-stone-200">{config?.model || '—'}</p>
           </div>
           <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4 sm:col-span-2">
-            <p className="text-xs text-stone-500 mb-1">Endpoint du modèle (base URL)</p>
+            <p className="text-xs text-stone-500 mb-1">
+              {t('Endpoint du modèle (base URL)', 'Model endpoint (base URL)')}
+            </p>
             <p className="font-mono text-xs text-stone-300 break-all">{config?.base_url || '—'}</p>
           </div>
         </div>
@@ -1178,10 +1259,16 @@ export function AiSettings() {
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-500" />
           <p>
-            La configuration du worker IA (modèle, endpoint, clé API) se définit via les variables
-            d'environnement du conteneur : <code className="font-mono">AI_BASE_URL</code>,{' '}
-            <code className="font-mono">AI_MODEL</code>, <code className="font-mono">AI_API_KEY</code>.
-            Modifiez ces variables puis redémarrez le conteneur pour les appliquer.
+            {t(
+              "La configuration du worker IA (modèle, endpoint, clé API) se définit via les variables d'environnement du conteneur :",
+              'The AI worker configuration (model, endpoint, API key) is set through the container environment variables:'
+            )}{' '}
+            <code className="font-mono">AI_BASE_URL</code>,{' '}
+            <code className="font-mono">AI_MODEL</code>, <code className="font-mono">AI_API_KEY</code>.{' '}
+            {t(
+              'Modifiez ces variables puis redémarrez le conteneur pour les appliquer.',
+              'Change these variables then restart the container to apply them.'
+            )}
           </p>
         </div>
       </div>

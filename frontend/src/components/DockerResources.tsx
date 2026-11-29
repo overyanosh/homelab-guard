@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Layers,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
 const inputCls =
@@ -25,8 +26,8 @@ const dangerBtn =
 const tableHead = 'border-b border-[#2E2A27] text-stone-400';
 
 export function formatBytes(n: number): string {
-  if (!n || n < 0) return '0 o';
-  const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
+  if (!n || n < 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let i = 0;
   let v = n;
   while (v >= 1024 && i < units.length - 1) {
@@ -80,6 +81,7 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { t } = useI18n();
 
   const load = useCallback(async () => {
     try {
@@ -98,11 +100,18 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
   const cleanAll = async () => {
     if (
       !confirm(
-        'Récupérer l\'espace disque ?\n\n' +
-          '• Images non utilisées supprimées\n' +
-          '• Volumes non montés supprimés\n' +
-          '• Cache de build supprimé (si le moteur le gère)\n\n' +
-          'Les conteneurs en cours ne sont pas touchés.'
+        t(
+          "Récupérer l'espace disque ?\n\n" +
+            '• Images non utilisées supprimées\n' +
+            '• Volumes non montés supprimés\n' +
+            '• Cache de build supprimé (si le moteur le gère)\n\n' +
+            'Les conteneurs en cours ne sont pas touchés.',
+          'Reclaim disk space?\n\n' +
+            '• Unused images will be removed\n' +
+            '• Unmounted volumes will be removed\n' +
+            '• Build cache will be cleared (if supported)\n\n' +
+            'Running containers are left untouched.'
+        )
       )
     )
       return;
@@ -130,7 +139,10 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
         const data = await cache.json();
         if (data.supported === false) {
           setSuccess(
-            `Nettoyage terminé — ${formatBytes(reclaimed)} récupérés. ${data.message || ''}`.trim()
+            t(
+              `Nettoyage terminé — ${formatBytes(reclaimed)} récupérés. ${data.message || ''}`,
+              `Cleanup complete — ${formatBytes(reclaimed)} reclaimed. ${data.message || ''}`
+            ).trim()
           );
           await load();
           return;
@@ -138,8 +150,12 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
         reclaimed += data.space_reclaimed || 0;
       }
       setSuccess(
-        `Nettoyage terminé — ${imagesCount} image(s) et ${volumesCount} volume(s) supprimés, ` +
-          `${formatBytes(reclaimed)} récupérés.`
+        t(
+          `Nettoyage terminé — ${imagesCount} image(s) et ${volumesCount} volume(s) supprimés, ` +
+            `${formatBytes(reclaimed)} récupérés.`,
+          `Cleanup complete — ${imagesCount} image(s) and ${volumesCount} volume(s) removed, ` +
+            `${formatBytes(reclaimed)} reclaimed.`
+        )
       );
       await load();
     } catch (err) {
@@ -150,10 +166,37 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
   };
 
   const stats = [
-    { icon: Layers, label: 'Images', value: usage?.images_size ?? 0, sub: `${formatBytes(usage?.images_reclaim ?? 0)} récupérables` },
-    { icon: HardDrive, label: 'Conteneurs', value: usage?.containers_size ?? 0, sub: `${usage?.containers_count ?? 0} conteneur(s)` },
-    { icon: Database, label: 'Volumes', value: usage?.volumes_size ?? 0, sub: `${formatBytes(usage?.volumes_reclaim ?? 0)} récupérables` },
-    { icon: RefreshCw, label: 'Cache de build', value: usage?.build_cache_size ?? 0, sub: `${usage?.build_cache_count ?? 0} entrée(s)` },
+    {
+      icon: Layers,
+      label: t('Images', 'Images'),
+      value: usage?.images_size ?? 0,
+      sub: t('{size} récupérables', '{size} reclaimable', {
+        size: formatBytes(usage?.images_reclaim ?? 0),
+      }),
+    },
+    {
+      icon: HardDrive,
+      label: t('Conteneurs', 'Containers'),
+      value: usage?.containers_size ?? 0,
+      sub: t('{n} conteneur(s)', '{n} container(s)', { n: usage?.containers_count ?? 0 }),
+    },
+    {
+      icon: Database,
+      label: t('Volumes', 'Volumes'),
+      value: usage?.volumes_size ?? 0,
+      sub: t('{size} récupérables', '{size} reclaimable', {
+        size: formatBytes(usage?.volumes_reclaim ?? 0),
+      }),
+    },
+    {
+      icon: RefreshCw,
+      label: t('Cache de build', 'Build cache'),
+      value: usage?.build_cache_size ?? 0,
+      sub:
+        (usage?.build_cache_count ?? 0) === 1
+          ? t('1 entrée', '1 entry')
+          : t('{n} entrées', '{n} entries', { n: usage?.build_cache_count ?? 0 }),
+    },
   ];
 
   return (
@@ -161,23 +204,26 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <HardDrive className="w-4 h-4 text-orange-500" />
-          <h2 className="text-sm font-semibold">Espace disque</h2>
+          <h2 className="text-sm font-semibold">{t('Espace disque', 'Disk usage')}</h2>
           {usage && usage.total_reclaim > 0 && (
             <span className="px-2 py-0.5 rounded-full text-[10px] bg-orange-500/15 text-orange-400">
-              {formatBytes(usage.total_reclaim)} récupérables
+              {t('{size} récupérables', '{size} reclaimable', {
+                size: formatBytes(usage.total_reclaim),
+              })}
             </span>
           )}
         </div>
         <div className="flex items-center gap-2">
           <button onClick={load} className={ghostBtn} type="button">
-            <RefreshCw className="w-4 h-4" /> Actualiser
+            <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
           <button
             onClick={cleanAll}
             disabled={busy}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors"
           >
-            <Trash2 className="w-4 h-4" /> {busy ? 'Nettoyage...' : "Récupérer l'espace"}
+            <Trash2 className="w-4 h-4" />{' '}
+            {busy ? t('Nettoyage...', 'Cleaning...') : t("Récupérer l'espace", 'Reclaim space')}
           </button>
         </div>
       </div>
@@ -222,6 +268,7 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { t } = useI18n();
 
   const load = useCallback(async () => {
     const res = await fetch(`${base}/networks`, { cache: 'no-store' });
@@ -248,7 +295,9 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
         setError(await res.text());
         return;
       }
-      setSuccess(`Réseau « ${form.name} » créé.`);
+      setSuccess(
+        t(`Réseau « ${form.name} » créé.`, `Network “${form.name}” created.`)
+      );
       setForm({ name: '', driver: 'bridge', internal: false, subnet: '' });
       await load();
       onChanged();
@@ -258,7 +307,7 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
   };
 
   const remove = async (n: NetworkItem) => {
-    if (!confirm(`Supprimer le réseau « ${n.name} » ?`)) return;
+    if (!confirm(t(`Supprimer le réseau « ${n.name} » ?`, `Remove network “${n.name}”?`))) return;
     setError(null);
     setSuccess(null);
     const res = await fetch(`${base}/networks/${n.id}`, { method: 'DELETE' });
@@ -266,13 +315,13 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
       setError(await res.text());
       return;
     }
-    setSuccess(`Réseau « ${n.name} » supprimé.`);
+    setSuccess(t(`Réseau « ${n.name} » supprimé.`, `Network “${n.name}” removed.`));
     await load();
     onChanged();
   };
 
   const prune = async () => {
-    if (!confirm('Supprimer tous les réseaux non utilisés ?')) return;
+    if (!confirm(t('Supprimer tous les réseaux non utilisés ?', 'Remove all unused networks?'))) return;
     setError(null);
     setSuccess(null);
     const res = await fetch(`${base}/networks/prune`, { method: 'POST' });
@@ -283,8 +332,11 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
     const data = await res.json();
     setSuccess(
       data.deleted?.length
-        ? `${data.deleted.length} réseau(x) supprimé(s) : ${data.deleted.join(', ')}`
-        : 'Aucun réseau inutilisé à supprimer.'
+        ? t(
+            `${data.deleted.length} réseau(x) supprimé(s) : ${data.deleted.join(', ')}`,
+            `${data.deleted.length} network(s) removed: ${data.deleted.join(', ')}`
+          )
+        : t('Aucun réseau inutilisé à supprimer.', 'No unused network to remove.')
     );
     await load();
     onChanged();
@@ -295,20 +347,20 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
       <div className={cardCls}>
         <div className="flex items-center gap-2 mb-4">
           <Network className="w-4 h-4 text-orange-500" />
-          <h2 className="text-sm font-semibold">Nouveau réseau</h2>
+          <h2 className="text-sm font-semibold">{t('Nouveau réseau', 'New network')}</h2>
         </div>
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className={labelCls}>Nom</label>
+            <label className={labelCls}>{t('Nom', 'Name')}</label>
             <input
               className={inputCls}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="ex: backend-net"
+              placeholder={t('ex: backend-net', 'e.g. backend-net')}
             />
           </div>
           <div>
-            <label className={labelCls}>Driver</label>
+            <label className={labelCls}>{t('Driver', 'Driver')}</label>
             <select
               className={inputCls}
               value={form.driver}
@@ -321,7 +373,7 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
             </select>
           </div>
           <div>
-            <label className={labelCls}>Sous-réseau (optionnel)</label>
+            <label className={labelCls}>{t('Sous-réseau (optionnel)', 'Subnet (optional)')}</label>
             <input
               className={inputCls}
               value={form.subnet}
@@ -336,11 +388,12 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
               onChange={(e) => setForm({ ...form, internal: e.target.checked })}
               className="accent-orange-500"
             />
-            Réseau interne
+            {t('Réseau interne', 'Internal network')}
           </label>
           <div className="md:col-span-4">
             <button type="submit" disabled={loading || !form.name.trim()} className={primaryBtn}>
-              <Plus className="w-4 h-4" /> {loading ? 'Création...' : 'Créer le réseau'}
+              <Plus className="w-4 h-4" />{' '}
+              {loading ? t('Création...', 'Creating...') : t('Créer le réseau', 'Create network')}
             </button>
           </div>
         </form>
@@ -350,16 +403,18 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
 
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold">Réseaux ({networks.length})</h2>
+          <h2 className="text-sm font-semibold">
+            {t('Réseaux ({n})', 'Networks ({n})', { n: networks.length })}
+          </h2>
           <div className="flex items-center gap-2">
             <button onClick={load} className={ghostBtn} type="button">
-              <RefreshCw className="w-4 h-4" /> Actualiser
+              <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
             </button>
             <button
               onClick={prune}
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium transition-colors"
             >
-              <Trash2 className="w-4 h-4" /> Supprimer les inutilisés
+              <Trash2 className="w-4 h-4" /> {t('Supprimer les inutilisés', 'Remove unused')}
             </button>
           </div>
         </div>
@@ -367,19 +422,19 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
           <table className="w-full text-left text-sm">
             <thead className={tableHead}>
               <tr>
-                <th className="p-3">Nom</th>
-                <th className="p-3">Driver</th>
-                <th className="p-3">Portée</th>
-                <th className="p-3">Conteneurs</th>
-                <th className="p-3">État</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('Nom', 'Name')}</th>
+                <th className="p-3">{t('Driver', 'Driver')}</th>
+                <th className="p-3">{t('Portée', 'Scope')}</th>
+                <th className="p-3">{t('Conteneurs', 'Containers')}</th>
+                <th className="p-3">{t('État', 'State')}</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
               {networks.length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
-                    Aucun réseau.
+                    {t('Aucun réseau.', 'No network.')}
                   </td>
                 </tr>
               )}
@@ -389,12 +444,12 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
                     {n.name}
                     {n.internal && (
                       <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-[#2E2A27] text-stone-400">
-                        interne
+                        {t('interne', 'internal')}
                       </span>
                     )}
                     {n.virtual && (
                       <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-orange-500/15 text-orange-400">
-                        mode réseau
+                        {t('mode réseau', 'network mode')}
                       </span>
                     )}
                   </td>
@@ -420,7 +475,7 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
                           : 'bg-[#2E2A27] text-stone-400'
                       }`}
                     >
-                      {n.in_use ? 'utilisé' : 'inutilisé'}
+                      {n.in_use ? t('utilisé', 'in use') : t('inutilisé', 'unused')}
                     </span>
                   </td>
                   <td className="p-3 text-right">
@@ -429,14 +484,14 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
                       disabled={n.in_use || n.virtual}
                       title={
                         n.virtual
-                          ? 'Mode réseau (non supprimable)'
+                          ? t('Mode réseau (non supprimable)', 'Network mode (cannot be removed)')
                           : n.in_use
-                          ? 'Réseau utilisé par un conteneur'
-                          : 'Supprimer'
+                          ? t('Réseau utilisé par un conteneur', 'Network used by a container')
+                          : t('Supprimer', 'Remove')
                       }
                       className={dangerBtn}
                     >
-                      <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                      <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                     </button>
                   </td>
                 </tr>
@@ -470,6 +525,7 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { t } = useI18n();
 
   const load = useCallback(async () => {
     const res = await fetch(`${base}/images`, { cache: 'no-store' });
@@ -483,7 +539,15 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
 
   const remove = async (img: ImageItem) => {
     const label = img.tags?.filter((t) => t !== '<none>:<none>').join(', ') || img.short_id;
-    if (!confirm(`Supprimer l'image « ${label} » (${formatBytes(img.size)}) ?`)) return;
+    if (
+      !confirm(
+        t(
+          `Supprimer l'image « ${label} » (${formatBytes(img.size)}) ?`,
+          `Remove image “${label}” (${formatBytes(img.size)})?`
+        )
+      )
+    )
+      return;
     setError(null);
     setSuccess(null);
     const res = await fetch(`${base}/images/${encodeURIComponent(img.id)}`, { method: 'DELETE' });
@@ -491,13 +555,21 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
       setError(await res.text());
       return;
     }
-    setSuccess(`Image ${img.short_id} supprimée.`);
+    setSuccess(t(`Image ${img.short_id} supprimée.`, `Image ${img.short_id} removed.`));
     await load();
     onChanged();
   };
 
   const prune = async () => {
-    if (!confirm('Supprimer toutes les images non utilisées (y compris intermédiaires) ?')) return;
+    if (
+      !confirm(
+        t(
+          'Supprimer toutes les images non utilisées (y compris intermédiaires) ?',
+          'Remove all unused images (including intermediate layers)?'
+        )
+      )
+    )
+      return;
     setBusy(true);
     setError(null);
     setSuccess(null);
@@ -510,8 +582,15 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
     const data = await res.json();
     setSuccess(
       data.deleted?.length
-        ? `${data.deleted.length} image(s) supprimée(s) — ${formatBytes(data.space_reclaimed || 0)} libérés.`
-        : 'Aucune image inutilisée à supprimer.'
+        ? t(
+            `${data.deleted.length} image(s) supprimée(s) — ${formatBytes(
+              data.space_reclaimed || 0
+            )} libérés.`,
+            `${data.deleted.length} image(s) removed — ${formatBytes(
+              data.space_reclaimed || 0
+            )} reclaimed.`
+          )
+        : t('Aucune image inutilisée à supprimer.', 'No unused image to remove.')
     );
     await load();
     onChanged();
@@ -527,9 +606,14 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-orange-500" />
-          <h2 className="text-sm font-semibold">Images ({images.length})</h2>
+          <h2 className="text-sm font-semibold">
+            {t('Images ({n})', 'Images ({n})', { n: images.length })}
+          </h2>
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#2E2A27] text-stone-300">
-            {unused.length} inutilisée(s) · {formatBytes(unusedSize)}
+            {t('{n} inutilisée(s) · {size}', '{n} unused · {size}', {
+              n: unused.length,
+              size: formatBytes(unusedSize),
+            })}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -540,17 +624,18 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
               onChange={(e) => setOnlyUnused(e.target.checked)}
               className="accent-orange-500"
             />
-            Inutilisées seulement
+            {t('Inutilisées seulement', 'Unused only')}
           </label>
           <button onClick={load} className={ghostBtn} type="button">
-            <RefreshCw className="w-4 h-4" /> Actualiser
+            <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
           <button
             onClick={prune}
             disabled={busy || unused.length === 0}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium disabled:opacity-40 transition-colors"
           >
-            <Trash2 className="w-4 h-4" /> {busy ? 'Suppression...' : 'Supprimer les inutilisées'}
+            <Trash2 className="w-4 h-4" />{' '}
+            {busy ? t('Suppression...', 'Removing...') : t('Supprimer les inutilisées', 'Remove unused')}
           </button>
         </div>
       </div>
@@ -559,12 +644,12 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
         <table className="w-full text-left text-sm">
           <thead className={tableHead}>
             <tr>
-              <th className="p-3">Image</th>
+              <th className="p-3">{t('Image', 'Image')}</th>
               <th className="p-3">ID</th>
-              <th className="p-3">Taille</th>
-              <th className="p-3">Créée</th>
-              <th className="p-3">Utilisation</th>
-              <th className="p-3 text-right">Actions</th>
+              <th className="p-3">{t('Taille', 'Size')}</th>
+              <th className="p-3">{t('Créée', 'Created')}</th>
+              <th className="p-3">{t('Utilisation', 'Usage')}</th>
+              <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#2E2A27]/60">
@@ -572,8 +657,11 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
               <tr>
                 <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
                   {onlyUnused && images.length > 0
-                    ? `Aucune image inutilisée — ${images.length} image(s) active(s) conservée(s).`
-                    : 'Aucune image.'}
+                    ? t(
+                        `Aucune image inutilisée — ${images.length} image(s) active(s) conservée(s).`,
+                        `No unused image — ${images.length} active image(s) kept.`
+                      )
+                    : t('Aucune image.', 'No image.')}
                 </td>
               </tr>
             )}
@@ -602,7 +690,7 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
                           : 'bg-[#2E2A27] text-stone-400'
                       }`}
                     >
-                      {img.in_use ? 'utilisée' : 'inutilisée'}
+                      {img.in_use ? t('utilisée', 'in use') : t('inutilisée', 'unused')}
                     </span>
                   </td>
                   <td className="p-3 text-right">
@@ -611,12 +699,15 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
                       disabled={img.in_use}
                       title={
                         img.in_use
-                          ? 'Image utilisée par un conteneur — supprimez d’abord le conteneur'
-                          : 'Supprimer'
+                          ? t(
+                              'Image utilisée par un conteneur — supprimez d’abord le conteneur',
+                              'Image used by a container — remove the container first'
+                            )
+                          : t('Supprimer', 'Remove')
                       }
                       className={dangerBtn}
                     >
-                      <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                      <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                     </button>
                   </td>
                 </tr>
@@ -652,6 +743,7 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { t } = useI18n();
 
   const load = useCallback(async () => {
     const res = await fetch(`${base}/volumes`, { cache: 'no-store' });
@@ -678,7 +770,7 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
         setError(await res.text());
         return;
       }
-      setSuccess(`Volume « ${name} » créé.`);
+      setSuccess(t(`Volume « ${name} » créé.`, `Volume “${name}” created.`));
       setName('');
       await load();
       onChanged();
@@ -688,7 +780,15 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
   };
 
   const remove = async (v: VolumeItem) => {
-    if (!confirm(`Supprimer le volume « ${v.name} » (${formatBytes(v.size)}) ?\nLes données seront perdues.`)) return;
+    if (
+      !confirm(
+        t(
+          `Supprimer le volume « ${v.name} » (${formatBytes(v.size)}) ?\nLes données seront perdues.`,
+          `Remove volume “${v.name}” (${formatBytes(v.size)})?\nData will be lost.`
+        )
+      )
+    )
+      return;
     setError(null);
     setSuccess(null);
     const res = await fetch(`${base}/volumes/${encodeURIComponent(v.name)}?force=true`, {
@@ -698,13 +798,21 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
       setError(await res.text());
       return;
     }
-    setSuccess(`Volume « ${v.name} » supprimé.`);
+    setSuccess(t(`Volume « ${v.name} » supprimé.`, `Volume “${v.name}” removed.`));
     await load();
     onChanged();
   };
 
   const prune = async () => {
-    if (!confirm('Supprimer tous les volumes non utilisés ? Les données seront perdues.')) return;
+    if (
+      !confirm(
+        t(
+          'Supprimer tous les volumes non utilisés ? Les données seront perdues.',
+          'Remove all unused volumes? Data will be lost.'
+        )
+      )
+    )
+      return;
     setBusy(true);
     setError(null);
     setSuccess(null);
@@ -717,8 +825,15 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
     const data = await res.json();
     setSuccess(
       data.deleted?.length
-        ? `${data.deleted.length} volume(s) supprimé(s) — ${formatBytes(data.space_reclaimed || 0)} libérés.`
-        : 'Aucun volume inutilisé à supprimer.'
+        ? t(
+            `${data.deleted.length} volume(s) supprimé(s) — ${formatBytes(
+              data.space_reclaimed || 0
+            )} libérés.`,
+            `${data.deleted.length} volume(s) removed — ${formatBytes(
+              data.space_reclaimed || 0
+            )} reclaimed.`
+          )
+        : t('Aucun volume inutilisé à supprimer.', 'No unused volume to remove.')
     );
     await load();
     onChanged();
@@ -733,20 +848,20 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
       <div className={cardCls}>
         <div className="flex items-center gap-2 mb-4">
           <Database className="w-4 h-4 text-orange-500" />
-          <h2 className="text-sm font-semibold">Nouveau volume</h2>
+          <h2 className="text-sm font-semibold">{t('Nouveau volume', 'New volume')}</h2>
         </div>
         <form onSubmit={create} className="flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[220px]">
-            <label className={labelCls}>Nom</label>
+            <label className={labelCls}>{t('Nom', 'Name')}</label>
             <input
               className={inputCls}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="ex: app-data"
+              placeholder={t('ex: app-data', 'e.g. app-data')}
             />
           </div>
           <button type="submit" disabled={busy || !name.trim()} className={primaryBtn}>
-            <Plus className="w-4 h-4" /> Créer le volume
+            <Plus className="w-4 h-4" /> {t('Créer le volume', 'Create volume')}
           </button>
         </form>
         {error && <ErrorNote message={error} onClose={() => setError(null)} />}
@@ -755,21 +870,26 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
       <div className={cardCls}>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold">Volumes ({volumes.length})</h2>
+            <h2 className="text-sm font-semibold">
+              {t('Volumes ({n})', 'Volumes ({n})', { n: volumes.length })}
+            </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#2E2A27] text-stone-300">
-              {unused.length} non utilisé(s) · {formatBytes(unusedSize)}
+              {t('{n} non utilisé(s) · {size}', '{n} unused · {size}', {
+                n: unused.length,
+                size: formatBytes(unusedSize),
+              })}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={load} className={ghostBtn} type="button">
-              <RefreshCw className="w-4 h-4" /> Actualiser
+              <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
             </button>
             <button
               onClick={prune}
               disabled={busy || unused.length === 0}
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium disabled:opacity-40 transition-colors"
             >
-              <Trash2 className="w-4 h-4" /> Supprimer les non utilisés
+              <Trash2 className="w-4 h-4" /> {t('Supprimer les non utilisés', 'Remove unused')}
             </button>
           </div>
         </div>
@@ -778,19 +898,19 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
           <table className="w-full text-left text-sm">
             <thead className={tableHead}>
               <tr>
-                <th className="p-3">Nom</th>
-                <th className="p-3">Driver</th>
-                <th className="p-3">Taille</th>
-                <th className="p-3">Montages</th>
-                <th className="p-3">État</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('Nom', 'Name')}</th>
+                <th className="p-3">{t('Driver', 'Driver')}</th>
+                <th className="p-3">{t('Taille', 'Size')}</th>
+                <th className="p-3">{t('Montages', 'Mounts')}</th>
+                <th className="p-3">{t('État', 'State')}</th>
+                <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
               {volumes.length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
-                    Aucun volume.
+                    {t('Aucun volume.', 'No volume.')}
                   </td>
                 </tr>
               )}
@@ -808,17 +928,21 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
                           : 'bg-[#2E2A27] text-stone-400'
                       }`}
                     >
-                      {v.in_use ? 'utilisé' : 'inutilisé'}
+                      {v.in_use ? t('utilisé', 'in use') : t('inutilisé', 'unused')}
                     </span>
                   </td>
                   <td className="p-3 text-right">
                     <button
                       onClick={() => remove(v)}
                       disabled={v.in_use}
-                      title={v.in_use ? 'Volume monté par un conteneur' : 'Supprimer'}
+                      title={
+                        v.in_use
+                          ? t('Volume monté par un conteneur', 'Volume mounted by a container')
+                          : t('Supprimer', 'Remove')
+                      }
                       className={dangerBtn}
                     >
-                      <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                      <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                     </button>
                   </td>
                 </tr>

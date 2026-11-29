@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { useI18n } from '../i18n';
 import '@xterm/xterm/css/xterm.css';
 
 interface SshTerminalProps {
@@ -11,6 +12,7 @@ interface SshTerminalProps {
 }
 
 export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)' }: SshTerminalProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,7 +60,11 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)' 
 
     ws.onopen = () => {
       term.writeln(
-        `\x1b[32m[Homelab Guard]\x1b[0m Connected to ${hostLabel} via encrypted Ed25519 vault...`
+        `\x1b[32m[Homelab Guard]\x1b[0m ` +
+          t(
+            `Connexion à ${hostLabel} via le coffre Ed25519 chiffré…`,
+            `Connected to ${hostLabel} via the encrypted Ed25519 vault…`
+          )
       );
       refit();
     };
@@ -72,7 +78,10 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)' 
     };
 
     ws.onclose = () => {
-      term.writeln('\r\n\x1b[31m[Disconnected]\x1b[0m SSH session closed.');
+      term.writeln(
+        '\r\n\x1b[31m[Disconnected]\x1b[0m ' +
+          t('Session SSH fermée.', 'SSH session closed.')
+      );
     };
 
     // Keyboard input is sent as BINARY frames (text frames are control).

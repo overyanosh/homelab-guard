@@ -1,3 +1,22 @@
+## Version 0.9.45 (2026-11-29) — interface FR / EN
+
+### 🌍 Localisation de l'interface (français + anglais)
+
+- Moteur i18n léger basé sur un contexte React, sans dépendance lourde.
+- Sélecteur **FR / EN** dans la barre latérale et sur la page de connexion.
+- Langue par défaut : préférence enregistrée (`localStorage` `hg.lang`), sinon
+  langue du navigateur (`fr` si français, `en` sinon) ; `<html lang>` synchronisé.
+- Traduction de l'interface : navigation, tableau des conteneurs, actions et
+  confirmations, modales (logs, compose, création), ressources Docker
+  (réseaux/images/volumes/espace disque), stacks, réglages (agents, types
+  critiques, Proxmox, bastion SSH, worker IA), page de connexion et écran
+  d'erreur.
+- Les **messages renvoyés par l'API** restent en français dans cette phase
+  (validation compose, erreurs agents, SSH, etc.) ; ils seront localisés dans
+  une phase ultérieure.
+- Unités de taille harmonisées (`B/KB/MB/GB/TB`) pour être lisibles dans les
+  deux langues.
+
 ## Version 0.9.44 (2026-11-29) — clé publique SSH (admin)
 
 ### 🔑 Réaffichage admin de la clé publique du bastion

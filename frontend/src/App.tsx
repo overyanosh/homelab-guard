@@ -50,6 +50,8 @@ import {
 import { StacksPanel, StackEditor } from './components/Stacks';
 import { CodeEditor } from './components/CodeEditor';
 import { LoginPage } from './components/LoginPage';
+import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { useI18n } from './i18n';
 
 type Tab = 'docker' | 'proxmox' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
@@ -131,21 +133,22 @@ interface SshHost {
   username: string;
 }
 
-const NAV: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: 'docker', label: 'Podman, Docker & Swarm', icon: Box },
-  { id: 'proxmox', label: 'Proxmox VE', icon: Server },
-  { id: 'ssh', label: 'Bastion SSH', icon: TermIcon },
-  { id: 'ai', label: 'Agent IA Ops', icon: Bot },
+const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
+  { id: 'docker', fr: 'Podman, Docker & Swarm', en: 'Podman, Docker & Swarm', icon: Box },
+  { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
+  { id: 'ssh', fr: 'Bastion SSH', en: 'SSH bastion', icon: TermIcon },
+  { id: 'ai', fr: 'Agent IA Ops', en: 'AI Ops agent', icon: Bot },
 ];
 
-const SETTINGS_LABEL: Record<Tab, string> = {
-  docker: 'Podman, Docker & Swarm',
-  proxmox: 'Proxmox VE',
-  ssh: 'Bastion SSH',
-  ai: 'Agent IA & Ops',
+const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
+  docker: { fr: 'Podman, Docker & Swarm', en: 'Podman, Docker & Swarm' },
+  proxmox: { fr: 'Proxmox VE', en: 'Proxmox VE' },
+  ssh: { fr: 'Bastion SSH', en: 'SSH bastion' },
+  ai: { fr: 'Agent IA & Ops', en: 'AI & Ops agent' },
 };
 
 export default function App() {
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('docker');
   const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
   const [dockerTab, setDockerTab] = useState<DockerTab>('containers');
@@ -258,13 +261,23 @@ export default function App() {
   // services. The backend independently enforces the confirmation header.
   const confirmCriticalAction = (name: string, verb: string, requireExactName = false): boolean => {
     const ok = confirm(
-      `⚠ SERVICE CRITIQUE\n\n« ${name} » est marqué guard.critical=true : son interruption ` +
-        `peut impacter toute l'infrastructure (DNS, proxy, authentification…).\n\n` +
-        `Confirmer : ${verb} ?`
+      t(
+        `⚠ SERVICE CRITIQUE\n\n« ${name} » est marqué guard.critical=true : son interruption ` +
+          `peut impacter toute l'infrastructure (DNS, proxy, authentification…).\n\n` +
+          `Confirmer : ${verb} ?`,
+        `⚠ CRITICAL SERVICE\n\n“${name}” is labelled guard.critical=true: interrupting it ` +
+          `may affect the whole infrastructure (DNS, proxy, authentication…).\n\n` +
+          `Confirm: ${verb}?`
+      )
     );
     if (!ok) return false;
     if (!requireExactName) return true;
-    const typed = prompt(`Sécurité renforcée : tapez le nom exact « ${name} » pour confirmer.`);
+    const typed = prompt(
+      t(
+        `Sécurité renforcée : tapez le nom exact « ${name} » pour confirmer.`,
+        `Enhanced security: type the exact name “${name}” to confirm.`
+      )
+    );
     return typed === name;
   };
 
@@ -353,7 +366,7 @@ export default function App() {
           setRemoteContainers(data);
         } else {
           setRemoteContainers([]);
-          setRemoteError(data?.error || 'réponse inattendue de l\'agent');
+          setRemoteError(data?.error || t("réponse inattendue de l'agent", 'unexpected agent response'));
         }
       } else {
         setRemoteContainers([]);
@@ -500,7 +513,7 @@ export default function App() {
           const parsed = JSON.parse(text);
           if (parsed && Array.isArray(parsed.errors)) {
             setValidation(parsed);
-            setCreateMsg('Compose invalide — corrigez les erreurs signalées.');
+            setCreateMsg(t('Compose invalide — corrigez les erreurs signalées.', 'Invalid compose — fix the reported errors.'));
           } else {
             setCreateMsg(parsed.message || text);
           }
@@ -639,7 +652,7 @@ export default function App() {
         setComposeSource('stored');
         setComposeEnvExists(Boolean(data.env_exists));
         if (!data.env_exists) setComposeTab('compose');
-        setComposeMsg('Enregistré.');
+        setComposeMsg(t('Enregistré.', 'Saved.'));
       } else {
         setComposeMsg(await res.text());
       }
@@ -654,15 +667,26 @@ export default function App() {
     const item = findContainer(composeContainerId);
     const targetName = (item?.names[0] || composeService).replace(/^\//, '');
     const critical = Boolean(item?.guard?.critical);
-    if (critical && !confirmCriticalAction(targetName, 'recréer ce conteneur depuis le compose')) {
+    if (
+      critical &&
+      !confirmCriticalAction(
+        targetName,
+        t('recréer ce conteneur depuis le compose', 'recreate this container from the compose')
+      )
+    ) {
       return;
     }
     if (
       !critical &&
       !confirm(
-        `Recréer le conteneur « ${composeService} » à partir de ce compose ?\n\n` +
-          `Le conteneur actuel sera conservé en sauvegarde et restauré automatiquement ` +
-          `si le nouveau ne démarre pas ou devient unhealthy.`
+        t(
+          `Recréer le conteneur « ${composeService} » à partir de ce compose ?\n\n` +
+            `Le conteneur actuel sera conservé en sauvegarde et restauré automatiquement ` +
+            `si le nouveau ne démarre pas ou devient unhealthy.`,
+          `Recreate container “${composeService}” from this compose?\n\n` +
+            `The current container will be kept as a backup and restored automatically ` +
+            `if the new one fails to start or becomes unhealthy.`
+        )
       )
     ) {
       return;
@@ -686,7 +710,7 @@ export default function App() {
         const data = await res.json();
         setComposeApplyResult(data);
         setComposeSource('stored');
-        if (data.status === 'applied') setComposeMsg('Appliqué avec succès.');
+        if (data.status === 'applied') setComposeMsg(t('Appliqué avec succès.', 'Applied successfully.'));
         loadDocker();
       } else {
         const text = await res.text();
@@ -694,7 +718,7 @@ export default function App() {
           const parsed = JSON.parse(text);
           if (parsed && Array.isArray(parsed.errors)) {
             setComposeValidation(parsed);
-            setComposeMsg('Compose invalide — corrigez les erreurs signalées.');
+            setComposeMsg(t('Compose invalide — corrigez les erreurs signalées.', 'Invalid compose — fix the reported errors.'));
           } else {
             setComposeMsg(parsed.message || text);
           }
@@ -805,7 +829,10 @@ export default function App() {
     const name = (item?.names[0] || id).replace(/^\//, '');
     const disruptive = action !== 'start' && action !== 'unpause';
     const critical = Boolean(item?.guard?.critical) && disruptive;
-    if (critical && !confirmCriticalAction(name, action === 'stop' ? 'arrêter' : 'suspendre')) {
+    if (
+      critical &&
+      !confirmCriticalAction(name, action === 'stop' ? t('arrêter', 'stop') : t('suspendre', 'pause'))
+    ) {
       return;
     }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -828,9 +855,21 @@ export default function App() {
     const item = findContainer(id);
     const critical = Boolean(item?.guard?.critical);
     if (critical) {
-      if (!confirmCriticalAction(name, 'supprimer définitivement ce conteneur', true)) return;
+      if (
+        !confirmCriticalAction(
+          name,
+          t('supprimer définitivement ce conteneur', 'permanently delete this container'),
+          true
+        )
+      )
+        return;
     } else if (
-      !confirm(`Supprimer le conteneur « ${name} » ? Cette action est irréversible.`)
+      !confirm(
+        t(
+          `Supprimer le conteneur « ${name} » ? Cette action est irréversible.`,
+          `Remove container “${name}”? This cannot be undone.`
+        )
+      )
     ) {
       return;
     }
@@ -853,11 +892,16 @@ export default function App() {
     const item = findContainer(id);
     const name = (item?.names[0] || id).replace(/^\//, '');
     const critical = Boolean(item?.guard?.critical);
-    if (critical && !confirmCriticalAction(name, 'lancer le Test & Update')) {
+    if (critical && !confirmCriticalAction(name, t('lancer le Test & Update', 'run Test & Update'))) {
       return;
     }
     setLoading(true);
-    setStatusBanner('Exécution du pipeline Sandbox & Non-Régression...');
+    setStatusBanner(
+      t(
+        'Exécution du pipeline Sandbox & Non-Régression...',
+        'Running the Sandbox & Non-Regression pipeline...'
+      )
+    );
     const url =
       selectedNode === 'local'
         ? `/api/docker/containers/${id}/upgrade?force=true`
@@ -869,8 +913,14 @@ export default function App() {
     const data = await res.json();
     setStatusBanner(
       data.status === 'rolled-back'
-        ? `Rollback effectué sur ${data.container_name} — Diagnostic IA : ${data.ai_diagnosis}`
-        : `Résultat (${data.container_name}) : ${data.status}`
+        ? t(
+            `Rollback effectué sur ${data.container_name} — Diagnostic IA : ${data.ai_diagnosis}`,
+            `Rollback completed on ${data.container_name} — AI diagnosis: ${data.ai_diagnosis}`
+          )
+        : t(
+            `Résultat (${data.container_name}) : ${data.status}`,
+            `Result (${data.container_name}): ${data.status}`
+          )
     );
     setLoading(false);
     if (selectedNode === 'local') loadDocker();
@@ -896,7 +946,7 @@ export default function App() {
   if (auth === null) {
     return (
       <div className="min-h-screen bg-[#121110] flex items-center justify-center text-sm text-stone-500">
-        Chargement…
+        {t('Chargement…', 'Loading…')}
       </div>
     );
   }
@@ -915,7 +965,8 @@ export default function App() {
           </span>
         </div>
 
-        {NAV.map(({ id, label, icon: Icon }) => {
+        {NAV.map(({ id, fr, en, icon: Icon }) => {
+          const label = t(fr, en);
           const activeMain = tab === id && settingsTab === null;
           const activeSettings = settingsTab === id;
           return (
@@ -938,8 +989,8 @@ export default function App() {
               </button>
               <button
                 onClick={() => openSettings(id)}
-                title={`Réglages — ${label}`}
-                aria-label={`Réglages ${label}`}
+                title={t(`Réglages — ${label}`, `Settings — ${label}`)}
+                aria-label={t(`Réglages ${label}`, `Settings ${label}`)}
                 className={`mr-1 p-2 rounded-md transition-colors ${
                   activeSettings
                     ? 'text-orange-500 bg-orange-500/15'
@@ -953,11 +1004,14 @@ export default function App() {
         })}
 
         <div className="mt-auto pt-3 border-t border-[#2E2A27] text-[10px] text-stone-500 leading-relaxed">
+          <div className="mb-3">
+            <LanguageSwitcher />
+          </div>
           {auth.enabled && auth.authenticated && (
             <div className="mb-2">
               <div className="flex items-center gap-1.5">
                 <span className="truncate text-stone-400" title={auth.email}>
-                  {auth.email || auth.name || 'connecté'}
+                  {auth.email || auth.name || t('connecté', 'signed in')}
                 </span>
                 <span
                   className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wide ${
@@ -967,8 +1021,14 @@ export default function App() {
                   }`}
                   title={
                     auth.admin
-                      ? 'Administrateur — accès en lecture aux fichiers compose/.env'
-                      : `Accès aux fichiers réservé au groupe ${auth.admin_group || 'admin'}`
+                      ? t(
+                          'Administrateur — accès en lecture aux fichiers compose/.env',
+                          'Administrator — read access to compose/.env files'
+                        )
+                      : t(
+                          `Accès aux fichiers réservé au groupe ${auth.admin_group || 'admin'}`,
+                          `File access restricted to the ${auth.admin_group || 'admin'} group`
+                        )
                   }
                 >
                   {auth.admin ? 'admin' : 'user'}
@@ -978,13 +1038,13 @@ export default function App() {
                 onClick={logout}
                 className="mt-1 text-[10px] text-orange-400 hover:text-orange-300 transition-colors"
               >
-                Se déconnecter
+                {t('Se déconnecter', 'Sign out')}
               </button>
             </div>
           )}
           <div>Homelab Guard {serverVersion?.version ? `v${serverVersion.version}` : ''}</div>
           <div className="truncate font-mono text-stone-600" title={serverVersion?.asset}>
-            {serverVersion?.asset || 'bundle inconnu'}
+            {serverVersion?.asset || t('bundle inconnu', 'unknown bundle')}
           </div>
         </div>
       </aside>
@@ -993,9 +1053,12 @@ export default function App() {
         {staleBundle && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-orange-500/40 bg-orange-950/30 p-3 text-sm text-orange-200">
             <span>
-              Une nouvelle version de l'interface est disponible (serveur
-              {serverVersion?.version ? ` v${serverVersion.version}` : ''}). Votre navigateur affiche
-              encore l'ancien bundle.
+              {t('Une nouvelle version de l’interface est disponible (serveur', 'A new UI version is available (server')}
+              {serverVersion?.version ? ` v${serverVersion.version}` : ''}
+              {t(
+                '). Votre navigateur affiche encore l’ancien bundle.',
+                '). Your browser is still running the old bundle.'
+              )}
             </span>
             <button
               onClick={() => {
@@ -1005,7 +1068,7 @@ export default function App() {
               }}
               className="px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-500 text-white text-xs font-medium transition-colors"
             >
-              Recharger maintenant
+              {t('Recharger maintenant', 'Reload now')}
             </button>
           </div>
         )}
@@ -1016,7 +1079,7 @@ export default function App() {
               onClick={() => setStatusBanner(null)}
               className="text-xs text-stone-400 hover:text-white ml-4"
             >
-              Fermer
+              {t('Fermer', 'Close')}
             </button>
           </div>
         )}
@@ -1028,10 +1091,13 @@ export default function App() {
                 onClick={() => setSettingsTab(null)}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors"
               >
-                <ArrowLeft className="w-4 h-4" /> Retour
+                <ArrowLeft className="w-4 h-4" /> {t('Retour', 'Back')}
               </button>
               <h1 className="text-xl font-semibold">
-                Réglages — <span className="text-orange-500">{SETTINGS_LABEL[settingsTab]}</span>
+                {t('Réglages', 'Settings')} —{' '}
+                <span className="text-orange-500">
+                  {t(SETTINGS_LABEL[settingsTab].fr, SETTINGS_LABEL[settingsTab].en)}
+                </span>
               </h1>
             </div>
             {settingsTab === 'docker' && <DockerSettings />}
@@ -1049,15 +1115,15 @@ export default function App() {
                     <select
                       value={selectedNode}
                       onChange={(e) => setSelectedNode(e.target.value)}
-                      title="Nœud dont on affiche les conteneurs"
+                      title={t('Nœud dont on affiche les conteneurs', 'Node whose containers are displayed')}
                       className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
                     >
-                      <option value="local">Local Host</option>
+                      <option value="local">{t('Hôte local', 'Local host')}</option>
                       {nodes
                         .filter((n) => !n.name.toLowerCase().includes('local'))
                         .map((n) => (
                           <option key={n.id} value={String(n.id)}>
-                            {n.name} {n.online ? '●' : '(hors ligne)'}
+                            {n.name} {n.online ? '●' : t('(hors ligne)', '(offline)')}
                           </option>
                         ))}
                     </select>
@@ -1066,17 +1132,20 @@ export default function App() {
                         setStackEditing(null);
                         setStackEditorOpen(true);
                       }}
-                      title="Déployer un compose multi-services (stack)"
+                      title={t('Déployer un compose multi-services (stack)', 'Deploy a multi-service compose (stack)')}
                       className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-orange-500/60 text-orange-400 hover:bg-orange-500/15 text-sm font-medium transition-colors"
                     >
                       <Layers className="w-4 h-4" /> Stacks
                     </button>
                     <button
                       onClick={openCreate}
-                      title="Créer un conteneur simple à partir d'un compose (sans IA)"
+                      title={t(
+                        "Créer un conteneur simple à partir d'un compose (sans IA)",
+                        'Create a single container from a compose (without AI)'
+                      )}
                       className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-500 text-white text-sm font-medium transition-colors"
                     >
-                      <Plus className="w-4 h-4" /> Nouveau
+                      <Plus className="w-4 h-4" /> {t('Nouveau', 'New')}
                     </button>
                     <button
                       onClick={() => {
@@ -1085,11 +1154,12 @@ export default function App() {
                       }}
                       className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-sm transition-colors"
                     >
-                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Actualiser
+                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />{' '}
+                      {t('Actualiser', 'Refresh')}
                     </button>
                     <button
                       onClick={() => openSettings('docker')}
-                      title="Réglages Podman, Docker & Swarm"
+                      title={t('Réglages Podman, Docker & Swarm', 'Podman, Docker & Swarm settings')}
                       className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
@@ -1100,13 +1170,13 @@ export default function App() {
                 <nav className="flex flex-wrap items-center gap-1 mb-6 border-b border-[#2E2A27]">
                   {(
                     [
-                      { id: 'containers', label: 'Conteneurs', icon: Box },
-                      { id: 'stacks', label: 'Stacks', icon: Layers },
-                      { id: 'networks', label: 'Réseaux', icon: Network },
-                      { id: 'images', label: 'Images', icon: Layers },
-                      { id: 'volumes', label: 'Volumes', icon: Database },
-                    ] as { id: DockerTab; label: string; icon: LucideIcon }[]
-                  ).map(({ id, label, icon: Icon }) => (
+                      { id: 'containers', fr: 'Conteneurs', en: 'Containers', icon: Box },
+                      { id: 'stacks', fr: 'Stacks', en: 'Stacks', icon: Layers },
+                      { id: 'networks', fr: 'Réseaux', en: 'Networks', icon: Network },
+                      { id: 'images', fr: 'Images', en: 'Images', icon: Layers },
+                      { id: 'volumes', fr: 'Volumes', en: 'Volumes', icon: Database },
+                    ] as { id: DockerTab; fr: string; en: string; icon: LucideIcon }[]
+                  ).map(({ id, fr, en, icon: Icon }) => (
                     <button
                       key={id}
                       onClick={() => setDockerTab(id)}
@@ -1116,7 +1186,7 @@ export default function App() {
                           : 'border-transparent text-stone-400 hover:text-stone-200'
                       }`}
                     >
-                      <Icon className="w-4 h-4" /> {label}
+                      <Icon className="w-4 h-4" /> {t(fr, en)}
                     </button>
                   ))}
                 </nav>
@@ -1148,7 +1218,8 @@ export default function App() {
                 {dockerTab === 'containers' && selectedNode !== 'local' && (
                   <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
                     <span className="font-medium text-stone-200">
-                      Agent distant : {nodes.find((n) => String(n.id) === selectedNode)?.name || selectedNode}
+                      {t('Agent distant :', 'Remote agent:')}{' '}
+                      {nodes.find((n) => String(n.id) === selectedNode)?.name || selectedNode}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full ${
@@ -1157,10 +1228,15 @@ export default function App() {
                           : 'bg-red-500/15 text-red-400'
                       }`}
                     >
-                      {nodes.find((n) => String(n.id) === selectedNode)?.online ? 'en ligne' : 'hors ligne'}
+                      {nodes.find((n) => String(n.id) === selectedNode)?.online
+                        ? t('en ligne', 'online')
+                        : t('hors ligne', 'offline')}
                     </span>
                     <span className="text-stone-500">
-                      Toutes les actions sont exécutées par l'agent : cycle de vie, logs, compose, Test &amp; Update, suppression.
+                      {t(
+                        "Toutes les actions sont exécutées par l'agent : cycle de vie, logs, compose, Test & Update, suppression.",
+                        'All actions are executed by the agent: lifecycle, logs, compose, Test & Update, removal.'
+                      )}
                     </span>
                   </div>
                 )}
@@ -1177,17 +1253,17 @@ export default function App() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-[#2E2A27] text-stone-400">
                       <tr>
-                        <SortHeader label="Service" sortKey="name" />
-                        <SortHeader label="Image" sortKey="image" />
-                        <SortHeader label="État" sortKey="state" />
-                        <SortHeader label="Moteur" sortKey="runtime" />
-                        <SortHeader label="Réseaux" sortKey="networks" />
-                        <SortHeader label="Ports" sortKey="ports" />
-                        <SortHeader label="Mode / Test" sortKey="guard" />
+                        <SortHeader label={t('Service', 'Service')} sortKey="name" />
+                        <SortHeader label={t('Image', 'Image')} sortKey="image" />
+                        <SortHeader label={t('État', 'State')} sortKey="state" />
+                        <SortHeader label={t('Moteur', 'Engine')} sortKey="runtime" />
+                        <SortHeader label={t('Réseaux', 'Networks')} sortKey="networks" />
+                        <SortHeader label={t('Ports', 'Ports')} sortKey="ports" />
+                        <SortHeader label={t('Mode / Test', 'Mode / Test')} sortKey="guard" />
                         <th className="p-3">Compose</th>
-                        <SortHeader label="Mise à jour" sortKey="update" />
+                        <SortHeader label={t('Mise à jour', 'Update')} sortKey="update" />
                         <th className="p-3">Logs</th>
-                        <th className="p-3 text-right">Actions</th>
+                        <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#2E2A27]/60">
@@ -1199,10 +1275,19 @@ export default function App() {
                               {c.guard.critical && (
                                 <span
                                   className="inline-flex h-5 w-5 items-center justify-center rounded bg-red-950/70 text-red-400 ring-1 ring-red-500/20"
-                                  title={`Service critique${
-                                    c.guard.critical_type ? ` — type ${c.guard.critical_type}` : ' (guard.critical=true)'
-                                  } : confirmation explicite requise pour toute action destructive, jamais mis à jour automatiquement.`}
-                                  aria-label="Service critique"
+                                  title={t(
+                                    `Service critique${
+                                      c.guard.critical_type
+                                        ? ` — type ${c.guard.critical_type}`
+                                        : ' (guard.critical=true)'
+                                    } : confirmation explicite requise pour toute action destructive, jamais mis à jour automatiquement.`,
+                                    `Critical service${
+                                      c.guard.critical_type
+                                        ? ` — type ${c.guard.critical_type}`
+                                        : ' (guard.critical=true)'
+                                    }: explicit confirmation required for any destructive action, never updated automatically.`
+                                  )}
+                                  aria-label={t('Service critique', 'Critical service')}
                                 >
                                   <ShieldAlert className="w-3.5 h-3.5" />
                                 </span>
@@ -1222,7 +1307,7 @@ export default function App() {
                             </span>
                           </td>
                           <td className="p-3 text-xs text-stone-300 capitalize">
-                            {c.runtime || 'inconnu'}
+                            {c.runtime || t('inconnu', 'unknown')}
                           </td>
                           <td className="p-3">
                             <CompactCell items={c.networks} icon={Network} mono={false} />
@@ -1233,13 +1318,13 @@ export default function App() {
                           <td className="p-3 text-xs text-stone-300">
                             {c.guard.enabled
                               ? `${c.guard.update_mode} (${c.guard.test_strategy})`
-                              : 'Non géré'}
+                              : t('Non géré', 'Unmanaged')}
                           </td>
                           <td className="p-3">
                             <button
                               onClick={() => openCompose(c.id)}
                               className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
-                              title="Afficher / modifier le compose"
+                              title={t('Afficher / modifier le compose', 'View / edit compose')}
                             >
                               <FileCode className="w-3.5 h-3.5" />
                             </button>
@@ -1247,7 +1332,7 @@ export default function App() {
                           <td className="p-3">
                             {c.newer_version_available || newerVersions.has(c.id) ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-orange-500/15 text-orange-500">
-                                <PackageCheck className="w-3 h-3" /> Nouvelle version
+                                <PackageCheck className="w-3 h-3" /> {t('Nouvelle version', 'New version')}
                               </span>
                             ) : (
                               <span className="text-xs text-stone-500">—</span>
@@ -1257,7 +1342,7 @@ export default function App() {
                             <button
                               onClick={() => openLogs(c.id)}
                               className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
-                              title="Voir les logs"
+                              title={t('Voir les logs', 'View logs')}
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
@@ -1269,7 +1354,7 @@ export default function App() {
                                   containerAction(c.id, c.state === 'paused' ? 'unpause' : 'start')
                                 }
                                 disabled={c.state === 'running' || c.state === 'restarting'}
-                                title={c.state === 'paused' ? 'Reprendre' : 'Démarrer'}
+                                title={c.state === 'paused' ? t('Reprendre', 'Resume') : t('Démarrer', 'Start')}
                                 className="p-1.5 rounded bg-[#2E2A27] text-emerald-400 hover:bg-emerald-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <Play className="w-3.5 h-3.5" />
@@ -1279,7 +1364,7 @@ export default function App() {
                                   containerAction(c.id, c.state === 'paused' ? 'unpause' : 'pause')
                                 }
                                 disabled={c.state !== 'running' && c.state !== 'paused'}
-                                title={c.state === 'paused' ? 'Reprendre' : 'Suspendre'}
+                                title={c.state === 'paused' ? t('Reprendre', 'Resume') : t('Suspendre', 'Pause')}
                                 className="p-1.5 rounded bg-[#2E2A27] text-orange-400 hover:bg-orange-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 {c.state === 'paused' ? (
@@ -1293,7 +1378,7 @@ export default function App() {
                                   containerAction(c.id, 'stop')
                                 }
                                 disabled={c.state !== 'running' && c.state !== 'paused'}
-                                title="Arrêter"
+                                title={t('Arrêter', 'Stop')}
                                 className="p-1.5 rounded bg-[#2E2A27] text-red-400 hover:bg-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <Square className="w-3.5 h-3.5" />
@@ -1309,7 +1394,7 @@ export default function App() {
                                 onClick={() =>
                                   deleteContainer(c.id, (c.names[0] || '').replace(/^\//, ''))
                                 }
-                                title="Supprimer le conteneur"
+                                title={t('Supprimer le conteneur', 'Remove container')}
                                 className="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1329,11 +1414,11 @@ export default function App() {
               <section>
                 <div className="flex justify-between items-center mb-6">
                   <h1 className="text-xl font-semibold">
-                    Cluster Proxmox VE — Nœuds, VM & LXC
+                    {t('Cluster Proxmox VE — Nœuds, VM & LXC', 'Proxmox VE cluster — Nodes, VMs & LXCs')}
                   </h1>
                   <button
                     onClick={() => openSettings('proxmox')}
-                    title="Réglages Proxmox VE"
+                    title={t('Réglages Proxmox VE', 'Proxmox VE settings')}
                     className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
                   >
                     <Settings className="w-4 h-4" />
@@ -1363,25 +1448,26 @@ export default function App() {
                             </span>
                           </div>
                           <p className="text-xs text-stone-400 mt-1">
-                            Nœud : {vm.node} • Type : {vm.type.toUpperCase()}
+                            {t('Nœud :', 'Node:')} {vm.node} • {t('Type :', 'Type:')}{' '}
+                            {vm.type.toUpperCase()}
                           </p>
                         </div>
                         <div className="flex gap-2 pt-2 border-t border-[#2E2A27]/80">
                           <button
                             className="p-1.5 rounded bg-[#2E2A27] hover:bg-emerald-500/30 text-emerald-500 transition-colors"
-                            title="Démarrer"
+                            title={t('Démarrer', 'Start')}
                           >
                             <Play className="w-3.5 h-3.5" />
                           </button>
                           <button
                             className="p-1.5 rounded bg-[#2E2A27] hover:bg-red-500/30 text-red-500 transition-colors"
-                            title="Arrêter"
+                            title={t('Arrêter', 'Stop')}
                           >
                             <Square className="w-3.5 h-3.5" />
                           </button>
                           <button
                             className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-orange-500 transition-colors"
-                            title="Snapshot"
+                            title={t('Snapshot', 'Snapshot')}
                           >
                             <Camera className="w-3.5 h-3.5" />
                           </button>
@@ -1395,7 +1481,9 @@ export default function App() {
             {tab === 'ssh' && (
               <section>
                 <div className="flex justify-between items-center mb-4">
-                  <h1 className="text-xl font-semibold">Bastion SSH Zero-Trust (Clés Ed25519)</h1>
+                  <h1 className="text-xl font-semibold">
+                    {t('Bastion SSH Zero-Trust (Clés Ed25519)', 'Zero-Trust SSH bastion (Ed25519 keys)')}
+                  </h1>
                   <div className="flex items-center gap-2">
                     {sshHosts.map((h) => (
                       <button
@@ -1412,7 +1500,7 @@ export default function App() {
                     ))}
                     <button
                       onClick={() => openSettings('ssh')}
-                      title="Réglages Bastion SSH"
+                      title={t('Réglages Bastion SSH', 'SSH bastion settings')}
                       className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
@@ -1426,8 +1514,10 @@ export default function App() {
                   />
                 ) : (
                   <div className="rounded-xl border border-dashed border-[#2E2A27] p-12 text-center text-stone-500 text-sm">
-                    Sélectionnez un hôte Linux enregistré pour ouvrir une session terminal chiffrée
-                    sans mot de passe.
+                    {t(
+                      'Sélectionnez un hôte Linux enregistré pour ouvrir une session terminal chiffrée sans mot de passe.',
+                      'Select a saved Linux host to open an encrypted passwordless terminal session.'
+                    )}
                   </div>
                 )}
               </section>
@@ -1437,11 +1527,11 @@ export default function App() {
               <section className="max-w-3xl">
                 <div className="flex justify-between items-center mb-4">
                   <h1 className="text-xl font-semibold">
-                    Générateur de Stacks Compose & Labels guard.*
+                    {t('Générateur de Stacks Compose & Labels guard.*', 'Compose stack & guard.* label generator')}
                   </h1>
                   <button
                     onClick={() => openSettings('ai')}
-                    title="Réglages Agent IA & Ops"
+                    title={t('Réglages Agent IA & Ops', 'AI & Ops agent settings')}
                     className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
                   >
                     <Settings className="w-4 h-4" />
@@ -1451,7 +1541,10 @@ export default function App() {
                   rows={3}
                   value={aiPrompt}
                   onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="Ex: Déploie une instance Redis avec persistance AOF et healthcheck TCP..."
+                  placeholder={t(
+                    'Ex: Déploie une instance Redis avec persistance AOF et healthcheck TCP...',
+                    'E.g. Deploy a Redis instance with AOF persistence and a TCP healthcheck...'
+                  )}
                   className="w-full rounded-lg border border-[#2E2A27] bg-[#1C1A18] p-3 text-sm focus:border-orange-500 focus:outline-none"
                 />
                 <button
@@ -1459,7 +1552,9 @@ export default function App() {
                   onClick={generateCompose}
                   className="mt-3 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors"
                 >
-                  {loading ? 'Génération en cours...' : 'Générer le docker-compose.yml'}
+                  {loading
+                    ? t('Génération en cours...', 'Generating...')
+                    : t('Générer le docker-compose.yml', 'Generate docker-compose.yml')}
                 </button>
                 {aiYaml && (
                   <pre className="mt-6 rounded-xl border border-[#2E2A27] bg-[#1C1A18] p-4 text-xs font-mono text-emerald-300 overflow-x-auto">
@@ -1489,7 +1584,9 @@ export default function App() {
               <div className="flex shrink-0 flex-wrap items-center gap-3 p-4 border-b border-[#2E2A27]">
                 <div className="flex items-center gap-2">
                   <FileCode className="w-4 h-4 text-orange-500" />
-                  <h3 className="text-lg font-semibold text-stone-100">Nouveau conteneur</h3>
+                  <h3 className="text-lg font-semibold text-stone-100">
+                    {t('Nouveau conteneur', 'New container')}
+                  </h3>
                 </div>
                 <input
                   autoFocus
@@ -1497,7 +1594,7 @@ export default function App() {
                   spellCheck={false}
                   value={createName}
                   onChange={(e) => changeCreateName(e.target.value)}
-                  placeholder="nom-du-conteneur"
+                  placeholder={t('nom-du-conteneur', 'container-name')}
                   className="w-56 rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-1.5 font-mono text-sm text-orange-400 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
                 />
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-orange-500/15 text-orange-400">
@@ -1516,14 +1613,15 @@ export default function App() {
                   <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-red-500/30 bg-red-950/25 p-3 text-xs text-red-300">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>
-                      Un conteneur nommé <code className="font-mono">{createName.trim()}</code>{' '}
-                      existe déjà.
+                      {t('Un conteneur nommé', 'A container named')}{' '}
+                      <code className="font-mono">{createName.trim()}</code>{' '}
+                      {t('existe déjà.', 'already exists.')}
                     </span>
                     <button
                       onClick={() => changeCreateName(suggestName(createName.trim()))}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-orange-600 hover:bg-orange-500 text-white text-xs font-medium transition-colors"
                     >
-                      Utiliser « {suggestName(createName.trim())} »
+                      {t('Utiliser « {name} »', 'Use “{name}”', { name: suggestName(createName.trim()) })}
                     </button>
                   </div>
                 )}
@@ -1555,7 +1653,7 @@ export default function App() {
                         setCreateEnvExists(true);
                         setCreateTab('env');
                       }}
-                      title="Créer un fichier .env associé"
+                      title={t('Créer un fichier .env associé', 'Create an associated .env file')}
                       className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-stone-500 hover:text-orange-500 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" /> .env
@@ -1578,7 +1676,7 @@ export default function App() {
                   <CodeEditor
                     value={createEnv}
                     onChange={setCreateEnv}
-                    placeholder="CLE=VALEUR"
+                    placeholder={t('CLE=VALEUR', 'KEY=VALUE')}
                     tone="env"
                     height="min(38vh, 420px)"
                   />
@@ -1589,8 +1687,11 @@ export default function App() {
                   <div className="mt-3 flex items-start gap-2 rounded-lg border border-orange-500/30 bg-orange-950/20 p-3 text-xs text-orange-200">
                     <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                     <span>
-                      Ce compose déclare {validation?.services.length} services. La création simple
-                      n'accepte qu'un seul conteneur : utilisez le bouton{' '}
+                      {t(
+                        'Ce compose déclare {n} services. La création simple n’accepte qu’un seul conteneur : utilisez le bouton',
+                        'This compose declares {n} services. Single-container creation accepts only one: use the',
+                        { n: validation?.services.length ?? 0 }
+                      )}{' '}
                       <button
                         onClick={() => {
                           setCreateOpen(false);
@@ -1601,7 +1702,7 @@ export default function App() {
                       >
                         Stacks
                       </button>{' '}
-                      pour les déployer ensemble.
+                      {t('pour les déployer ensemble.', 'button to deploy them together.')}
                     </span>
                   </div>
                 )}
@@ -1625,15 +1726,18 @@ export default function App() {
                   >
                     <p className="font-medium mb-1">
                       {createResult.status === 'created'
-                        ? `Conteneur « ${createResult.container_name} » créé et démarré.`
-                        : 'Création échouée — conteneur supprimé.'}
+                        ? t(
+                            `Conteneur « ${createResult.container_name} » créé et démarré.`,
+                            `Container “${createResult.container_name}” created and started.`
+                          )
+                        : t('Création échouée — conteneur supprimé.', 'Creation failed — container removed.')}
                     </p>
                     {createResult.message && (
                       <p className="opacity-80">{createResult.message}</p>
                     )}
                     {createResult.ai_diagnosis && (
                       <p className="mt-2 opacity-90">
-                        <span className="font-medium">Diagnostic IA : </span>
+                        <span className="font-medium">{t('Diagnostic IA :', 'AI diagnosis:')}</span>{' '}
                         {createResult.ai_diagnosis}
                       </p>
                     )}
@@ -1649,8 +1753,14 @@ export default function App() {
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#2E2A27] p-4">
                 <p className="text-xs text-stone-500">
                   {createTab === 'env'
-                    ? 'Fichier .env associé (substitution ${VAR} dans le compose).'
-                    : 'Le nom saisi ci-dessus devient le nom du conteneur.'}
+                    ? t(
+                        'Fichier .env associé (substitution ${VAR} dans le compose).',
+                        'Associated .env file (${VAR} substitution in the compose).'
+                      )
+                    : t(
+                        'Le nom saisi ci-dessus devient le nom du conteneur.',
+                        'The name entered above becomes the container name.'
+                      )}
                 </p>
                 <div className="flex items-center gap-3">
                   {createMsg && <span className="text-xs text-red-300">{createMsg}</span>}
@@ -1666,8 +1776,11 @@ export default function App() {
                     }
                     title={
                       validation && !validation.valid
-                        ? 'Corrigez les erreurs de validation avant de créer le conteneur'
-                        : 'Créer et démarrer le conteneur'
+                        ? t(
+                            'Corrigez les erreurs de validation avant de créer le conteneur',
+                            'Fix validation errors before creating the container'
+                          )
+                        : t('Créer et démarrer le conteneur', 'Create and start the container')
                     }
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
@@ -1676,7 +1789,7 @@ export default function App() {
                     ) : (
                       <Rocket className="w-4 h-4" />
                     )}
-                    {creating ? 'Création...' : 'Créer le conteneur'}
+                    {creating ? t('Création...', 'Creating...') : t('Créer le conteneur', 'Create container')}
                   </button>
                 </div>
               </div>
@@ -1689,7 +1802,9 @@ export default function App() {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
             <div className="w-full max-w-4xl bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
               <div className="flex items-center justify-between p-4 border-b border-[#2E2A27]">
-                <h3 className="text-lg font-semibold text-stone-100">Logs du conteneur</h3>
+                <h3 className="text-lg font-semibold text-stone-100">
+                  {t('Logs du conteneur', 'Container logs')}
+                </h3>
                 <button
                   onClick={() => setLogsModalOpen(false)}
                   className="text-stone-400 hover:text-white transition-colors"
@@ -1701,11 +1816,13 @@ export default function App() {
                 {loading ? (
                   <div className="flex items-center justify-center py-8">
                     <RefreshCw className="w-6 h-6 animate-spin text-orange-500" />
-                    <span className="ml-2 text-stone-400">Chargement des logs...</span>
+                    <span className="ml-2 text-stone-400">
+                      {t('Chargement des logs...', 'Loading logs...')}
+                    </span>
                   </div>
                 ) : (
                   <pre className="font-mono text-xs text-emerald-300 whitespace-pre-wrap bg-[#121110] p-4 rounded-lg overflow-x-auto max-h-[400px]">
-                    {containerLogs || 'Aucun log disponible'}
+                    {containerLogs || t('Aucun log disponible', 'No log available')}
                   </pre>
                 )}
               </div>
@@ -1730,7 +1847,7 @@ export default function App() {
                         : 'bg-[#2E2A27] text-stone-400'
                     }`}
                   >
-                    {composeSource === 'stored' ? 'enregistré' : 'généré'}
+                    {composeSource === 'stored' ? t('enregistré', 'stored') : t('généré', 'generated')}
                   </span>
                 </div>
                 <button
@@ -1744,7 +1861,9 @@ export default function App() {
                 {composeLoading ? (
                   <div className="flex items-center justify-center py-8">
                     <RefreshCw className="w-6 h-6 animate-spin text-orange-500" />
-                    <span className="ml-2 text-stone-400">Chargement du compose...</span>
+                    <span className="ml-2 text-stone-400">
+                      {t('Chargement du compose...', 'Loading compose...')}
+                    </span>
                   </div>
                 ) : (
                   <>
@@ -1776,7 +1895,7 @@ export default function App() {
                             setComposeEnvExists(true);
                             setComposeTab('env');
                           }}
-                          title="Créer un fichier .env associé"
+                          title={t('Créer un fichier .env associé', 'Create an associated .env file')}
                           className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-stone-500 hover:text-orange-500 transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" /> .env
@@ -1785,13 +1904,13 @@ export default function App() {
                       <EnvGapBadge validation={composeValidation} />
                       {(composeValidation?.services.length ?? 0) > 1 && (
                         <div className="ml-auto flex items-center gap-2 mb-1">
-                          <span className="text-[11px] text-stone-500">Service</span>
+                          <span className="text-[11px] text-stone-500">{t('Service', 'Service')}</span>
                           <select
                             value={applyService}
                             onChange={(e) => setApplyService(e.target.value)}
                             className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1 font-mono text-xs text-orange-300 focus:border-orange-500 focus:outline-none"
                           >
-                            <option value="">— sélectionner —</option>
+                            <option value="">{t('— sélectionner —', '— select —')}</option>
                             {composeValidation?.services.map((svc) => (
                               <option key={svc} value={svc}>
                                 {svc}
@@ -1813,7 +1932,7 @@ export default function App() {
                       <CodeEditor
                         value={composeEnv}
                         onChange={setComposeEnv}
-                        placeholder="CLE=VALEUR"
+                        placeholder={t('CLE=VALEUR', 'KEY=VALUE')}
                         tone="env"
                         height="min(38vh, 420px)"
                       />
@@ -1838,13 +1957,16 @@ export default function App() {
                       >
                         <p className="font-medium mb-1">
                           {composeApplyResult.status === 'applied'
-                            ? 'Conteneur recréé et démarré.'
-                            : 'Échec — conteneur précédent restauré (rollback).'}
+                            ? t('Conteneur recréé et démarré.', 'Container recreated and started.')
+                            : t(
+                                'Échec — conteneur précédent restauré (rollback).',
+                                'Failure — previous container restored (rollback).'
+                              )}
                         </p>
                         {composeApplyResult.message && <p className="opacity-80">{composeApplyResult.message}</p>}
                         {composeApplyResult.ai_diagnosis && (
                           <p className="mt-2 opacity-90">
-                            <span className="font-medium">Diagnostic IA : </span>
+                            <span className="font-medium">{t('Diagnostic IA :', 'AI diagnosis:')}</span>{' '}
                             {composeApplyResult.ai_diagnosis}
                           </p>
                         )}
@@ -1862,10 +1984,16 @@ export default function App() {
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#2E2A27] p-4">
                 <p className="text-xs text-stone-500">
                   {composeTab === 'env'
-                    ? 'Fichier .env associé au service. Enregistrez pour le conserver.'
+                    ? t(
+                        'Fichier .env associé au service. Enregistrez pour le conserver.',
+                        'Service .env file. Save to keep it.'
+                      )
                     : composeSource === 'generated'
-                    ? 'Aperçu généré depuis le conteneur. Enregistrez pour conserver vos modifications.'
-                    : 'Définition enregistrée pour ce service.'}
+                    ? t(
+                        'Aperçu généré depuis le conteneur. Enregistrez pour conserver vos modifications.',
+                        'Preview generated from the container. Save to keep your changes.'
+                      )
+                    : t('Définition enregistrée pour ce service.', 'Saved definition for this service.')}
                 </p>
                 <div className="flex items-center gap-3">
                   {composeMsg && <span className="text-xs text-stone-300">{composeMsg}</span>}
@@ -1875,7 +2003,7 @@ export default function App() {
                     className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#2E2A27] hover:bg-[#3a3531] text-sm font-medium disabled:opacity-50 transition-colors"
                   >
                     <Save className="w-4 h-4" />
-                    {composeSaving ? 'Enregistrement...' : 'Enregistrer'}
+                    {composeSaving ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
                   </button>
                   <button
                     onClick={applyCompose}
@@ -1888,13 +2016,21 @@ export default function App() {
                     }
                     title={
                       composeValidation && !composeValidation.valid
-                        ? 'Corrigez les erreurs de validation avant d’appliquer'
-                        : 'Enregistrer puis recréer le conteneur (rollback automatique)'
+                        ? t(
+                            'Corrigez les erreurs de validation avant d’appliquer',
+                            'Fix validation errors before applying'
+                          )
+                        : t(
+                            'Enregistrer puis recréer le conteneur (rollback automatique)',
+                            'Save then recreate the container (automatic rollback)'
+                          )
                     }
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors"
                   >
                     <Rocket className={`w-4 h-4 ${composeApplying ? 'animate-pulse' : ''}`} />
-                    {composeApplying ? 'Application...' : 'Enregistrer et Appliquer'}
+                    {composeApplying
+                      ? t('Application...', 'Applying...')
+                      : t('Enregistrer et Appliquer', 'Save and apply')}
                   </button>
                 </div>
               </div>
