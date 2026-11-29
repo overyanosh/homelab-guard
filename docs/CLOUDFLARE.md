@@ -1,0 +1,98 @@
+# Cloudflare Tunnel, NPM et WARP
+
+L'onglet **Cloudflare** de Guard pilote le tunnel Cloudflare existant, les
+publications Nginx Proxy Manager (NPM) et le profil WARP Zero Trust.
+
+## Prérequis
+
+- Un tunnel Cloudflare **géré à distance** (token, pas de `config.yml` local).
+- L'API NPM accessible depuis Guard (ex. `http://192.168.0.6:81`).
+- Un token API Cloudflare avec :
+  - **Cloudflare Tunnel : Edit** (tunnel et routes réseau privé) ;
+  - **Zone : Read** ;
+  - **DNS : Edit** sur la zone ;
+  - **Zero Trust : Write** pour modifier les profils WARP.
+- Un utilisateur NPM dédié (admin) pour l'API.
+
+Les secrets sont stockés chiffrés dans la base Guard avec la `MASTER_KEY`. Ils
+peuvent aussi être fournis au premier démarrage via les variables
+`CLOUDFLARE_*` et `NPM_*`, puis enregistrés depuis l'interface.
+
+## Publications NPM → tunnel
+
+Dans NPM, créez le proxy host comme d'habitude. Dans Guard, ouvrez
+**Cloudflare → Publications NPM → tunnel** :
+
+- Guard vérifie le CNAME `service.lebas.me` → `<tunnel-id>.cfargotunnel.com`
+  (proxifié) ;
+- Guard ajoute la règle ingress `service.lebas.me` → `https://nginx-proxy-manager`
+  avec `noTLSVerify` et `originServerName` ;
+- les règles existantes, le catch-all `http_status:404` et `warp-routing` sont
+  conservés ;
+- **Publier** crée/met à jour le CNAME et la règle tunnel ;
+- **Dépublier** retire la règle tunnel et le CNAME qui pointe vers ce tunnel.
+
+> Les proxy hosts protégés par une access list NPM (par exemple « Local Only »)
+> restent réservés au LAN et à WARP. Guard refuse de les publier publiquement.
+> Retirez l'access list dans NPM si le service doit être exposé sur Internet.
+
+## Access list NPM et WARP
+
+Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit
+autoriser les réseaux Docker utilisés par `cloudflared` et le proxy :
+
+- `172.20.0.0/16` (réseau `cloudflared`) ;
+- `172.19.0.0/16` (réseau `proxy`).
+
+Guard inspecte les réseaux Docker et affiche une alerte si l'access list NPM ne
+les autorise pas. Le bouton **Autoriser WARP** ajoute les CIDR manquants.
+
+Sans cela, NPM renvoie **403 Forbidden** aux requêtes venant de WARP, alors que
+les services publics fonctionnent.
+
+## Profils WARP Zero Trust
+
+Guard liste les profils WARP (par défaut et personnalisés) et affiche :
+
+- la précédence : **le plus petit nombre gagne** ;
+- les profils activés et leurs `match` ;
+- les réseaux inclus/exclus ;
+- les fallback DNS.
+
+Le profil effectif est le profil activé de plus faible précédence. Guard
+signale les profils qui se chevauchent.
+
+### Split tunnel
+
+- **Include** : seuls les réseaux listés passent par WARP (mode LAN-only).
+- **Exclude** : tout passe par WARP sauf les réseaux listés.
+- Remplissez **include ou exclude**, pas les deux.
+- Pour un accès LAN + Internet via le tunnel, utilisez `include` avec
+  `192.168.0.0/24` (et les autres CIDR privés utiles).
+- Pour un plein tunnel, utilisez `exclude` avec les plages que vous ne voulez
+  pas router (attention à ne pas exclure `192.168.0.0/16`).
+
+### Fallback DNS
+
+WARP ne permet pas de remplacer **tout** le DNS par un serveur unique via Local
+Domain Fallback. Il faut lister les suffixes :
+
+```text
+lebas.me=192.168.0.224
+```
+
+Ainsi, tous les noms `*.lebas.me` sont résolus par AdGuard, qu'ils soient
+internes ou publiés. Les autres domaines utilisent le DNS Cloudflare.
+
+> Le client WARP doit être reconnecté pour appliquer un profil. Sur Android,
+> désactivez **DNS privé** (ou mettez-le sur Automatique) et évitez le DNS-over-
+> HTTPS de Firefox, qui contournent le DNS de WARP.
+
+## Limitations actuelles
+
+- Pas de gestion Cloudflare Access.
+- Pas de haute disponibilité du connecteur.
+- Pas de création de proxy hosts NPM depuis Guard : les services sont déclarés
+  dans NPM, puis publiés par Guard.
+- `Local Domain Fallback` ne gère pas un wildcard global ; ajoutez chaque
+  suffixe interne nécessaire.

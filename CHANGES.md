@@ -29,6 +29,10 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Installateur agent : nouveau mode `--upgrade` qui met à jour uniquement le
   binaire en réutilisant `/etc/homelab-guard/agent.env`, sans ressaisir les
   jetons.
+- Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
+  publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
+  pour WARP et édition des profils WARP (include/exclude, fallback DNS).
+- Documentation : [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 - Onglet **Podman, Docker & Swarm** renommé **Containers**.
 - Colonne **Logs & exec** : nouveau terminal interactif (`xterm.js`) dans le
   conteneur, équivalent à `docker exec -it`, pour l'hôte local et les agents

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Shield,
   Box,
+  Cloud,
   Server,
   Terminal as TermIcon,
   Bot,
@@ -39,6 +40,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
 import { ContainerTerminal } from './components/ContainerTerminal';
+import { CloudflarePanel } from './components/CloudflarePanel';
 import { DockerSettings, ProxmoxSettings, SshSettings, AiSettings } from './components/SettingsPanels';
 import {
   DiskUsageBar,
@@ -58,7 +60,7 @@ import { LoginPage } from './components/LoginPage';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { useI18n } from './i18n';
 
-type Tab = 'docker' | 'proxmox' | 'ssh' | 'ai';
+type Tab = 'docker' | 'proxmox' | 'cloudflare' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
 type ContainerSortKey =
   | 'node'
@@ -317,6 +319,7 @@ interface SshHost {
 const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
   { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
+  { id: 'cloudflare', fr: 'Cloudflare', en: 'Cloudflare', icon: Cloud },
   { id: 'ssh', fr: 'Bastion SSH', en: 'SSH bastion', icon: TermIcon },
   { id: 'ai', fr: 'Agent IA Ops', en: 'AI Ops agent', icon: Bot },
 ];
@@ -324,6 +327,7 @@ const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
 const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
   docker: { fr: 'Containers', en: 'Containers' },
   proxmox: { fr: 'Proxmox VE', en: 'Proxmox VE' },
+  cloudflare: { fr: 'Cloudflare & WARP', en: 'Cloudflare & WARP' },
   ssh: { fr: 'Bastion SSH', en: 'SSH bastion' },
   ai: { fr: 'Agent IA & Ops', en: 'AI & Ops agent' },
 };
@@ -2068,6 +2072,12 @@ export default function App() {
                       })}
                   </div>
                 )}
+              </section>
+            )}
+
+            {tab === 'cloudflare' && (
+              <section>
+                <CloudflarePanel isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
               </section>
             )}
 

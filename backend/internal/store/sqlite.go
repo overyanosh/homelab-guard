@@ -564,6 +564,28 @@ func (s *Store) SaveSetting(key, value string) error {
 	return err
 }
 
+// SaveEncryptedSetting stores a secret encrypted with the vault key.
+func (s *Store) SaveEncryptedSetting(key, value string) error {
+	encrypted, err := s.vault.Encrypt([]byte(value))
+	if err != nil {
+		return err
+	}
+	return s.SaveSetting(key, encrypted)
+}
+
+// GetEncryptedSetting loads and decrypts a secret stored with SaveEncryptedSetting.
+func (s *Store) GetEncryptedSetting(key string) (string, error) {
+	encrypted, err := s.GetSetting(key)
+	if err != nil {
+		return "", err
+	}
+	plain, err := s.vault.Decrypt(encrypted)
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
+
 // CountUndecryptableSecrets reports how many stored secrets cannot be decrypted
 // with the current vault key (wrong MASTER_KEY), without revealing anything.
 func (s *Store) CountUndecryptableSecrets() int {

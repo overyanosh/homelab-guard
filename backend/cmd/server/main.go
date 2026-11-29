@@ -161,6 +161,7 @@ func main() {
 	registerResourceRoutes(mux, dockerCli)
 	registerNodeResourceRoutes(mux, hub)
 	registerExecRoutes(mux, dockerCli, hub, authProvider)
+	registerCloudflareRoutes(mux, dbStore, dockerCli, authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg)
