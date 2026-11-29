@@ -99,6 +99,8 @@ func main() {
 
 	updateEngine := updater.NewEngine(dockerCli, "http://127.0.0.1:8001")
 	hub := agenthub.NewHub()
+	pveHist := newPVEHistory(pveHistoryMaxSample)
+	go pveHist.run(dbStore, hub)
 
 	mux := http.NewServeMux()
 
@@ -1080,6 +1082,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		pveHist.Delete(id)
 		if cluster.NodeID > 0 {
 			_ = dbStore.DeleteAgentNode(cluster.NodeID)
 		}
@@ -1098,6 +1101,23 @@ func main() {
 			return
 		}
 		writeJSON(w, http.StatusOK, resources)
+	})
+
+	mux.HandleFunc("GET /api/proxmox/clusters/{id}/history", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid cluster id", http.StatusBadRequest)
+			return
+		}
+		if _, err := dbStore.GetProxmoxCluster(id); err != nil {
+			http.Error(w, "cluster not found", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"interval_seconds":  int(pveHistoryInterval.Seconds()),
+			"retention_seconds": int(pveHistoryInterval.Seconds()) * pveHistoryMaxSample,
+			"samples":           pveHist.Get(id),
+		})
 	})
 
 	mux.HandleFunc("GET /api/proxmox/clusters/{id}/ips", func(w http.ResponseWriter, r *http.Request) {

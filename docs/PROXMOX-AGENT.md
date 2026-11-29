@@ -94,8 +94,8 @@ L'agent apparaît ensuite en ligne dans le tableau des connexions Guard.
 
 L'onglet **Proxmox VE** affiche pour chaque VM/LXC :
 
-- **CPU** et **RAM** sous forme de sparklines sur les 60 dernières secondes,
-  rafraîchies toutes les 5 secondes ;
+- **CPU** et **RAM** sous forme de sparklines **historisées côté serveur** sur
+  60 minutes, avec un échantillon toutes les 60 secondes ;
 - l'**occupation du disque** (utilisé / taille allouée), complétée pour les
   VM QEMU par `get-fsinfo` de l'agent invité quand PVE ne fournit pas la taille
   utilisée ;
@@ -105,8 +105,13 @@ L'onglet **Proxmox VE** affiche pour chaque VM/LXC :
   link-local sont filtrées ; un invité sans agent affiche « IP non reportée ».
 
 Les IP et l'occupation disque des VM QEMU sont rafraîchies toutes les
-30 secondes ; les appels au guest agent sont parallélisés (4 maximum) avec un
+60 secondes ; les appels au guest agent sont parallélisés (4 maximum) avec un
 timeout de 6 secondes par VM pour ne pas bloquer le tableau.
+
+Le serveur échantillonne lui-même `/cluster/resources` toutes les 60 secondes et
+conserve 60 échantillons en mémoire (1 heure). Le navigateur interroge Guard une
+fois par minute seulement, ce qui évite le polling toutes les 5 secondes et
+réduit la charge sur le WSS de l'agent et l'API Proxmox.
 
 ## Test et exploitation
 

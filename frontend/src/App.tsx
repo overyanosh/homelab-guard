@@ -965,30 +965,43 @@ export default function App() {
       setPveResources(list);
       setPveError(null);
       setPveUpdatedAt(new Date());
-
-      const nextCpu: Record<string, number> = {};
-      const nextMem: Record<string, number> = {};
-      for (const vm of list) {
-        if (vm.type !== 'qemu' && vm.type !== 'lxc') continue;
-        nextCpu[vm.id] = Math.min(100, Math.max(0, Math.round((vm.cpu ?? 0) * 100)));
-        nextMem[vm.id] = pvePercent(vm.mem, vm.maxmem);
-      }
-      setPveCpuHistory((prev) => {
-        const next = { ...prev };
-        for (const [id, value] of Object.entries(nextCpu)) {
-          next[id] = [...(next[id] ?? []), value].slice(-12);
-        }
-        return next;
-      });
-      setPveMemHistory((prev) => {
-        const next = { ...prev };
-        for (const [id, value] of Object.entries(nextMem)) {
-          next[id] = [...(next[id] ?? []), value].slice(-12);
-        }
-        return next;
-      });
     } catch (err) {
       setPveError(String(err));
+    }
+  };
+
+  const loadPveHistory = async () => {
+    try {
+      const clustersRes = await fetch('/api/proxmox/clusters', { cache: 'no-store' });
+      if (!clustersRes.ok) return;
+      const clusters = await clustersRes.json();
+      if (!Array.isArray(clusters) || clusters.length === 0) {
+        setPveCpuHistory({});
+        setPveMemHistory({});
+        return;
+      }
+      const res = await fetch(`/api/proxmox/clusters/${clusters[0].id}/history`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const samples = Array.isArray(data.samples) ? data.samples : [];
+      const cpu: Record<string, number[]> = {};
+      const mem: Record<string, number[]> = {};
+      for (const sample of samples) {
+        for (const vm of sample.vms ?? []) {
+          if (!vm.id) continue;
+          cpu[vm.id] = [
+            ...(cpu[vm.id] ?? []),
+            Math.min(100, Math.max(0, Math.round((vm.cpu ?? 0) * 100))),
+          ];
+          mem[vm.id] = [...(mem[vm.id] ?? []), pvePercent(vm.mem, vm.maxmem)];
+        }
+      }
+      setPveCpuHistory(cpu);
+      setPveMemHistory(mem);
+    } catch {
+      /* history is optional */
     }
   };
 
@@ -1029,13 +1042,15 @@ export default function App() {
     setPveCpuHistory({});
     setPveMemHistory({});
     loadProxmox();
+    loadPveHistory();
     loadProxmoxIps();
-    const live = setInterval(loadProxmox, 5000);
-    const ips = setInterval(loadProxmoxIps, 30000);
-    return () => {
-      clearInterval(live);
-      clearInterval(ips);
-    };
+    // One minute is enough: Proxmox history is sampled server-side every 60 s.
+    const timer = setInterval(() => {
+      loadProxmox();
+      loadPveHistory();
+      loadProxmoxIps();
+    }, 60000);
+    return () => clearInterval(timer);
   }, [tab]);
 
   useEffect(() => {
@@ -1753,8 +1768,8 @@ export default function App() {
                           <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                         </span>
                         {t(
-                          'CPU / RAM sur 60 s — rafraîchi toutes les 5 s',
-                          'CPU / RAM over 60 s — refreshed every 5 s'
+                          'CPU / RAM sur 60 min — échantillon toutes les 60 s',
+                          'CPU / RAM over 60 min — sampled every 60 s'
                         )}
                       </span>
                       {pveUpdatedAt && (
@@ -1766,6 +1781,7 @@ export default function App() {
                     <button
                       onClick={() => {
                         loadProxmox();
+                        loadPveHistory();
                         loadProxmoxIps();
                       }}
                       title={t('Actualiser maintenant', 'Refresh now')}
