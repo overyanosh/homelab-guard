@@ -1,3 +1,15 @@
+## Version 0.9.48 (2026-11-29) — état des agents dans le sélecteur
+
+### 🟢 Pastille de connexion dans la sélection de nœud
+
+Le sélecteur d'hôte/agent affiche désormais une pastille colorée devant chaque
+entrée :
+
+- **🟢 vert** : agent joignable ;
+- **🟠 orange** : agent hors ligne.
+
+L'hôte local est affiché en vert.
+
 ## Version 0.9.47 (2026-11-29) — pastilles critiques alignées
 
 ### 🎯 Icônes de service critique à droite de la colonne

@@ -1118,12 +1118,12 @@ export default function App() {
                       title={t('Nœud dont on affiche les conteneurs', 'Node whose containers are displayed')}
                       className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
                     >
-                      <option value="local">{t('Hôte local', 'Local host')}</option>
+                      <option value="local">{`🟢 ${t('Hôte local', 'Local host')}`}</option>
                       {nodes
                         .filter((n) => !n.name.toLowerCase().includes('local'))
                         .map((n) => (
                           <option key={n.id} value={String(n.id)}>
-                            {n.name} {n.online ? '●' : t('(hors ligne)', '(offline)')}
+                            {`${n.online ? '🟢' : '🟠'} ${n.name}`}
                           </option>
                         ))}
                     </select>
