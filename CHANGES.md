@@ -1,3 +1,11 @@
+## Version 0.9.47 (2026-11-29) — pastilles critiques alignées
+
+### 🎯 Icônes de service critique à droite de la colonne
+
+Dans la liste des conteneurs, l'icône critique n'est plus collée au nom du
+service : elle est alignée à droite de la colonne **Service**. Les noms longs
+sont tronqués avec une infobulle, ce qui garde une colonne homogène.
+
 ## Version 0.9.46 (2026-11-29) — correctif sécurité Proxmox
 
 ### 🔒 SSRF potentielle / alerte CodeQL `go/request-forgery`

@@ -1270,11 +1270,13 @@ export default function App() {
                       {sortedContainers.map((c) => (
                         <tr key={c.id} className="hover:bg-[#1C1A18]/70">
                           <td className="p-3 font-medium">
-                            <div className="flex items-center gap-1.5">
-                              <span>{c.names[0]?.replace('/', '')}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 truncate" title={c.names[0]?.replace('/', '')}>
+                                {c.names[0]?.replace('/', '')}
+                              </span>
                               {c.guard.critical && (
                                 <span
-                                  className="inline-flex h-5 w-5 items-center justify-center rounded bg-red-950/70 text-red-400 ring-1 ring-red-500/20"
+                                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-red-950/70 text-red-400 ring-1 ring-red-500/20"
                                   title={t(
                                     `Service critique${
                                       c.guard.critical_type
