@@ -1,7 +1,8 @@
 # Cloudflare Tunnel, NPM et WARP
 
-L'onglet **Cloudflare** de Guard pilote le tunnel Cloudflare existant, les
-publications Nginx Proxy Manager (NPM) et le profil WARP Zero Trust.
+L'onglet **Cloudflare** de Guard pilote le tunnel et les publications Nginx
+Proxy Manager (NPM). Les **connexions** Cloudflare/NPM et les **profils WARP**
+sont dans **Réglages → Cloudflare & WARP** (icône engrenage).
 
 ## Prérequis
 

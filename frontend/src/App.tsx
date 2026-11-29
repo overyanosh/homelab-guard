@@ -1461,6 +1461,9 @@ export default function App() {
             </div>
             {settingsTab === 'docker' && <DockerSettings onNodesChanged={loadNodes} />}
             {settingsTab === 'proxmox' && <ProxmoxSettings />}
+            {settingsTab === 'cloudflare' && (
+              <CloudflarePanel view="settings" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+            )}
             {settingsTab === 'ssh' && <SshSettings isAdmin={Boolean(auth.admin)} />}
             {settingsTab === 'ai' && <AiSettings />}
           </div>
@@ -2077,7 +2080,7 @@ export default function App() {
 
             {tab === 'cloudflare' && (
               <section>
-                <CloudflarePanel isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+                <CloudflarePanel view="publications" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
               </section>
             )}
 

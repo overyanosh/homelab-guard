@@ -164,7 +164,7 @@ function fallbacksToLines(entries?: FallbackDomain[]) {
     .join('\n');
 }
 
-export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
+export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'publications' | 'settings' }) {
   const { t } = useI18n();
   const [config, setConfig] = useState<CloudflareConfig | null>(null);
   const [form, setForm] = useState({
@@ -198,36 +198,45 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
   const load = async () => {
     setLoading(true);
     try {
-      const [configRes, pubRes, warpRes] = await Promise.all([
-        fetch('/api/cloudflare/config', { cache: 'no-store' }),
-        fetch('/api/cloudflare/publications', { cache: 'no-store' }),
-        fetch('/api/cloudflare/warp', { cache: 'no-store' }),
-      ]);
-      if (!configRes.ok) throw new Error(await configRes.text());
-      const cfg = (await configRes.json()) as CloudflareConfig;
-      setConfig(cfg);
-      setForm((prev) => ({
-        ...prev,
-        account_id: cfg.account_id,
-        zone_id: cfg.zone_id,
-        zone_name: cfg.zone_name,
-        tunnel_id: cfg.tunnel_id,
-        npm_url: cfg.npm_url,
-        npm_identity: cfg.npm_identity,
-        npm_service: cfg.npm_service,
-        adguard_dns: cfg.adguard_dns,
-        api_token: '',
-        npm_secret: '',
-      }));
-      if (pubRes.ok) setPublications((await pubRes.json()) as PublicationsResponse);
-      if (warpRes.ok) {
-        const state = (await warpRes.json()) as WarpResponse;
-        setWarp(state);
-        const current =
-          state.profiles.find((p) => p.policy_id === selectedProfile) ||
-          state.profiles.find((p) => p.enabled && !p.default) ||
-          state.profiles[0];
-        if (current) selectProfile(current, state);
+      if (view === 'settings') {
+        const [configRes, warpRes] = await Promise.all([
+          fetch('/api/cloudflare/config', { cache: 'no-store' }),
+          fetch('/api/cloudflare/warp', { cache: 'no-store' }),
+        ]);
+        if (!configRes.ok) throw new Error(await configRes.text());
+        const cfg = (await configRes.json()) as CloudflareConfig;
+        setConfig(cfg);
+        setPublications(null);
+        setForm((prev) => ({
+          ...prev,
+          account_id: cfg.account_id,
+          zone_id: cfg.zone_id,
+          zone_name: cfg.zone_name,
+          tunnel_id: cfg.tunnel_id,
+          npm_url: cfg.npm_url,
+          npm_identity: cfg.npm_identity,
+          npm_service: cfg.npm_service,
+          adguard_dns: cfg.adguard_dns,
+          api_token: '',
+          npm_secret: '',
+        }));
+        if (warpRes.ok) {
+          const state = (await warpRes.json()) as WarpResponse;
+          setWarp(state);
+          const current =
+            state.profiles.find((p) => p.policy_id === selectedProfile) ||
+            state.profiles.find((p) => p.enabled && !p.default) ||
+            state.profiles[0];
+          if (current) selectProfile(current, state);
+        } else {
+          setWarp(null);
+        }
+      } else {
+        const pubRes = await fetch('/api/cloudflare/publications', { cache: 'no-store' });
+        if (!pubRes.ok) throw new Error(await pubRes.text());
+        setPublications((await pubRes.json()) as PublicationsResponse);
+        setConfig(null);
+        setWarp(null);
       }
       setError(null);
     } catch (err) {
@@ -244,7 +253,7 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
     }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin]);
+  }, [isAdmin, view]);
 
   const selectProfile = (profile: WarpProfile, state = warp) => {
     setSelectedProfile(profile.policy_id);
@@ -442,21 +451,30 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t('Cloudflare & WARP', 'Cloudflare & WARP')}</h1>
-          <p className="text-xs text-stone-500 mt-1">
-            {t(
-              'Tunnel, publications NPM et profils WARP Zero Trust.',
-              'Tunnel, NPM publications and Zero Trust WARP profiles.'
-            )}
-          </p>
+      {view === 'publications' ? (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold">{t('Tunnel Cloudflare', 'Cloudflare tunnel')}</h1>
+            <p className="text-xs text-stone-500 mt-1">
+              {t(
+                'Publications NPM, CNAME DNS et règles ingress du tunnel.',
+                'NPM publications, DNS CNAMEs and tunnel ingress rules.'
+              )}
+            </p>
+          </div>
+          <button onClick={load} disabled={loading} className={ghostBtn}>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            {t('Actualiser', 'Refresh')}
+          </button>
         </div>
-        <button onClick={load} disabled={loading} className={ghostBtn}>
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          {t('Actualiser', 'Refresh')}
-        </button>
-      </div>
+      ) : (
+        <div className="flex justify-end">
+          <button onClick={load} disabled={loading} className={ghostBtn}>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            {t('Actualiser', 'Refresh')}
+          </button>
+        </div>
+      )}
 
       {message && (
         <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-sm text-emerald-300">
@@ -471,6 +489,7 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
         </div>
       )}
 
+      {view === 'settings' && (
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
@@ -547,6 +566,9 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
         </div>
       </div>
 
+      )}
+
+      {view === 'publications' && (
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -664,6 +686,9 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
         </p>
       </div>
 
+      )}
+
+      {view === 'settings' && (
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -796,6 +821,7 @@ export function CloudflarePanel({ isAdmin }: { isAdmin: boolean }) {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

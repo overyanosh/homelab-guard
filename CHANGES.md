@@ -32,6 +32,8 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
   publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
   pour WARP et édition des profils WARP (include/exclude, fallback DNS).
+- Connexions Cloudflare/NPM et profils WARP déplacés dans **Réglages →
+  Cloudflare & WARP** ; l'onglet principal ne garde que les publications/tunnel.
 - Documentation : [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 - Onglet **Podman, Docker & Swarm** renommé **Containers**.
 - Colonne **Logs & exec** : nouveau terminal interactif (`xterm.js`) dans le
