@@ -31,6 +31,10 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
+  Cpu,
+  MemoryStick,
+  HardDrive,
+  Tags,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
@@ -126,6 +130,134 @@ interface PveResource {
   vmid?: number;
   name?: string;
   status?: string;
+  cpu?: number;
+  maxcpu?: number;
+  mem?: number;
+  maxmem?: number;
+  disk?: number;
+  maxdisk?: number;
+  uptime?: number;
+  tags?: string;
+}
+
+interface PveIP {
+  vmid: number;
+  node: string;
+  type: string;
+  ips: string[];
+  disk_used?: number;
+  disk_total?: number;
+  error?: string;
+}
+
+const PVE_TAG_STYLES = [
+  'border-orange-500/30 bg-orange-500/15 text-orange-300',
+  'border-amber-500/30 bg-amber-500/15 text-amber-300',
+  'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+  'border-sky-500/30 bg-sky-500/15 text-sky-300',
+  'border-violet-500/30 bg-violet-500/15 text-violet-300',
+  'border-rose-500/30 bg-rose-500/15 text-rose-300',
+];
+
+function pveTagClass(tag: string) {
+  let hash = 0;
+  for (let i = 0; i < tag.length; i += 1) {
+    hash = (hash * 31 + tag.charCodeAt(i)) >>> 0;
+  }
+  return PVE_TAG_STYLES[hash % PVE_TAG_STYLES.length];
+}
+
+function pvePercent(used?: number, total?: number) {
+  if (!total || total <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round(((used ?? 0) / total) * 100)));
+}
+
+function formatBytes(bytes?: number) {
+  if (!bytes || bytes <= 0) return '—';
+  const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  const rounded = value >= 10 || index === 0 ? Math.round(value) : value.toFixed(1);
+  return `${rounded} ${units[index]}`;
+}
+
+function Sparkline({
+  id,
+  values,
+  color,
+  fill,
+}: {
+  id: string;
+  values: number[];
+  color: string;
+  fill: string;
+}) {
+  const width = 120;
+  const height = 34;
+  const data = values.length > 1 ? values : [0, ...(values.length ? values : [0])];
+  const step = data.length > 1 ? width / (data.length - 1) : width;
+  const points = data.map((value, index) => {
+    const pct = Math.min(100, Math.max(0, value));
+    return [index * step, height - 2 - (pct / 100) * (height - 4)] as const;
+  });
+  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const area = `0,${height} ${line} ${width},${height}`;
+  const last = points[points.length - 1] ?? [0, height];
+  const gradientId = `spark-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      className="w-full h-8"
+      role="img"
+    >
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={fill} stopOpacity="0.45" />
+          <stop offset="100%" stopColor={fill} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <line
+        x1="0"
+        y1={height / 2}
+        x2={width}
+        y2={height / 2}
+        stroke="#2E2A27"
+        strokeWidth="1"
+        strokeDasharray="3 4"
+      />
+      <polygon points={area} fill={`url(#${gradientId})`} />
+      <polyline
+        points={line}
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle cx={last[0]} cy={last[1]} r="2.4" fill={color} />
+    </svg>
+  );
+}
+
+function UsageBar({ percent, from, to }: { percent: number; from: string; to: string }) {
+  return (
+    <div className="h-1.5 rounded-full bg-[#2E2A27] overflow-hidden">
+      <div
+        className="h-full rounded-full transition-all duration-500"
+        style={{
+          width: `${percent}%`,
+          background: `linear-gradient(90deg, ${from}, ${to})`,
+        }}
+      />
+    </div>
+  );
 }
 
 interface SshHost {
@@ -187,6 +319,12 @@ export default function App() {
   const [containers, setContainers] = useState<ContainerItem[]>([]);
   const [allContainers, setAllContainers] = useState<ContainerItem[]>([]);
   const [pveResources, setPveResources] = useState<PveResource[]>([]);
+  const [pveIps, setPveIps] = useState<Record<number, PveIP>>({});
+  const [pveCpuHistory, setPveCpuHistory] = useState<Record<string, number[]>>({});
+  const [pveMemHistory, setPveMemHistory] = useState<Record<string, number[]>>({});
+  const [pveClusterName, setPveClusterName] = useState('');
+  const [pveUpdatedAt, setPveUpdatedAt] = useState<Date | null>(null);
+  const [pveError, setPveError] = useState<string | null>(null);
   const [sshHosts, setSshHosts] = useState<SshHost[]>([]);
   const [activeSsh, setActiveSsh] = useState<SshHost | null>(null);
   const [aiPrompt, setAiPrompt] = useState('');
@@ -801,12 +939,75 @@ export default function App() {
   };
 
   const loadProxmox = async () => {
-    const clustersRes = await fetch('/api/proxmox/clusters');
-    if (!clustersRes.ok) return;
-    const clusters = await clustersRes.json();
-    if (Array.isArray(clusters) && clusters.length > 0) {
-      const res = await fetch(`/api/proxmox/clusters/${clusters[0].id}/resources`);
-      if (res.ok) setPveResources((await res.json()) ?? []);
+    try {
+      const clustersRes = await fetch('/api/proxmox/clusters', { cache: 'no-store' });
+      if (!clustersRes.ok) {
+        setPveError(await clustersRes.text());
+        return;
+      }
+      const clusters = await clustersRes.json();
+      if (!Array.isArray(clusters) || clusters.length === 0) {
+        setPveResources([]);
+        setPveClusterName('');
+        setPveError(null);
+        return;
+      }
+      const cluster = clusters[0];
+      setPveClusterName(cluster.name || '');
+      const res = await fetch(`/api/proxmox/clusters/${cluster.id}/resources`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        setPveError(await res.text());
+        return;
+      }
+      const list = ((await res.json()) ?? []) as PveResource[];
+      setPveResources(list);
+      setPveError(null);
+      setPveUpdatedAt(new Date());
+
+      const nextCpu: Record<string, number> = {};
+      const nextMem: Record<string, number> = {};
+      for (const vm of list) {
+        if (vm.type !== 'qemu' && vm.type !== 'lxc') continue;
+        nextCpu[vm.id] = Math.min(100, Math.max(0, Math.round((vm.cpu ?? 0) * 100)));
+        nextMem[vm.id] = pvePercent(vm.mem, vm.maxmem);
+      }
+      setPveCpuHistory((prev) => {
+        const next = { ...prev };
+        for (const [id, value] of Object.entries(nextCpu)) {
+          next[id] = [...(next[id] ?? []), value].slice(-12);
+        }
+        return next;
+      });
+      setPveMemHistory((prev) => {
+        const next = { ...prev };
+        for (const [id, value] of Object.entries(nextMem)) {
+          next[id] = [...(next[id] ?? []), value].slice(-12);
+        }
+        return next;
+      });
+    } catch (err) {
+      setPveError(String(err));
+    }
+  };
+
+  const loadProxmoxIps = async () => {
+    try {
+      const clustersRes = await fetch('/api/proxmox/clusters', { cache: 'no-store' });
+      if (!clustersRes.ok) return;
+      const clusters = await clustersRes.json();
+      if (!Array.isArray(clusters) || clusters.length === 0) return;
+      const res = await fetch(`/api/proxmox/clusters/${clusters[0].id}/ips`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const rows = ((await res.json()) ?? []) as PveIP[];
+      const map: Record<number, PveIP> = {};
+      for (const row of rows) map[row.vmid] = row;
+      setPveIps(map);
+    } catch {
+      /* IPs are optional */
     }
   };
 
@@ -817,12 +1018,25 @@ export default function App() {
 
   useEffect(() => {
     loadDocker();
-    loadProxmox();
     loadSshHosts();
     loadNodes();
     const timer = setInterval(loadNodes, 60000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (tab !== 'proxmox') return;
+    setPveCpuHistory({});
+    setPveMemHistory({});
+    loadProxmox();
+    loadProxmoxIps();
+    const live = setInterval(loadProxmox, 5000);
+    const ips = setInterval(loadProxmoxIps, 30000);
+    return () => {
+      clearInterval(live);
+      clearInterval(ips);
+    };
+  }, [tab]);
 
   useEffect(() => {
     if (selectedNode === 'all') {
@@ -1526,69 +1740,229 @@ export default function App() {
 
             {tab === 'proxmox' && (
               <section>
-                <div className="flex justify-between items-center mb-6">
-                  <h1 className="text-xl font-semibold">
-                    {t('Cluster Proxmox VE — Nœuds, VM & LXC', 'Proxmox VE cluster — Nodes, VMs & LXCs')}
-                  </h1>
-                  <button
-                    onClick={() => openSettings('proxmox')}
-                    title={t('Réglages Proxmox VE', 'Proxmox VE settings')}
-                    className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
+                <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
+                  <div>
+                    <h1 className="text-xl font-semibold">
+                      {t('Cluster Proxmox VE — Nœuds, VM & LXC', 'Proxmox VE cluster — Nodes, VMs & LXCs')}
+                    </h1>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                      {pveClusterName && <span className="text-stone-400">{pveClusterName}</span>}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="relative flex h-2 w-2">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                        </span>
+                        {t(
+                          'CPU / RAM sur 60 s — rafraîchi toutes les 5 s',
+                          'CPU / RAM over 60 s — refreshed every 5 s'
+                        )}
+                      </span>
+                      {pveUpdatedAt && (
+                        <span className="font-mono">{pveUpdatedAt.toLocaleTimeString()}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        loadProxmox();
+                        loadProxmoxIps();
+                      }}
+                      title={t('Actualiser maintenant', 'Refresh now')}
+                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-stone-300 transition-colors"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => openSettings('proxmox')}
+                      title={t('Réglages Proxmox VE', 'Proxmox VE settings')}
+                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {pveResources
-                    .filter((r) => r.type === 'qemu' || r.type === 'lxc')
-                    .map((vm) => (
-                      <div
-                        key={vm.id}
-                        className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/50 p-4 flex flex-col justify-between gap-3"
-                      >
-                        <div>
-                          <div className="flex justify-between items-center">
-                            <span className="font-semibold">
-                              {vm.name} <span className="text-xs text-stone-500">#{vm.vmid}</span>
-                            </span>
-                            <span
-                              className={`text-xs px-2 py-0.5 rounded-full ${
-                                vm.status === 'running'
-                                  ? 'bg-emerald-500/15 text-emerald-500'
-                                  : 'bg-orange-500/15 text-orange-500'
-                              }`}
-                            >
-                              {vm.status}
-                            </span>
+
+                {pveError && (
+                  <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <pre className="whitespace-pre-wrap font-sans">{pveError}</pre>
+                  </div>
+                )}
+
+                {pveResources.filter((r) => r.type === 'qemu' || r.type === 'lxc').length === 0 ? (
+                  <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/50 p-8 text-center text-sm text-stone-500">
+                    {t(
+                      'Aucune VM ou LXC. Vérifiez la connexion Proxmox dans les réglages.',
+                      'No VM or LXC. Check the Proxmox connection in settings.'
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {pveResources
+                      .filter((r) => r.type === 'qemu' || r.type === 'lxc')
+                      .map((vm) => {
+                        const cpuPct = Math.min(
+                          100,
+                          Math.max(0, Math.round((vm.cpu ?? 0) * 100))
+                        );
+                        const memPct = pvePercent(vm.mem, vm.maxmem);
+                        const ipInfo = vm.vmid ? pveIps[vm.vmid] : undefined;
+                        const ips = ipInfo?.ips ?? [];
+                        const diskUsed =
+                          vm.disk && vm.disk > 0 ? vm.disk : (ipInfo?.disk_used ?? 0);
+                        const diskTotal =
+                          vm.maxdisk && vm.maxdisk > 0
+                            ? vm.maxdisk
+                            : (ipInfo?.disk_total ?? 0);
+                        const diskPct = pvePercent(diskUsed, diskTotal);
+                        const cpuHistory = pveCpuHistory[vm.id] ?? [cpuPct];
+                        const memHistory = pveMemHistory[vm.id] ?? [memPct];
+                        const tags = (vm.tags ?? '')
+                          .split(/[;,]/)
+                          .map((tag) => tag.trim())
+                          .filter(Boolean);
+
+                        return (
+                          <div
+                            key={vm.id}
+                            className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/50 p-4 flex flex-col gap-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-semibold truncate">
+                                    {vm.name || `VM ${vm.vmid}`}
+                                  </span>
+                                  <span className="shrink-0 text-xs text-stone-500">#{vm.vmid}</span>
+                                </div>
+                                <p className="mt-0.5 text-xs text-stone-400">
+                                  {vm.node} • {vm.type.toUpperCase()}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 text-xs px-2 py-0.5 rounded-full ${
+                                  vm.status === 'running'
+                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                    : vm.status === 'paused'
+                                      ? 'bg-amber-500/15 text-amber-400'
+                                      : 'bg-orange-500/15 text-orange-500'
+                                }`}
+                              >
+                                {vm.status}
+                              </span>
+                            </div>
+
+                            {tags.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <Tags className="w-3 h-3 text-stone-500" />
+                                {tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${pveTagClass(tag)}`}
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="space-y-3">
+                              <div>
+                                <div className="mb-0.5 flex items-center justify-between text-[11px]">
+                                  <span className="inline-flex items-center gap-1 text-stone-400">
+                                    <Cpu className="w-3 h-3 text-orange-400" /> CPU
+                                  </span>
+                                  <span className="font-mono text-orange-300">{cpuPct}%</span>
+                                </div>
+                                <Sparkline
+                                  id={`${vm.id}-cpu`}
+                                  values={cpuHistory}
+                                  color="#fb923c"
+                                  fill="#f97316"
+                                />
+                              </div>
+
+                              <div>
+                                <div className="mb-0.5 flex items-center justify-between text-[11px]">
+                                  <span className="inline-flex items-center gap-1 text-stone-400">
+                                    <MemoryStick className="w-3 h-3 text-emerald-400" /> RAM
+                                  </span>
+                                  <span className="font-mono text-emerald-300">{memPct}%</span>
+                                </div>
+                                <Sparkline
+                                  id={`${vm.id}-mem`}
+                                  values={memHistory}
+                                  color="#34d399"
+                                  fill="#10b981"
+                                />
+                                <div className="mt-0.5 flex justify-between font-mono text-[10px] text-stone-500">
+                                  <span>{formatBytes(vm.mem)}</span>
+                                  <span>{formatBytes(vm.maxmem)}</span>
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="mb-1 flex items-center justify-between text-[11px]">
+                                  <span className="inline-flex items-center gap-1 text-stone-400">
+                                    <HardDrive className="w-3 h-3 text-amber-400" />{' '}
+                                    {t('Disque', 'Disk')}
+                                  </span>
+                                  <span className="font-mono text-amber-300">{diskPct}%</span>
+                                </div>
+                                <UsageBar percent={diskPct} from="#f97316" to="#fbbf24" />
+                                <div className="mt-0.5 flex justify-between font-mono text-[10px] text-stone-500">
+                                  <span>{formatBytes(diskUsed)}</span>
+                                  <span>{formatBytes(diskTotal)}</span>
+                                </div>
+                              </div>
+
+                              <div className="flex min-h-[22px] items-start gap-1.5 text-xs text-stone-400">
+                                <Network className="mt-0.5 w-3 h-3 shrink-0 text-sky-400" />
+                                {ips.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    {ips.map((ip) => (
+                                      <span
+                                        key={ip}
+                                        className="rounded border border-sky-500/20 bg-[#2E2A27]/70 px-1.5 py-0.5 font-mono text-[11px] text-sky-200"
+                                      >
+                                        {ip}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-stone-500" title={ipInfo?.error}>
+                                    {t('IP non reportée', 'IP not reported')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex gap-2 pt-2 border-t border-[#2E2A27]/80">
+                              <button
+                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-emerald-500/30 text-emerald-500 transition-colors"
+                                title={t('Démarrer', 'Start')}
+                              >
+                                <Play className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-red-500/30 text-red-500 transition-colors"
+                                title={t('Arrêter', 'Stop')}
+                              >
+                                <Square className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-orange-500 transition-colors"
+                                title={t('Snapshot', 'Snapshot')}
+                              >
+                                <Camera className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
-                          <p className="text-xs text-stone-400 mt-1">
-                            {t('Nœud :', 'Node:')} {vm.node} • {t('Type :', 'Type:')}{' '}
-                            {vm.type.toUpperCase()}
-                          </p>
-                        </div>
-                        <div className="flex gap-2 pt-2 border-t border-[#2E2A27]/80">
-                          <button
-                            className="p-1.5 rounded bg-[#2E2A27] hover:bg-emerald-500/30 text-emerald-500 transition-colors"
-                            title={t('Démarrer', 'Start')}
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            className="p-1.5 rounded bg-[#2E2A27] hover:bg-red-500/30 text-red-500 transition-colors"
-                            title={t('Arrêter', 'Stop')}
-                          >
-                            <Square className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-orange-500 transition-colors"
-                            title={t('Snapshot', 'Snapshot')}
-                          >
-                            <Camera className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                </div>
+                        );
+                      })}
+                  </div>
+                )}
               </section>
             )}
 

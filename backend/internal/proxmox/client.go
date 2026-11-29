@@ -2,12 +2,15 @@ package proxmox
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -33,6 +36,7 @@ type ClusterResource struct {
 	MaxDisk  int64   `json:"maxdisk,omitempty"`
 	Uptime   int64   `json:"uptime,omitempty"`
 	Template int     `json:"template,omitempty"`
+	Tags     string  `json:"tags,omitempty"`
 }
 
 type CloneRequest struct {
@@ -109,12 +113,16 @@ func ValidateEndpoint(endpoint string) (string, error) {
 }
 
 func (c *Client) doRequest(method, path string, form url.Values, out any) error {
+	return c.doRequestContext(context.Background(), method, path, form, out)
+}
+
+func (c *Client) doRequestContext(ctx context.Context, method, path string, form url.Values, out any) error {
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
 
-	req, err := http.NewRequest(method, c.baseURL+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return err
 	}
@@ -157,6 +165,145 @@ func (c *Client) GetClusterResources(resourceType string) ([]ClusterResource, er
 		return nil, err
 	}
 	return env.Data, nil
+}
+
+// GetGuestIPs returns the addresses reported by the guest (QEMU guest agent or
+// LXC interfaces). Stopped/agentless guests return an error, which callers
+// should treat as "IP not reported".
+func (c *Client) GetGuestIPs(ctx context.Context, node, guestType string, vmid int) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+
+	node = url.PathEscape(node)
+	switch guestType {
+	case "qemu":
+		var env pveEnvelope[struct {
+			Result []struct {
+				Name        string `json:"name"`
+				IPAddresses []struct {
+					Address string `json:"ip-address"`
+					Type    string `json:"ip-address-type"`
+				} `json:"ip-addresses"`
+			} `json:"result"`
+		}]
+		path := fmt.Sprintf("/nodes/%s/qemu/%d/agent/network-get-interfaces", node, vmid)
+		if err := c.doRequestContext(ctx, http.MethodGet, path, nil, &env); err != nil {
+			return nil, err
+		}
+		var out []string
+		for _, iface := range env.Data.Result {
+			for _, ip := range iface.IPAddresses {
+				if addr := cleanIPAddress(ip.Address); isUsefulIP(addr) {
+					out = append(out, addr)
+				}
+			}
+		}
+		return uniqueSortedIPs(out), nil
+	case "lxc":
+		var env pveEnvelope[[]struct {
+			Name  string `json:"name"`
+			Inet  string `json:"inet"`
+			Inet6 string `json:"inet6"`
+		}]
+		path := fmt.Sprintf("/nodes/%s/lxc/%d/interfaces", node, vmid)
+		if err := c.doRequestContext(ctx, http.MethodGet, path, nil, &env); err != nil {
+			return nil, err
+		}
+		var out []string
+		for _, iface := range env.Data {
+			for _, raw := range strings.Fields(strings.ReplaceAll(iface.Inet, ",", " ")) {
+				if addr := cleanIPAddress(raw); isUsefulIP(addr) {
+					out = append(out, addr)
+				}
+			}
+			for _, raw := range strings.Fields(strings.ReplaceAll(iface.Inet6, ",", " ")) {
+				if addr := cleanIPAddress(raw); isUsefulIP(addr) {
+					out = append(out, addr)
+				}
+			}
+		}
+		return uniqueSortedIPs(out), nil
+	default:
+		return nil, fmt.Errorf("unsupported guest type: %s", guestType)
+	}
+}
+
+// GetGuestDiskUsage returns the used and total bytes of the guest's primary
+// filesystem, as reported by the QEMU guest agent.
+func (c *Client) GetGuestDiskUsage(ctx context.Context, node, guestType string, vmid int) (used, total int64, err error) {
+	if guestType != "qemu" {
+		return 0, 0, fmt.Errorf("disk usage is only available for qemu guests")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+
+	var env pveEnvelope[[]struct {
+		Mountpoint string `json:"mountpoint"`
+		TotalBytes int64  `json:"total-bytes"`
+		UsedBytes  int64  `json:"used-bytes"`
+	}]
+	path := fmt.Sprintf("/nodes/%s/qemu/%d/agent/get-fsinfo", url.PathEscape(node), vmid)
+	if err := c.doRequestContext(ctx, http.MethodGet, path, nil, &env); err != nil {
+		return 0, 0, err
+	}
+
+	best := -1
+	for i, fs := range env.Data {
+		if fs.TotalBytes <= 0 {
+			continue
+		}
+		if fs.Mountpoint == "/" || strings.EqualFold(fs.Mountpoint, `C:\`) {
+			best = i
+			break
+		}
+		if best < 0 || fs.TotalBytes > env.Data[best].TotalBytes {
+			best = i
+		}
+	}
+	if best < 0 {
+		return 0, 0, fmt.Errorf("no filesystem reported by the guest agent")
+	}
+	return env.Data[best].UsedBytes, env.Data[best].TotalBytes, nil
+}
+
+func cleanIPAddress(raw string) string {
+	addr := strings.TrimSpace(raw)
+	if i := strings.IndexByte(addr, '/'); i >= 0 {
+		addr = addr[:i]
+	}
+	if i := strings.IndexByte(addr, '%'); i >= 0 {
+		addr = addr[:i]
+	}
+	return addr
+}
+
+func isUsefulIP(addr string) bool {
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		return false
+	}
+	return !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsUnspecified() && !ip.IsMulticast()
+}
+
+func uniqueSortedIPs(in []string) []string {
+	seen := make(map[string]bool, len(in))
+	out := make([]string, 0, len(in))
+	for _, addr := range in {
+		if addr == "" || seen[addr] {
+			continue
+		}
+		seen[addr] = true
+		out = append(out, addr)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		i6 := strings.Contains(out[i], ":")
+		j6 := strings.Contains(out[j], ":")
+		if i6 != j6 {
+			return !i6
+		}
+		return out[i] < out[j]
+	})
+	return out
 }
 
 func (c *Client) GuestPowerAction(node, guestType string, vmid int, action string) (string, error) {

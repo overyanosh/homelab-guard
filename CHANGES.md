@@ -23,6 +23,13 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   à détenir le secret Proxmox**. Guard ne reçoit ni ne stocke ce secret.
 - Les agents Proxmox (`kind=proxmox`) sont gérés depuis l'onglet Proxmox et
   masqués des sélecteurs Docker/Podman.
+- Cartes VM/LXC enrichies : **sparklines CPU et RAM sur 60 s** (échantillon
+  toutes les 5 s), occupation disque, **tags colorés** et **adresses IP**
+  remontées par l'agent invité QEMU ou les interfaces LXC.
+- Nouvel endpoint `GET /api/proxmox/clusters/{id}/ips` : adresses IP via
+  `network-get-interfaces`/interfaces LXC et occupation disque QEMU via
+  `get-fsinfo`, appels guest agent parallélisés (4 max) avec timeout de 6 s par
+  VM ; les invités sans agent renvoient simplement une liste vide.
 - Bouton **Tester** sur chaque connexion pour vérifier l'API via l'agent.
 - Nouvelle commande agent **`proxmox_request`** : Guard envoie méthode, URL,
   en-têtes et corps ; l'agent injecte lui-même l'authentification et renvoie

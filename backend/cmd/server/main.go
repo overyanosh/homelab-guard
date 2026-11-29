@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -1097,6 +1098,97 @@ func main() {
 			return
 		}
 		writeJSON(w, http.StatusOK, resources)
+	})
+
+	mux.HandleFunc("GET /api/proxmox/clusters/{id}/ips", func(w http.ResponseWriter, r *http.Request) {
+		pve, err := getPVEClient(dbStore, hub, r.PathValue("id"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		resources, err := pve.GetClusterResources("")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+
+		type ipResult struct {
+			VMID      int      `json:"vmid"`
+			Node      string   `json:"node"`
+			Type      string   `json:"type"`
+			IPs       []string `json:"ips"`
+			DiskUsed  int64    `json:"disk_used,omitempty"`
+			DiskTotal int64    `json:"disk_total,omitempty"`
+			Error     string   `json:"error,omitempty"`
+		}
+
+		vms := make([]proxmox.ClusterResource, 0, len(resources))
+		for _, vm := range resources {
+			if vm.VMID <= 0 || vm.Status != "running" || (vm.Type != "qemu" && vm.Type != "lxc") {
+				continue
+			}
+			vms = append(vms, vm)
+		}
+		out := make([]ipResult, 0, len(vms))
+		if len(vms) == 0 {
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
+
+		results := make(chan ipResult, len(vms))
+		sem := make(chan struct{}, 4)
+		for _, vm := range vms {
+			go func(vm proxmox.ClusterResource) {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+
+				ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+				defer cancel()
+				var (
+					ips       []string
+					ipErr     error
+					diskUsed  int64
+					diskTotal int64
+					diskErr   error
+					wg        sync.WaitGroup
+				)
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					ips, ipErr = pve.GetGuestIPs(ctx, vm.Node, vm.Type, vm.VMID)
+				}()
+				if vm.Type == "qemu" {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						diskUsed, diskTotal, diskErr = pve.GetGuestDiskUsage(ctx, vm.Node, vm.Type, vm.VMID)
+					}()
+				}
+				wg.Wait()
+
+				res := ipResult{
+					VMID:      vm.VMID,
+					Node:      vm.Node,
+					Type:      vm.Type,
+					IPs:       ips,
+					DiskUsed:  diskUsed,
+					DiskTotal: diskTotal,
+				}
+				if res.IPs == nil {
+					res.IPs = []string{}
+				}
+				if ipErr != nil {
+					res.Error = ipErr.Error()
+				} else if diskErr != nil {
+					res.Error = diskErr.Error()
+				}
+				results <- res
+			}(vm)
+		}
+		for range vms {
+			out = append(out, <-results)
+		}
+		writeJSON(w, http.StatusOK, out)
 	})
 
 	mux.HandleFunc("POST /api/proxmox/clusters/{id}/nodes/{node}/{type}/{vmid}/power/{action}", func(w http.ResponseWriter, r *http.Request) {

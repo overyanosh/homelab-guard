@@ -90,6 +90,24 @@ L'agent apparaît ensuite en ligne dans le tableau des connexions Guard.
 > rechargement de la page. En cas de perte, supprimer la connexion et la
 > recréer : un nouvel agent et un nouveau jeton seront générés.
 
+## Métriques des VM et LXC
+
+L'onglet **Proxmox VE** affiche pour chaque VM/LXC :
+
+- **CPU** et **RAM** sous forme de sparklines sur les 60 dernières secondes,
+  rafraîchies toutes les 5 secondes ;
+- l'**occupation du disque** (utilisé / taille allouée), complétée pour les
+  VM QEMU par `get-fsinfo` de l'agent invité quand PVE ne fournit pas la taille
+  utilisée ;
+- les **tags Proxmox** avec une couleur déterministe de la palette Guard ;
+- les **adresses IP** remontées par l'agent invité QEMU
+  (`network-get-interfaces`) ou par les interfaces LXC. Les adresses loopback et
+  link-local sont filtrées ; un invité sans agent affiche « IP non reportée ».
+
+Les IP et l'occupation disque des VM QEMU sont rafraîchies toutes les
+30 secondes ; les appels au guest agent sont parallélisés (4 maximum) avec un
+timeout de 6 secondes par VM pour ne pas bloquer le tableau.
+
 ## Test et exploitation
 
 - Le bouton **Tester** interroge `GET /api2/json/cluster/resources?type=node`
