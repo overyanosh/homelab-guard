@@ -194,7 +194,7 @@ func (s *criticalSettings) RemoteCriticalName(hub *agenthub.Hub, nodeID int64, c
 	return "", false
 }
 
-func canManageCriticalSettings(provider *oidc.Provider, r *http.Request) bool {
+func canManageSettings(provider *oidc.Provider, r *http.Request) bool {
 	if provider == nil || !provider.Enabled() {
 		return true
 	}
@@ -211,7 +211,7 @@ func registerCriticalSettingsRoutes(mux *http.ServeMux, s *criticalSettings, pro
 	})
 
 	mux.HandleFunc("PUT /api/settings/critical-types", func(w http.ResponseWriter, r *http.Request) {
-		if !canManageCriticalSettings(provider, r) {
+		if !canManageSettings(provider, r) {
 			http.Error(w, "droits administrateur requis pour modifier les types critiques", http.StatusForbidden)
 			return
 		}
@@ -228,7 +228,7 @@ func registerCriticalSettingsRoutes(mux *http.ServeMux, s *criticalSettings, pro
 	})
 
 	mux.HandleFunc("POST /api/settings/critical-types/reset", func(w http.ResponseWriter, r *http.Request) {
-		if !canManageCriticalSettings(provider, r) {
+		if !canManageSettings(provider, r) {
 			http.Error(w, "droits administrateur requis pour modifier les types critiques", http.StatusForbidden)
 			return
 		}

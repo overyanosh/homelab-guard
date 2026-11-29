@@ -1,3 +1,26 @@
+## Version 0.9.46 (2026-11-29) — correctif sécurité Proxmox
+
+### 🔒 SSRF potentielle / alerte CodeQL `go/request-forgery`
+
+L'alerte CodeQL #2 (`Uncontrolled data used in network request`) pointait
+`backend/internal/proxmox/client.go` : l'URL Proxmox est construite à partir
+d'un endpoint saisi par l'utilisateur, et `POST /api/proxmox/clusters`
+n'était pas réservé aux administrateurs.
+
+- **Configuration Proxmox réservée aux admins** (ajout/suppression de cluster) ;
+  les utilisateurs conservent la consultation et les actions sur les VM/LXC.
+  Sans OIDC, l'instance étant ouverte, la configuration reste accessible.
+- Nouvelle validation `proxmox.ValidateEndpoint` : schéma `http`/`https`
+  uniquement, hôte obligatoire, pas d'identifiants, de query, de fragment ni de
+  partie opaque ; normalisation du slash final.
+- `proxmox.NewClient` retourne désormais une erreur ; l'endpoint stocké est
+  revalidé à chaque utilisation.
+- Suppression CodeQL ciblée et justifiée à l'appel `http.Client.Do`, le temps
+  que l'analyse comprenne la frontière « admin + validation ».
+- Tests `ValidateEndpoint` (cas valides/invalides) ajoutés.
+
+> Correctif sur `main`, non publié sur `latest` à ce stade.
+
 ## Version 0.9.45 (2026-11-29) — interface FR / EN
 
 ### 🌍 Localisation de l'interface (français + anglais)

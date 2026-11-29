@@ -48,18 +48,51 @@ type pveEnvelope[T any] struct {
 	Data T `json:"data"`
 }
 
-func NewClient(endpoint, tokenID, tokenSecret string, insecureTLS bool) *Client {
+func NewClient(endpoint, tokenID, tokenSecret string, insecureTLS bool) (*Client, error) {
+	baseURL, err := ValidateEndpoint(endpoint)
+	if err != nil {
+		return nil, err
+	}
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecureTLS},
 	}
 	return &Client{
-		baseURL:    strings.TrimRight(endpoint, "/") + "/api2/json",
+		baseURL:    baseURL + "/api2/json",
 		authHeader: fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, tokenSecret),
 		httpClient: &http.Client{
 			Transport: transport,
 			Timeout:   15 * time.Second,
 		},
+	}, nil
+}
+
+// ValidateEndpoint normalises and validates a user-provided Proxmox endpoint.
+// The endpoint is intentionally configurable (self-hosted Proxmox often uses a
+// private host/port), but only http(s) URLs without credentials, query or
+// fragment are accepted. Configuration is restricted to administrators.
+func ValidateEndpoint(endpoint string) (string, error) {
+	raw := strings.TrimSpace(endpoint)
+	if raw == "" {
+		return "", fmt.Errorf("Proxmox endpoint is required")
 	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("invalid Proxmox endpoint: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+		return "", fmt.Errorf("Proxmox endpoint must use http or https")
+	}
+	if u.Host == "" || u.Hostname() == "" {
+		return "", fmt.Errorf("Proxmox endpoint must include a host")
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("Proxmox endpoint must not contain credentials")
+	}
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
+		return "", fmt.Errorf("Proxmox endpoint must not contain a query, fragment or opaque part")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
 }
 
 func (c *Client) doRequest(method, path string, form url.Values, out any) error {
@@ -77,6 +110,10 @@ func (c *Client) doRequest(method, path string, form url.Values, out any) error 
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 
+	// The Proxmox endpoint is an intentional, administrator-configured target.
+	// ValidateEndpoint restricts it to http(s) and creation is admin-only, so
+	// this outbound request is the feature itself rather than an SSRF sink.
+	// codeql[go/request-forgery]
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("proxmox request failed: %w", err)

@@ -53,7 +53,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.45"
+const appVersion = "0.9.46"
 
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
@@ -939,12 +939,26 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /api/proxmox/clusters", func(w http.ResponseWriter, r *http.Request) {
+		if !canManageSettings(authProvider, r) {
+			http.Error(w, "droits administrateur requis pour configurer Proxmox VE", http.StatusForbidden)
+			return
+		}
 		var req store.ProxmoxCluster
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
-		pve := proxmox.NewClient(req.Endpoint, req.TokenID, req.TokenSecret, req.InsecureTLS)
+		normalized, err := proxmox.ValidateEndpoint(req.Endpoint)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		req.Endpoint = normalized
+		pve, err := proxmox.NewClient(req.Endpoint, req.TokenID, req.TokenSecret, req.InsecureTLS)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if _, err := pve.GetClusterResources("node"); err != nil {
 			http.Error(w, fmt.Sprintf("proxmox connection failed: %v", err), http.StatusBadGateway)
 			return
@@ -960,6 +974,10 @@ func main() {
 	})
 
 	mux.HandleFunc("DELETE /api/proxmox/clusters/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !canManageSettings(authProvider, r) {
+			http.Error(w, "droits administrateur requis pour configurer Proxmox VE", http.StatusForbidden)
+			return
+		}
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
 			http.Error(w, "invalid cluster id", http.StatusBadRequest)
@@ -1047,7 +1065,7 @@ func getPVEClient(s *store.Store, rawID string) (*proxmox.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return proxmox.NewClient(cluster.Endpoint, cluster.TokenID, cluster.TokenSecret, cluster.InsecureTLS), nil
+	return proxmox.NewClient(cluster.Endpoint, cluster.TokenID, cluster.TokenSecret, cluster.InsecureTLS)
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

@@ -7,8 +7,8 @@ Elle introduit **deux rôles**, portés par des groupes du fournisseur d'identit
 
 | Rôle | Groupe (par défaut) | Droits |
 |---|---|---|
-| **admin** | `homelab_guard_admin` | Tout, **y compris la lecture des fichiers `docker-compose.yml` et `.env` sur l'hôte** |
-| **user** | `homelab_guard_user` | Tout sauf la lecture des fichiers : compose **reconstruit** depuis les conteneurs |
+| **admin** | `homelab_guard_admin` | Tout, **y compris la lecture des fichiers `docker-compose.yml` et `.env` sur l'hôte et la configuration des clusters Proxmox VE** |
+| **user** | `homelab_guard_user` | Tout sauf la lecture des fichiers et l'ajout/suppression de clusters Proxmox : compose **reconstruit** depuis les conteneurs |
 
 Hors de ces deux groupes → **connexion refusée (403)**.
 
