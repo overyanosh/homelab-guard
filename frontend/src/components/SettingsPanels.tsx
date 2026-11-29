@@ -800,6 +800,9 @@ function agentContainerName(name: string) {
   return `homelab-guard-agent-${slug || 'proxmox'}`.slice(0, 60);
 }
 
+// Pinned while 0.9.51 is under user validation; switch to :latest on release.
+const proxmoxAgentImage = 'ghcr.io/overyanosh/homelab-guard-agent:0.9.51';
+
 export function ProxmoxSettings() {
   const [clusters, setClusters] = useState<PveCluster[]>([]);
   const [agents, setAgents] = useState<PveAgent[]>([]);
@@ -940,7 +943,7 @@ export function ProxmoxSettings() {
         `  -e GUARD_PROXMOX_TOKEN_ID=${shellQuote(created.tokenID)} \\`,
         `  -e GUARD_PROXMOX_TOKEN_SECRET=${shellQuote(created.tokenSecret)} \\`,
         ...(created.insecureTLS ? [`  -e GUARD_PROXMOX_INSECURE_TLS=true \\`] : []),
-        `  ghcr.io/overyanosh/homelab-guard-agent:latest`,
+        `  ${proxmoxAgentImage}`,
       ].join('\n')
     : '';
 

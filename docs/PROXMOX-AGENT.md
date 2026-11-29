@@ -61,11 +61,14 @@ docker run -d --name homelab-guard-agent-pve-prod \
   -e GUARD_PROXMOX_TOKEN_ID='user@pve!guard' \
   -e GUARD_PROXMOX_TOKEN_SECRET='xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' \
   -e GUARD_PROXMOX_INSECURE_TLS=true \
-  ghcr.io/overyanosh/homelab-guard-agent:latest
+  ghcr.io/overyanosh/homelab-guard-agent:0.9.51
 ```
 
 Exécuter cette commande sur une machine pouvant joindre l'API Proxmox. L'agent
 se connecte à Guard et apparaît en ligne dans le tableau des connexions.
+
+> Pendant la phase de validation, la commande utilise le tag versionné
+> `:0.9.51`. Après publication, elle utilisera `:latest`.
 
 > Le jeton d'enrôlement et le Token Secret ne sont plus affichés après
 > rechargement de la page. En cas de perte, supprimer la connexion et la
