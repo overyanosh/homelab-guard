@@ -197,3 +197,86 @@ func (c *Client) UpdateAccessList(ctx context.Context, list *AccessList) error {
 	}
 	return c.do(ctx, http.MethodPut, path, body, nil)
 }
+
+type ProxyHostDetail struct {
+	ID                    int            `json:"id"`
+	DomainNames           []string       `json:"domain_names"`
+	ForwardScheme         string         `json:"forward_scheme"`
+	ForwardHost           string         `json:"forward_host"`
+	ForwardPort           int            `json:"forward_port"`
+	AccessListID          int            `json:"access_list_id"`
+	CertificateID         int            `json:"certificate_id"`
+	SSLForced             bool           `json:"ssl_forced"`
+	HSTSEnabled           bool           `json:"hsts_enabled"`
+	HSTSSubdomains        bool           `json:"hsts_subdomains"`
+	TrustForwardedProto   bool           `json:"trust_forwarded_proto"`
+	HTTP2Support          bool           `json:"http2_support"`
+	BlockExploits         bool           `json:"block_exploits"`
+	CachingEnabled        bool           `json:"caching_enabled"`
+	AllowWebsocketUpgrade bool           `json:"allow_websocket_upgrade"`
+	AdvancedConfig        string         `json:"advanced_config"`
+	Enabled               bool           `json:"enabled"`
+	Locations             []any          `json:"locations"`
+	Meta                  map[string]any `json:"meta"`
+}
+
+type Certificate struct {
+	ID          int      `json:"id"`
+	NiceName    string   `json:"nice_name"`
+	DomainNames []string `json:"domain_names"`
+	ExpiresOn   string   `json:"expires_on"`
+}
+
+type AccessListSummary struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+func (c *Client) ListCertificates(ctx context.Context) ([]Certificate, error) {
+	var certs []Certificate
+	if err := c.do(ctx, http.MethodGet, "/api/nginx/certificates", nil, &certs); err != nil {
+		return nil, err
+	}
+	return certs, nil
+}
+
+func (c *Client) ListAccessLists(ctx context.Context) ([]AccessListSummary, error) {
+	var lists []AccessListSummary
+	if err := c.do(ctx, http.MethodGet, "/api/nginx/access-lists", nil, &lists); err != nil {
+		return nil, err
+	}
+	return lists, nil
+}
+
+func (c *Client) CreateProxyHost(ctx context.Context, host ProxyHostDetail) (*ProxyHostDetail, error) {
+	body := map[string]any{
+		"domain_names":            host.DomainNames,
+		"forward_scheme":          host.ForwardScheme,
+		"forward_host":            host.ForwardHost,
+		"forward_port":            host.ForwardPort,
+		"access_list_id":          host.AccessListID,
+		"certificate_id":          host.CertificateID,
+		"ssl_forced":              host.SSLForced,
+		"hsts_enabled":            host.HSTSEnabled,
+		"hsts_subdomains":         host.HSTSSubdomains,
+		"trust_forwarded_proto":   host.TrustForwardedProto,
+		"http2_support":           host.HTTP2Support,
+		"block_exploits":          host.BlockExploits,
+		"caching_enabled":         host.CachingEnabled,
+		"allow_websocket_upgrade": host.AllowWebsocketUpgrade,
+		"advanced_config":         host.AdvancedConfig,
+		"enabled":                 host.Enabled,
+		"locations":               host.Locations,
+		"meta":                    host.Meta,
+	}
+	var created ProxyHostDetail
+	if err := c.do(ctx, http.MethodPost, "/api/nginx/proxy-hosts", body, &created); err != nil {
+		return nil, err
+	}
+	return &created, nil
+}
+
+func (c *Client) UpdateProxyHostAccessList(ctx context.Context, id, accessListID int) error {
+	path := fmt.Sprintf("/api/nginx/proxy-hosts/%d", id)
+	return c.do(ctx, http.MethodPut, path, map[string]any{"access_list_id": accessListID}, nil)
+}

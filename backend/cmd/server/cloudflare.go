@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,15 @@ const (
 
 	defaultNPMService = "https://nginx-proxy-manager"
 	defaultAdGuardDNS = "192.168.0.224"
+
+	defaultRealIPConfig = `set_real_ip_from 172.19.0.0/16;
+set_real_ip_from 172.20.0.0/16;
+set_real_ip_from 127.0.0.1;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;`
 )
+
+var serviceNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 type integrationConfig struct {
 	AccountID   string `json:"account_id"`
@@ -403,6 +412,205 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		writeJSON(w, http.StatusOK, state)
 	})
 
+	mux.HandleFunc("POST /api/cloudflare/npm/hosts", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Name                  string `json:"name"`
+			Domain                string `json:"domain"`
+			ForwardScheme         string `json:"forward_scheme"`
+			ForwardHost           string `json:"forward_host"`
+			ForwardPort           int    `json:"forward_port"`
+			AccessMode            string `json:"access_mode"`
+			AllowWebsocketUpgrade bool   `json:"allow_websocket_upgrade"`
+			Publish               bool   `json:"publish"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		cfg, token, secret, _ := loadIntegration(db)
+		domain := strings.ToLower(strings.TrimSpace(req.Domain))
+		if domain == "" {
+			name := strings.ToLower(strings.TrimSpace(req.Name))
+			if !serviceNameRE.MatchString(name) {
+				http.Error(w, "service name must be a single DNS label (a-z, 0-9, -)", http.StatusBadRequest)
+				return
+			}
+			domain = name + "." + strings.ToLower(cfg.ZoneName)
+		}
+		if !validZoneHost(domain, cfg.ZoneName) {
+			http.Error(w, "domain must be a single subdomain of "+cfg.ZoneName, http.StatusBadRequest)
+			return
+		}
+		if req.ForwardScheme == "" {
+			req.ForwardScheme = "http"
+		}
+		if req.ForwardScheme != "http" && req.ForwardScheme != "https" {
+			http.Error(w, "forward_scheme must be http or https", http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(req.ForwardHost) == "" || req.ForwardPort <= 0 || req.ForwardPort > 65535 {
+			http.Error(w, "forward_host and a valid forward_port are required", http.StatusBadRequest)
+			return
+		}
+		if req.AccessMode == "" {
+			req.AccessMode = "public"
+		}
+		if req.AccessMode != "public" && req.AccessMode != "local" {
+			http.Error(w, "access_mode must be public or local", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+		defer cancel()
+		n := npmClient(cfg, secret)
+		hosts, err := n.ListProxyHosts(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		for _, host := range hosts {
+			for _, existing := range host.DomainNames {
+				if strings.EqualFold(existing, domain) {
+					http.Error(w, "an NPM proxy host already uses "+domain, http.StatusConflict)
+					return
+				}
+			}
+		}
+		accessListID := 0
+		if req.AccessMode == "local" {
+			local, err := findLocalAccessList(ctx, n)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			accessListID = local.ID
+			if err := ensureAccessListWarp(ctx, n, local, requiredWarpNetworks(ctx, dockerCli)); err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		}
+		certID, err := pickCertificate(ctx, n, cfg.ZoneName)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		created, err := n.CreateProxyHost(ctx, npm.ProxyHostDetail{
+			DomainNames:           []string{domain},
+			ForwardScheme:         req.ForwardScheme,
+			ForwardHost:           strings.TrimSpace(req.ForwardHost),
+			ForwardPort:           req.ForwardPort,
+			AccessListID:          accessListID,
+			CertificateID:         certID,
+			SSLForced:             true,
+			BlockExploits:         true,
+			AllowWebsocketUpgrade: req.AllowWebsocketUpgrade,
+			AdvancedConfig:        defaultRealIPConfig,
+			Enabled:               true,
+			Locations:             []any{},
+			Meta:                  map[string]any{},
+		})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		published := false
+		warning := ""
+		if req.AccessMode == "public" && req.Publish {
+			cf := cfClient(cfg, token)
+			target := cfg.TunnelID + ".cfargotunnel.com"
+			if _, err := cf.UpsertCNAME(ctx, domain, target); err != nil {
+				warning = "NPM host created but DNS failed: " + err.Error()
+			} else if _, err := publishIngress(ctx, cf, cfg, domain); err != nil {
+				warning = "NPM host created and DNS set but tunnel ingress failed: " + err.Error()
+			} else {
+				published = true
+			}
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"host_id": created.ID, "domain": domain, "access_mode": req.AccessMode,
+			"published": published, "warning": warning,
+		})
+	})
+
+	mux.HandleFunc("PUT /api/cloudflare/npm/hosts/{id}/access", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil || id <= 0 {
+			http.Error(w, "invalid proxy host id", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			Mode string `json:"mode"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.Mode != "public" && req.Mode != "local") {
+			http.Error(w, "mode must be public or local", http.StatusBadRequest)
+			return
+		}
+		cfg, token, secret, _ := loadIntegration(db)
+		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+		defer cancel()
+		n := npmClient(cfg, secret)
+		hosts, err := n.ListProxyHosts(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		var host *npm.ProxyHost
+		for i := range hosts {
+			if hosts[i].ID == id {
+				host = &hosts[i]
+				break
+			}
+		}
+		if host == nil {
+			http.Error(w, "NPM proxy host not found", http.StatusNotFound)
+			return
+		}
+		if req.Mode == "public" {
+			if err := n.UpdateProxyHostAccessList(ctx, id, 0); err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"mode": "public", "access_list_id": 0})
+			return
+		}
+		local, err := findLocalAccessList(ctx, n)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		if err := ensureAccessListWarp(ctx, n, local, requiredWarpNetworks(ctx, dockerCli)); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		if err := n.UpdateProxyHostAccessList(ctx, id, local.ID); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		cf := cfClient(cfg, token)
+		unpublished := []string{}
+		for _, domain := range host.DomainNames {
+			if changed, err := unpublishIngress(ctx, cf, domain); err == nil && changed {
+				unpublished = append(unpublished, domain)
+			}
+			if _, err := cf.DeleteCNAME(ctx, domain, cfg.TunnelID+".cfargotunnel.com"); err != nil {
+				// The access list is already local; report the DNS issue without reverting.
+				writeJSON(w, http.StatusOK, map[string]any{
+					"mode": "local", "access_list_id": local.ID,
+					"unpublished": unpublished, "warning": err.Error(),
+				})
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"mode": "local", "access_list_id": local.ID, "unpublished": unpublished,
+		})
+	})
+
 	mux.HandleFunc("POST /api/cloudflare/npm/access-lists/{id}/warp", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {
 			return
@@ -422,25 +630,72 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		for _, required := range networks {
-			covered := false
-			for _, client := range list.Clients {
-				if client.Directive == "allow" && cidrCovers(client.Address, required) {
-					covered = true
-					break
-				}
-			}
-			if !covered {
-				list.Clients = append(list.Clients, npm.AccessListClient{Address: required, Directive: "allow"})
-			}
-		}
-		if err := n.UpdateAccessList(ctx, list); err != nil {
+		if err := ensureAccessListWarp(ctx, n, list, networks); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
 		updated, _ := n.GetAccessList(ctx, id)
 		writeJSON(w, http.StatusOK, map[string]any{"access_list": updated, "required_networks": networks})
 	})
+}
+
+func findLocalAccessList(ctx context.Context, n *npm.Client) (*npm.AccessList, error) {
+	lists, err := n.ListAccessLists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, list := range lists {
+		if strings.EqualFold(list.Name, "Local Only") {
+			return n.GetAccessList(ctx, list.ID)
+		}
+	}
+	return nil, fmt.Errorf("NPM access list 'Local Only' not found")
+}
+
+func ensureAccessListWarp(ctx context.Context, n *npm.Client, list *npm.AccessList, networks []string) error {
+	for _, required := range networks {
+		covered := false
+		for _, client := range list.Clients {
+			if client.Directive == "allow" && cidrCovers(client.Address, required) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			list.Clients = append(list.Clients, npm.AccessListClient{Address: required, Directive: "allow"})
+		}
+	}
+	return n.UpdateAccessList(ctx, list)
+}
+
+func pickCertificate(ctx context.Context, n *npm.Client, zone string) (int, error) {
+	certs, err := n.ListCertificates(ctx)
+	if err != nil {
+		return 0, err
+	}
+	wildcard := "*." + strings.ToLower(zone)
+	for _, cert := range certs {
+		for _, domain := range cert.DomainNames {
+			if strings.EqualFold(domain, wildcard) || strings.EqualFold(domain, strings.ToLower(zone)) {
+				return cert.ID, nil
+			}
+		}
+	}
+	return 0, fmt.Errorf("no wildcard certificate found for %s", zone)
+}
+
+func validZoneHost(domain, zone string) bool {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	zone = strings.ToLower(strings.TrimSpace(zone))
+	if domain == "" || zone == "" {
+		return false
+	}
+	suffix := "." + zone
+	if !strings.HasSuffix(domain, suffix) {
+		return false
+	}
+	label := strings.TrimSuffix(domain, suffix)
+	return !strings.Contains(label, ".") && serviceNameRE.MatchString(label)
 }
 
 func requiredWarpNetworks(ctx context.Context, dockerCli *client.Client) []string {
@@ -726,7 +981,7 @@ func buildPublicationState(ctx context.Context, db *store.Store, dockerCli *clie
 	return map[string]any{
 		"tunnel": tunnel, "hosts": hostRows, "access_lists": accessLists,
 		"required_networks": networks, "npm_service": cfg.NPMService,
-		"adguard_dns": cfg.AdGuardDNS, "target": target,
+		"adguard_dns": cfg.AdGuardDNS, "zone_name": cfg.ZoneName, "target": target,
 	}, nil
 }
 

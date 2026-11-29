@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Cloud,
   Lock,
+  Plus,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -74,6 +76,7 @@ interface PublicationsResponse {
   required_networks: string[];
   npm_service: string;
   adguard_dns: string;
+  zone_name: string;
   target: string;
 }
 
@@ -192,6 +195,18 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [accessBusy, setAccessBusy] = useState<number | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    name: '',
+    forward_scheme: 'http',
+    forward_host: '',
+    forward_port: 8080,
+    access_mode: 'public' as 'public' | 'local',
+    allow_websocket_upgrade: true,
+    publish: true,
+  });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -367,6 +382,84 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
     }
   };
 
+  const createService = async (e: FormEvent) => {
+    e.preventDefault();
+    setCreating(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/cloudflare/npm/hosts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...createForm,
+          publish: createForm.access_mode === 'public' && createForm.publish,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setCreateOpen(false);
+      setCreateForm({
+        name: '',
+        forward_scheme: 'http',
+        forward_host: '',
+        forward_port: 8080,
+        access_mode: 'public',
+        allow_websocket_upgrade: true,
+        publish: true,
+      });
+      setMessage(
+        data.warning
+          ? t(
+              `Service ${data.domain} créé, mais : ${data.warning}`,
+              `Service ${data.domain} created, but: ${data.warning}`
+            )
+          : t(`Service ${data.domain} créé.`, `Service ${data.domain} created.`)
+      );
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const changeAccess = async (host: PublicationHost, mode: 'public' | 'local') => {
+    if (mode === (host.access_list_id > 0 ? 'local' : 'public')) return;
+    const question =
+      mode === 'local'
+        ? t(
+            `${host.domains.join(', ')} sera retiré du tunnel public et réservé au LAN/WARP. Continuer ?`,
+            `${host.domains.join(', ')} will be removed from the public tunnel and restricted to LAN/WARP. Continue?`
+          )
+        : t(
+            `${host.domains.join(', ')} deviendra public. Utilisez ensuite Publier pour créer le DNS et la règle tunnel. Continuer ?`,
+            `${host.domains.join(', ')} will become public. Then use Publish to create DNS and the tunnel rule. Continue?`
+          );
+    if (!confirm(question)) return;
+    setAccessBusy(host.id);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/cloudflare/npm/hosts/${host.id}/access`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(
+        mode === 'local'
+          ? t('Service passé en Local Only (LAN/WARP).', 'Service switched to Local Only (LAN/WARP).')
+          : t('Service passé en Public. Publiez-le pour créer le DNS/tunnel.', 'Service switched to Public. Publish it to create DNS/tunnel.')
+      );
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setAccessBusy(null);
+    }
+  };
+
   const fixAccessList = async (id: number) => {
     setBusy(`access:${id}`);
     setMessage(null);
@@ -462,10 +555,15 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
               )}
             </p>
           </div>
-          <button onClick={load} disabled={loading} className={ghostBtn}>
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            {t('Actualiser', 'Refresh')}
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setCreateOpen(true)} className={primaryBtn}>
+              <Plus className="w-4 h-4" /> {t('Nouveau service', 'New service')}
+            </button>
+            <button onClick={load} disabled={loading} className={ghostBtn}>
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              {t('Actualiser', 'Refresh')}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="flex justify-end">
@@ -630,13 +728,16 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                       </td>
                       <td className="p-3 font-mono text-[11px] text-stone-400">{host.forward}</td>
                       <td className="p-3 text-xs">
-                        {host.access_list_id > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 text-amber-300">
-                            <Lock className="w-3 h-3" /> {host.access_list_name || `#${host.access_list_id}`}
-                          </span>
-                        ) : (
-                          <span className="text-stone-400">{t('Public', 'Public')}</span>
-                        )}
+                        <select
+                          value={host.access_list_id > 0 ? 'local' : 'public'}
+                          onChange={(e) => changeAccess(host, e.target.value as 'public' | 'local')}
+                          disabled={accessBusy === host.id}
+                          title={host.access_list_name || undefined}
+                          className="rounded border border-[#2E2A27] bg-[#121110] px-2 py-1 text-xs text-stone-200 focus:border-orange-500 focus:outline-none disabled:opacity-50"
+                        >
+                          <option value="public">{t('Public', 'Public')}</option>
+                          <option value="local">{t('Local Only (WARP/LAN)', 'Local Only (WARP/LAN)')}</option>
+                        </select>
                       </td>
                       <td className="p-3">
                         <div className="flex flex-wrap gap-1">
@@ -821,6 +922,132 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           </div>
         </div>
       </div>
+      )}
+
+      {view === 'publications' && createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <form
+            onSubmit={createService}
+            className="w-full max-w-2xl rounded-xl border border-[#2E2A27] bg-[#1C1A18] p-5 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-stone-100">{t('Nouveau service NPM', 'New NPM service')}</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateOpen(false);
+                  setError(null);
+                }}
+                className="text-stone-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <label className={labelCls}>{t('Nom du service', 'Service name')}</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    className={inputCls}
+                    value={createForm.name}
+                    onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                    placeholder="mon-service"
+                    required
+                  />
+                  <span className="shrink-0 font-mono text-sm text-stone-400">.{publications?.zone_name || 'lebas.me'}</span>
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>{t('Hôte cible', 'Target host')}</label>
+                <input
+                  className={inputCls}
+                  value={createForm.forward_host}
+                  onChange={(e) => setCreateForm({ ...createForm, forward_host: e.target.value })}
+                  placeholder="mon-conteneur ou 192.168.0.x"
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelCls}>{t('Port', 'Port')}</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  className={inputCls}
+                  value={createForm.forward_port}
+                  onChange={(e) => setCreateForm({ ...createForm, forward_port: Number(e.target.value) })}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelCls}>{t('Schéma', 'Scheme')}</label>
+                <select
+                  className={inputCls}
+                  value={createForm.forward_scheme}
+                  onChange={(e) => setCreateForm({ ...createForm, forward_scheme: e.target.value })}
+                >
+                  <option value="http">HTTP</option>
+                  <option value="https">HTTPS</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>{t('Mode d’accès', 'Access mode')}</label>
+                <select
+                  className={inputCls}
+                  value={createForm.access_mode}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, access_mode: e.target.value as 'public' | 'local' })
+                  }
+                >
+                  <option value="public">{t('Public (Internet)', 'Public (Internet)')}</option>
+                  <option value="local">{t('Local Only (WARP/LAN)', 'Local Only (WARP/LAN)')}</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-stone-300">
+                <input
+                  type="checkbox"
+                  checked={createForm.allow_websocket_upgrade}
+                  onChange={(e) => setCreateForm({ ...createForm, allow_websocket_upgrade: e.target.checked })}
+                  className="accent-orange-500"
+                />
+                {t('Websockets', 'WebSockets')}
+              </label>
+              <label className={`flex items-center gap-2 text-sm ${createForm.access_mode === 'local' ? 'text-stone-600' : 'text-stone-300'}`}>
+                <input
+                  type="checkbox"
+                  checked={createForm.publish}
+                  disabled={createForm.access_mode === 'local'}
+                  onChange={(e) => setCreateForm({ ...createForm, publish: e.target.checked })}
+                  className="accent-orange-500"
+                />
+                {t('Publier dans le tunnel', 'Publish to the tunnel')}
+              </label>
+            </div>
+            <p className="mt-3 text-[11px] text-stone-500">
+              {t(
+                'Le certificat wildcard de la zone est sélectionné automatiquement. Le mode Local Only ne crée pas de DNS public ; pensez au rewrite DNS interne AdGuard.',
+                'The zone wildcard certificate is selected automatically. Local Only does not create public DNS; remember the internal AdGuard DNS rewrite.'
+              )}
+            </p>
+            {error && <p className="mt-3 text-xs text-red-300">{error}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateOpen(false);
+                  setError(null);
+                }}
+                className={ghostBtn}
+              >
+                {t('Annuler', 'Cancel')}
+              </button>
+              <button type="submit" disabled={creating} className={primaryBtn}>
+                <Plus className="w-4 h-4" />
+                {creating ? t('Création...', 'Creating...') : t('Créer le service', 'Create service')}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

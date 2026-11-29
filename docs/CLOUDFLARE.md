@@ -37,6 +37,31 @@ Dans NPM, créez le proxy host comme d'habitude. Dans Guard, ouvrez
 > restent réservés au LAN et à WARP. Guard refuse de les publier publiquement.
 > Retirez l'access list dans NPM si le service doit être exposé sur Internet.
 
+## Créer un service depuis Guard
+
+Le bouton **Nouveau service** de la page de publication crée directement le
+proxy host NPM :
+
+- nom du service → `service.lebas.me` ;
+- hôte cible (conteneur ou IP) et port ;
+- HTTP/HTTPS, websockets ;
+- mode **Public** ou **Local Only (WARP/LAN)** ;
+- publication immédiate dans le tunnel pour un service public.
+
+Le certificat wildcard de la zone est sélectionné automatiquement. En mode
+Local Only, aucun DNS/tunnel public n'est créé ; il faut ajouter le rewrite DNS
+interne dans AdGuard si nécessaire.
+
+## Changer le mode d'accès
+
+Dans la colonne **Accès** de la page de publication :
+
+- **Public** : retire l'access list NPM. Le bouton **Publier** crée ensuite le
+  CNAME et la règle tunnel.
+- **Local Only (WARP/LAN)** : applique l'access list « Local Only », ajoute les
+  réseaux WARP si besoin et **retire le service du tunnel public** (règle
+  ingress + CNAME). Le service reste accessible via le LAN et WARP.
+
 ## Access list NPM et WARP
 
 Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit

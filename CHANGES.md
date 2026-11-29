@@ -32,6 +32,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
   publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
   pour WARP et édition des profils WARP (include/exclude, fallback DNS).
+- Page de publication Cloudflare : création d'un proxy host NPM (nom, cible,
+  port, websockets, mode public/local) et bascule **Public / Local Only** avec
+  retrait automatique du tunnel public en mode local.
 - Connexions Cloudflare/NPM et profils WARP déplacés dans **Réglages →
   Cloudflare & WARP** ; l'onglet principal ne garde que les publications/tunnel.
 - Documentation : [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
