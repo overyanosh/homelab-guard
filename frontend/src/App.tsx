@@ -56,6 +56,7 @@ import { useI18n } from './i18n';
 type Tab = 'docker' | 'proxmox' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
 type ContainerSortKey =
+  | 'node'
   | 'name'
   | 'image'
   | 'state'
@@ -71,6 +72,8 @@ interface ContainerItem {
   image: string;
   state: string;
   status: string;
+  node_id?: number | 'local';
+  node_name?: string;
   guard: {
     enabled: boolean;
     critical: boolean;
@@ -182,6 +185,7 @@ export default function App() {
   } | null>(null);
   const [stackEditing, setStackEditing] = useState<string | null>(null);
   const [containers, setContainers] = useState<ContainerItem[]>([]);
+  const [allContainers, setAllContainers] = useState<ContainerItem[]>([]);
   const [pveResources, setPveResources] = useState<PveResource[]>([]);
   const [sshHosts, setSshHosts] = useState<SshHost[]>([]);
   const [activeSsh, setActiveSsh] = useState<SshHost | null>(null);
@@ -201,6 +205,7 @@ export default function App() {
   const [composeLoading, setComposeLoading] = useState(false);
   const [composeSaving, setComposeSaving] = useState(false);
   const [composeContainerId, setComposeContainerId] = useState('');
+  const [composeNode, setComposeNode] = useState<string>('local');
   const [composeService, setComposeService] = useState('');
   const [composeYaml, setComposeYaml] = useState('');
   const [composeEnv, setComposeEnv] = useState('');
@@ -249,13 +254,21 @@ export default function App() {
     }
   }, [sort]);
 
-  const isRemote = selectedNode !== 'local';
-  const nodeBase = isRemote ? `/api/nodes/${selectedNode}` : '/api/docker';
+  const isAll = selectedNode === 'all';
+  const isRemote = selectedNode !== 'local' && !isAll;
+  const nodeBase = isAll ? '/api/docker' : isRemote ? `/api/nodes/${selectedNode}` : '/api/docker';
+  const baseFor = (node: string) => (node === 'local' ? '/api/docker' : `/api/nodes/${node}`);
+  const nodeOf = (c: ContainerItem): string =>
+    c.node_id === undefined || c.node_id === 'local' ? 'local' : String(c.node_id);
 
-  // Container lookup for the currently selected node, used to know whether a
-  // target is labelled guard.critical=true before a disruptive action.
-  const findContainer = (id: string): ContainerItem | undefined =>
-    (selectedNode === 'local' ? containers : remoteContainers).find((c) => c.id === id);
+  // Container lookup for the currently selected node/view. In the aggregated
+  // view, `node` disambiguates identical short IDs across agents.
+  const findContainer = (id: string, node?: string): ContainerItem | undefined => {
+    const pool = isAll ? allContainers : selectedNode === 'local' ? containers : remoteContainers;
+    return pool.find(
+      (c) => c.id === id && (node === undefined || nodeOf(c) === node)
+    );
+  };
 
   // confirmCriticalAction adds a second, explicit confirmation for critical
   // services. The backend independently enforces the confirmation header.
@@ -288,6 +301,8 @@ export default function App() {
     const factor = sort.dir === 'asc' ? 1 : -1;
     const valueOf = (c: ContainerItem): string | number => {
       switch (sort.key) {
+        case 'node':
+          return (c.node_name || nodeOf(c)).toLowerCase();
         case 'name':
           return (c.names[0] || '').replace(/^\//, '').toLowerCase();
         case 'image':
@@ -308,7 +323,7 @@ export default function App() {
           return '';
       }
     };
-    const source = selectedNode === 'local' ? containers : remoteContainers;
+    const source = isAll ? allContainers : selectedNode === 'local' ? containers : remoteContainers;
     return [...source].sort((a, b) => {
       const va = valueOf(a);
       const vb = valueOf(b);
@@ -316,7 +331,7 @@ export default function App() {
       if (va > vb) return factor;
       return 0;
     });
-  }, [containers, remoteContainers, selectedNode, sort, newerVersions]);
+  }, [containers, allContainers, remoteContainers, selectedNode, isAll, sort, newerVersions]);
 
   const SortHeader = ({
     label,
@@ -363,7 +378,10 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          setRemoteContainers(data);
+          const nodeName = nodes.find((n) => String(n.id) === nodeID)?.name || nodeID;
+          setRemoteContainers(
+            data.map((c) => ({ ...c, node_id: Number(nodeID), node_name: nodeName }))
+          );
         } else {
           setRemoteContainers([]);
           setRemoteError(data?.error || t("réponse inattendue de l'agent", 'unexpected agent response'));
@@ -372,6 +390,41 @@ export default function App() {
         setRemoteContainers([]);
         setRemoteError(await res.text());
       }
+    } catch (err) {
+      setRemoteError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadAllContainers = async () => {
+    setRemoteError(null);
+    setLoading(true);
+    try {
+      const localName = nodes.find((n) => n.local)?.name || 'Local Host';
+      const localRes = await fetch('/api/docker/containers', { cache: 'no-store' });
+      const localRaw = localRes.ok ? await localRes.json() : [];
+      const localList: ContainerItem[] = Array.isArray(localRaw)
+        ? localRaw.map((c) => ({ ...c, node_id: 'local', node_name: localName }))
+        : [];
+      const agentLists = await Promise.all(
+        nodes
+          .filter((n) => !n.local)
+          .map(async (n) => {
+            try {
+              const res = await fetch(`/api/nodes/${n.id}/containers`, { cache: 'no-store' });
+              if (!res.ok) return [] as ContainerItem[];
+              const data = await res.json();
+              if (!Array.isArray(data)) return [] as ContainerItem[];
+              return data.map((c) => ({ ...c, node_id: n.id, node_name: n.name })) as ContainerItem[];
+            } catch {
+              return [] as ContainerItem[];
+            }
+          })
+      );
+      const merged = [...localList, ...agentLists.flat()];
+      setAllContainers(merged);
+      await checkForNewerVersions(merged);
     } catch (err) {
       setRemoteError(String(err));
     } finally {
@@ -424,13 +477,26 @@ export default function App() {
     }
   };
 
-  const openLogs = async (id: string) => {
+  const reloadCurrent = (node?: string) => {
+    if (selectedNode === 'all') {
+      loadAllContainers();
+      return;
+    }
+    if (node && node !== 'local') {
+      loadRemoteContainers(node);
+      return;
+    }
+    loadDocker();
+  };
+
+  const openLogs = async (id: string, node: string = selectedNode) => {
     setLogsModalOpen(true);
     setLoading(true);
     try {
-      const res = isRemote
-        ? await fetch(`/api/nodes/${selectedNode}/containers/${id}/logs?tail=200`, { cache: 'no-store' })
-        : await fetch(`/api/docker/containers/${id}/logs`);
+      const res =
+        node !== 'local'
+          ? await fetch(`/api/nodes/${node}/containers/${id}/logs?tail=200`, { cache: 'no-store' })
+          : await fetch(`/api/docker/containers/${id}/logs`);
       if (res.ok) {
         const text = await res.text();
         setContainerLogs(text);
@@ -455,6 +521,7 @@ export default function App() {
 `;
 
   const openCreate = () => {
+    if (isAll) return;
     setCreateOpen(true);
     setCreateName('');
     setCreateYaml(composeTemplate(''));
@@ -489,7 +556,7 @@ export default function App() {
   };
 
   const createContainer = async () => {
-    if (!createName.trim()) return;
+    if (isAll || !createName.trim()) return;
     setCreating(true);
     setCreateMsg(null);
     setCreateResult(null);
@@ -506,7 +573,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setCreateResult(data);
-        loadDocker();
+        reloadCurrent();
       } else {
         const text = await res.text();
         try {
@@ -604,7 +671,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createOpen, validation]);
 
-  const openCompose = async (id: string) => {
+  const openCompose = async (id: string, node: string = selectedNode) => {
+    setComposeNode(node);
     setComposeOpen(true);
     setComposeLoading(true);
     setComposeMsg(null);
@@ -616,7 +684,7 @@ export default function App() {
     setComposeTab('compose');
     setComposeApplyResult(null);
     try {
-      const res = await fetch(`${nodeBase}/containers/${id}/compose`, { cache: 'no-store' });
+      const res = await fetch(`${baseFor(node)}/containers/${id}/compose`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setComposeService(data.service);
@@ -638,7 +706,7 @@ export default function App() {
     setComposeSaving(true);
     setComposeMsg(null);
     try {
-      const res = await fetch(`${nodeBase}/containers/${composeContainerId}/compose`, {
+      const res = await fetch(`${baseFor(composeNode)}/containers/${composeContainerId}/compose`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -664,7 +732,7 @@ export default function App() {
 
   const applyCompose = async () => {
     if (!composeContainerId) return;
-    const item = findContainer(composeContainerId);
+    const item = findContainer(composeContainerId, composeNode);
     const targetName = (item?.names[0] || composeService).replace(/^\//, '');
     const critical = Boolean(item?.guard?.critical);
     if (
@@ -697,7 +765,7 @@ export default function App() {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
-      const res = await fetch(`${nodeBase}/containers/${composeContainerId}/compose/apply`, {
+      const res = await fetch(`${baseFor(composeNode)}/containers/${composeContainerId}/compose/apply`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -711,7 +779,7 @@ export default function App() {
         setComposeApplyResult(data);
         setComposeSource('stored');
         if (data.status === 'applied') setComposeMsg(t('Appliqué avec succès.', 'Applied successfully.'));
-        loadDocker();
+        reloadCurrent(composeNode);
       } else {
         const text = await res.text();
         try {
@@ -757,7 +825,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (selectedNode === 'local') {
+    if (selectedNode === 'all') {
+      setStackEditorOpen(false);
+      setCreateOpen(false);
+      setDockerTab('containers');
+      loadAllContainers();
+    } else if (selectedNode === 'local') {
       loadDocker();
     } else {
       // Remote agents only expose containers; the other tabs are local-only.
@@ -823,9 +896,10 @@ export default function App() {
 
   const containerAction = async (
     id: string,
-    action: 'start' | 'stop' | 'pause' | 'unpause'
+    action: 'start' | 'stop' | 'pause' | 'unpause',
+    node: string = selectedNode
   ) => {
-    const item = findContainer(id);
+    const item = findContainer(id, node);
     const name = (item?.names[0] || id).replace(/^\//, '');
     const disruptive = action !== 'start' && action !== 'unpause';
     const critical = Boolean(item?.guard?.critical) && disruptive;
@@ -837,22 +911,23 @@ export default function App() {
     }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
-    const res = isRemote
-      ? await fetch(`/api/nodes/${selectedNode}/containers/${id}/action`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ action }),
-        })
-      : await fetch(`/api/docker/containers/${id}/${action}`, { method: 'POST', headers });
+    const res =
+      node !== 'local'
+        ? await fetch(`/api/nodes/${node}/containers/${id}/action`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ action }),
+          })
+        : await fetch(`/api/docker/containers/${id}/${action}`, { method: 'POST', headers });
     if (!res.ok) {
       alert(await res.text());
       return;
     }
-    loadDocker();
+    reloadCurrent(node);
   };
 
-  const deleteContainer = async (id: string, name: string) => {
-    const item = findContainer(id);
+  const deleteContainer = async (id: string, name: string, node: string = selectedNode) => {
+    const item = findContainer(id, node);
     const critical = Boolean(item?.guard?.critical);
     if (critical) {
       if (
@@ -875,21 +950,22 @@ export default function App() {
     }
     const headers: Record<string, string> = {};
     if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
-    const res = isRemote
-      ? await fetch(`/api/nodes/${selectedNode}/containers/${id}?force=true`, {
-          method: 'DELETE',
-          headers,
-        })
-      : await fetch(`/api/docker/containers/${id}?force=true`, { method: 'DELETE', headers });
+    const res =
+      node !== 'local'
+        ? await fetch(`/api/nodes/${node}/containers/${id}?force=true`, {
+            method: 'DELETE',
+            headers,
+          })
+        : await fetch(`/api/docker/containers/${id}?force=true`, { method: 'DELETE', headers });
     if (!res.ok) {
       alert(await res.text());
       return;
     }
-    loadDocker();
+    reloadCurrent(node);
   };
 
-  const triggerUpgrade = async (id: string) => {
-    const item = findContainer(id);
+  const triggerUpgrade = async (id: string, node: string = selectedNode) => {
+    const item = findContainer(id, node);
     const name = (item?.names[0] || id).replace(/^\//, '');
     const critical = Boolean(item?.guard?.critical);
     if (critical && !confirmCriticalAction(name, t('lancer le Test & Update', 'run Test & Update'))) {
@@ -903,9 +979,9 @@ export default function App() {
       )
     );
     const url =
-      selectedNode === 'local'
+      node === 'local'
         ? `/api/docker/containers/${id}/upgrade?force=true`
-        : `/api/nodes/${selectedNode}/containers/${id}/upgrade?force=true`;
+        : `/api/nodes/${node}/containers/${id}/upgrade?force=true`;
     const res = await fetch(url, {
       method: 'POST',
       headers: critical ? { 'X-Guard-Critical-Confirm': 'true' } : undefined,
@@ -923,8 +999,7 @@ export default function App() {
           )
     );
     setLoading(false);
-    if (selectedNode === 'local') loadDocker();
-    else loadRemoteContainers(selectedNode);
+    reloadCurrent(node);
   };
 
   const generateCompose = async () => {
@@ -1119,6 +1194,7 @@ export default function App() {
                       className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
                     >
                       <option value="local">{`🟢 ${t('Hôte local', 'Local host')}`}</option>
+                      <option value="all">{`🌐 ${t('Tous les nœuds', 'All nodes')}`}</option>
                       {nodes
                         .filter((n) => !n.local)
                         .map((n) => (
@@ -1132,24 +1208,34 @@ export default function App() {
                         setStackEditing(null);
                         setStackEditorOpen(true);
                       }}
-                      title={t('Déployer un compose multi-services (stack)', 'Deploy a multi-service compose (stack)')}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-orange-500/60 text-orange-400 hover:bg-orange-500/15 text-sm font-medium transition-colors"
+                      disabled={isAll}
+                      title={
+                        isAll
+                          ? t('Sélectionnez un nœud pour déployer une stack', 'Select a node to deploy a stack')
+                          : t('Déployer un compose multi-services (stack)', 'Deploy a multi-service compose (stack)')
+                      }
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-orange-500/60 text-orange-400 hover:bg-orange-500/15 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Layers className="w-4 h-4" /> Stacks
                     </button>
                     <button
                       onClick={openCreate}
-                      title={t(
-                        "Créer un conteneur simple à partir d'un compose (sans IA)",
-                        'Create a single container from a compose (without AI)'
-                      )}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-500 text-white text-sm font-medium transition-colors"
+                      disabled={isAll}
+                      title={
+                        isAll
+                          ? t('Sélectionnez un nœud pour créer un conteneur', 'Select a node to create a container')
+                          : t(
+                              "Créer un conteneur simple à partir d'un compose (sans IA)",
+                              'Create a single container from a compose (without AI)'
+                            )
+                      }
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-500 text-white text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-4 h-4" /> {t('Nouveau', 'New')}
                     </button>
                     <button
                       onClick={() => {
-                        loadDocker();
+                        reloadCurrent();
                         setResourceRefresh((v) => v + 1);
                       }}
                       className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-sm transition-colors"
@@ -1180,22 +1266,28 @@ export default function App() {
                     <button
                       key={id}
                       onClick={() => setDockerTab(id)}
+                      disabled={isAll && id !== 'containers'}
+                      title={
+                        isAll && id !== 'containers'
+                          ? t('Sélectionnez un nœud pour gérer cette section', 'Select a node to manage this section')
+                          : undefined
+                      }
                       className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
                         dockerTab === id
                           ? 'border-orange-500 text-orange-500'
                           : 'border-transparent text-stone-400 hover:text-stone-200'
-                      }`}
+                      } disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
                       <Icon className="w-4 h-4" /> {t(fr, en)}
                     </button>
                   ))}
                 </nav>
 
-                {(dockerTab === 'images' || dockerTab === 'volumes') && (
+                {(dockerTab === 'images' || dockerTab === 'volumes') && !isAll && (
                   <DiskUsageBar refreshKey={resourceRefresh} base={nodeBase} />
                 )}
 
-                {dockerTab === 'stacks' && (
+                {dockerTab === 'stacks' && !isAll && (
                   <StacksPanel
                     base={nodeBase}
                     refreshKey={resourceRefresh}
@@ -1205,17 +1297,31 @@ export default function App() {
                     }}
                   />
                 )}
-                {dockerTab === 'networks' && (
+                {dockerTab === 'networks' && !isAll && (
                   <NetworksPanel base={nodeBase} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
-                {dockerTab === 'images' && (
+                {dockerTab === 'images' && !isAll && (
                   <ImagesPanel base={nodeBase} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
-                {dockerTab === 'volumes' && (
+                {dockerTab === 'volumes' && !isAll && (
                   <VolumesPanel base={nodeBase} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
 
-                {dockerTab === 'containers' && selectedNode !== 'local' && (
+                {dockerTab === 'containers' && isAll && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
+                    <span className="font-medium text-stone-200">
+                      🌐 {t('Tous les nœuds', 'All nodes')}
+                    </span>
+                    <span className="text-stone-500">
+                      {t(
+                        'Conteneurs du NAS et de tous les agents, avec routage des actions vers le bon nœud.',
+                        'Containers from the NAS and all agents, with actions routed to the right node.'
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                {dockerTab === 'containers' && isRemote && (
                   <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
                     <span className="font-medium text-stone-200">
                       {t('Agent distant :', 'Remote agent:')}{' '}
@@ -1253,6 +1359,7 @@ export default function App() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-[#2E2A27] text-stone-400">
                       <tr>
+                        {isAll && <SortHeader label={t('Nœud', 'Node')} sortKey="node" />}
                         <SortHeader label={t('Service', 'Service')} sortKey="name" />
                         <SortHeader label={t('Image', 'Image')} sortKey="image" />
                         <SortHeader label={t('État', 'State')} sortKey="state" />
@@ -1268,7 +1375,12 @@ export default function App() {
                     </thead>
                     <tbody className="divide-y divide-[#2E2A27]/60">
                       {sortedContainers.map((c) => (
-                        <tr key={c.id} className="hover:bg-[#1C1A18]/70">
+                        <tr key={`${nodeOf(c)}:${c.id}`} className="hover:bg-[#1C1A18]/70">
+                          {isAll && (
+                            <td className="p-3 text-xs text-stone-300">
+                              {c.node_name || nodeOf(c)}
+                            </td>
+                          )}
                           <td className="p-3 font-medium">
                             <div className="flex items-center justify-between gap-2">
                               <span className="min-w-0 truncate" title={c.names[0]?.replace('/', '')}>
@@ -1324,7 +1436,7 @@ export default function App() {
                           </td>
                           <td className="p-3">
                             <button
-                              onClick={() => openCompose(c.id)}
+                              onClick={() => openCompose(c.id, nodeOf(c))}
                               className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
                               title={t('Afficher / modifier le compose', 'View / edit compose')}
                             >
@@ -1342,7 +1454,7 @@ export default function App() {
                           </td>
                           <td className="p-3">
                             <button
-                              onClick={() => openLogs(c.id)}
+                              onClick={() => openLogs(c.id, nodeOf(c))}
                               className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
                               title={t('Voir les logs', 'View logs')}
                             >
@@ -1353,7 +1465,7 @@ export default function App() {
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() =>
-                                  containerAction(c.id, c.state === 'paused' ? 'unpause' : 'start')
+                                  containerAction(c.id, c.state === 'paused' ? 'unpause' : 'start', nodeOf(c))
                                 }
                                 disabled={c.state === 'running' || c.state === 'restarting'}
                                 title={c.state === 'paused' ? t('Reprendre', 'Resume') : t('Démarrer', 'Start')}
@@ -1363,7 +1475,7 @@ export default function App() {
                               </button>
                               <button
                                 onClick={() =>
-                                  containerAction(c.id, c.state === 'paused' ? 'unpause' : 'pause')
+                                  containerAction(c.id, c.state === 'paused' ? 'unpause' : 'pause', nodeOf(c))
                                 }
                                 disabled={c.state !== 'running' && c.state !== 'paused'}
                                 title={c.state === 'paused' ? t('Reprendre', 'Resume') : t('Suspendre', 'Pause')}
@@ -1377,7 +1489,7 @@ export default function App() {
                               </button>
                               <button
                                 onClick={() =>
-                                  containerAction(c.id, 'stop')
+                                  containerAction(c.id, 'stop', nodeOf(c))
                                 }
                                 disabled={c.state !== 'running' && c.state !== 'paused'}
                                 title={t('Arrêter', 'Stop')}
@@ -1387,14 +1499,14 @@ export default function App() {
                               </button>
                               <button
                                 disabled={loading}
-                                onClick={() => triggerUpgrade(c.id)}
+                                onClick={() => triggerUpgrade(c.id, nodeOf(c))}
                                 className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-500 text-xs font-medium disabled:opacity-50 transition-colors"
                               >
                                 Test & Update
                               </button>
                               <button
                                 onClick={() =>
-                                  deleteContainer(c.id, (c.names[0] || '').replace(/^\//, ''))
+                                  deleteContainer(c.id, (c.names[0] || '').replace(/^\//, ''), nodeOf(c))
                                 }
                                 title={t('Supprimer le conteneur', 'Remove container')}
                                 className="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
@@ -1570,11 +1682,11 @@ export default function App() {
 
         <StackEditor
           base={nodeBase}
-          open={stackEditorOpen}
+          open={stackEditorOpen && !isAll}
           initialName={stackEditing}
           onClose={() => setStackEditorOpen(false)}
           onDeployed={() => {
-            loadDocker();
+            reloadCurrent();
             setResourceRefresh((v) => v + 1);
           }}
         />

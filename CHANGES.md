@@ -1,3 +1,15 @@
+## Version 0.9.50 (2026-11-29) — vue « Tous les nœuds »
+
+### 🌐 Conteneurs de tous les hôtes/agents dans une seule liste
+
+- Nouvelle option **« Tous les nœuds »** dans le sélecteur.
+- Agrégation des conteneurs de l'hôte local et de tous les agents enregistrés.
+- Colonne **Nœud** dédiée, triable, affichée uniquement dans cette vue.
+- Chaque action (démarrer/arrêter/supprimer/logs/Test & Update/compose) est
+  routée vers le bon nœud, y compris avec des IDs de conteneurs identiques.
+- Création de conteneur, stacks, réseaux, images et volumes restent liés à un
+  nœud précis : ces boutons/onglets sont désactivés en vue globale.
+
 ## Version 0.9.49 (2026-11-29) — renommage des agents
 
 ### ✏️ Noms d’affichage des agents modifiables
