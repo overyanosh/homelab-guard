@@ -144,7 +144,7 @@ ou, à défaut, via les labels compose natifs
 hors Homelab Guard).
 
 L'agent refuse toute action sur **son propre conteneur** pour éviter de se couper
-en pleine requête. L'image de l'agent doit être ≥ **0.9.45** (`:latest`) pour ces fonctions.
+en pleine requête. L'image de l'agent doit être ≥ **0.9.50** (`:latest`) pour ces fonctions.
 
 ## Lire les fichiers compose/.env d'origine
 

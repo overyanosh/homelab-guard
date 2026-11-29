@@ -13,11 +13,11 @@ déclenchés à chaque push sur `main`.
 
 Aucun workflow ne cible `main` : un push sur `main` ne consomme **aucune minute
 CI**. Le versionnement local suit `vX.Y.Z` (version applicative réelle, par
-exemple `0.9.45`) :
+exemple `0.9.50`) :
 
 ```bash
 # compilation et image locales
-podman build -t localhost/homelab-guard:0.9.45 .
+podman build -t localhost/homelab-guard:0.9.50 .
 podman run -d --name homelab-guard --restart=unless-stopped \
   --userns=keep-id:uid=10001,gid=10001 --security-opt label=disable \
   -p 9015:9015 \
@@ -25,7 +25,7 @@ podman run -d --name homelab-guard --restart=unless-stopped \
   -v /run/user/1000/podman/podman.sock:/var/run/docker.sock \
   -e DOCKER_HOST=unix:///var/run/docker.sock \
   -e MASTER_KEY="$MASTER_KEY" \
-  localhost/homelab-guard:0.9.45
+  localhost/homelab-guard:0.9.50
 ```
 
 ## `Test` — pré-release (`vX.1`)

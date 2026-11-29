@@ -8,3 +8,13 @@
 
 ## Reporting a Vulnerability
 Please use **GitHub Private Vulnerability Reporting** under **Security -> Advisories** rather than opening a public issue.
+
+## Dependency advisories
+
+Homelab Guard imports the Docker **client** library (`github.com/docker/docker`),
+but never runs a Docker daemon. Dependabot advisories that only affect daemon
+endpoints — `docker cp` archive handling, legacy plugin privilege validation —
+are therefore not reachable from this application. They are dismissed as
+“not used” with a justification, and the dependency will be upgraded as soon as
+a patched Go module version is published.
+

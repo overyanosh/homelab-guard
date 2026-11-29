@@ -10,6 +10,17 @@
 - Création de conteneur, stacks, réseaux, images et volumes restent liés à un
   nœud précis : ces boutons/onglets sont désactivés en vue globale.
 
+### 📚 Documentation et sécurité
+
+- Nouvelle page [`docs/NODES.md`](docs/NODES.md) : types de nœuds, pastilles,
+  vue consolidée, renommage et bascule d’une instance complète en agent.
+- README et `docs/BRANCHES.md` mis à jour ; agent aligné sur **0.9.50**.
+- `SECURITY.md` précise que les avis Dependabot limités au **daemon Docker**
+  (`docker cp`, plugins) ne sont pas atteignables via le client utilisé par
+  Homelab Guard et sont donc écartés avec justification.
+- Activation du scan CodeQL par défaut sur le dépôt et vérification des
+  alertes de sécurité.
+
 ## Version 0.9.49 (2026-11-29) — renommage des agents
 
 ### ✏️ Noms d’affichage des agents modifiables
