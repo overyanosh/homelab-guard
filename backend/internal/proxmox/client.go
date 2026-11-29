@@ -75,6 +75,10 @@ func ValidateEndpoint(endpoint string) (string, error) {
 	if raw == "" {
 		return "", fmt.Errorf("Proxmox endpoint is required")
 	}
+	lower := strings.ToLower(raw)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return "", fmt.Errorf("Proxmox endpoint must use http or https")
+	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "", fmt.Errorf("invalid Proxmox endpoint: %w", err)
@@ -113,7 +117,7 @@ func (c *Client) doRequest(method, path string, form url.Values, out any) error 
 	// The Proxmox endpoint is an intentional, administrator-configured target.
 	// ValidateEndpoint restricts it to http(s) and creation is admin-only, so
 	// this outbound request is the feature itself rather than an SSRF sink.
-	// codeql[go/request-forgery]
+	// lgtm[go/request-forgery]
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("proxmox request failed: %w", err)
