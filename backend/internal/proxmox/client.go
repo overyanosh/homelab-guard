@@ -237,10 +237,12 @@ func (c *Client) GetGuestDiskUsage(ctx context.Context, node, guestType string, 
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 
-	var env pveEnvelope[[]struct {
-		Mountpoint string `json:"mountpoint"`
-		TotalBytes int64  `json:"total-bytes"`
-		UsedBytes  int64  `json:"used-bytes"`
+	var env pveEnvelope[struct {
+		Result []struct {
+			Mountpoint string `json:"mountpoint"`
+			TotalBytes int64  `json:"total-bytes"`
+			UsedBytes  int64  `json:"used-bytes"`
+		} `json:"result"`
 	}]
 	path := fmt.Sprintf("/nodes/%s/qemu/%d/agent/get-fsinfo", url.PathEscape(node), vmid)
 	if err := c.doRequestContext(ctx, http.MethodGet, path, nil, &env); err != nil {
@@ -248,7 +250,7 @@ func (c *Client) GetGuestDiskUsage(ctx context.Context, node, guestType string, 
 	}
 
 	best := -1
-	for i, fs := range env.Data {
+	for i, fs := range env.Data.Result {
 		if fs.TotalBytes <= 0 {
 			continue
 		}
@@ -256,14 +258,14 @@ func (c *Client) GetGuestDiskUsage(ctx context.Context, node, guestType string, 
 			best = i
 			break
 		}
-		if best < 0 || fs.TotalBytes > env.Data[best].TotalBytes {
+		if best < 0 || fs.TotalBytes > env.Data.Result[best].TotalBytes {
 			best = i
 		}
 	}
 	if best < 0 {
 		return 0, 0, fmt.Errorf("no filesystem reported by the guest agent")
 	}
-	return env.Data[best].UsedBytes, env.Data[best].TotalBytes, nil
+	return env.Data.Result[best].UsedBytes, env.Data.Result[best].TotalBytes, nil
 }
 
 func cleanIPAddress(raw string) string {

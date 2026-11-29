@@ -57,10 +57,10 @@ func TestGuestIPsAndDiskUsage(t *testing.T) {
 				]}
 			]}}`))
 		case "/api2/json/nodes/pve/qemu/100/agent/get-fsinfo":
-			_, _ = w.Write([]byte(`{"data":[
+			_, _ = w.Write([]byte(`{"data":{"result":[
 				{"mountpoint":"/boot","total-bytes":1073741824,"used-bytes":104857600},
 				{"mountpoint":"/","total-bytes":483183820800,"used-bytes":107374182400}
-			]}`))
+			]}}`))
 		case "/api2/json/nodes/pve/lxc/101/interfaces":
 			_, _ = w.Write([]byte(`{"data":[{"name":"eth0","inet":"192.168.1.51/24","inet6":"fe80::2/64"}]}`))
 		default:
