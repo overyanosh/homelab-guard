@@ -51,6 +51,30 @@ Pour un accès LAN de secours, le client Tailscale doit utiliser le nœud
 `homelab-guard-nas` comme **subnet router** (route `192.168.0.0/24`) ou comme
 **exit node** pour le plein tunnel.
 
+## Ré-enrôlement
+
+L'état du nœud est conservé dans le volume `homelab-guard-tailscale-state`.
+Si le volume est perdu, créer une clé d'authentification depuis la page
+Tailscale, puis recréer le conteneur avec `TS_AUTHKEY` :
+
+```bash
+docker run -d --name homelab-guard-tailscale --restart unless-stopped \
+  --network host \
+  -e TS_AUTHKEY=tskey-auth-... \
+  -e TS_USERSPACE=true \
+  -e TS_STATE_DIR=/var/lib/tailscale \
+  -e TS_ROUTES=192.168.0.0/24 \
+  -e TS_EXTRA_ARGS=--advertise-exit-node \
+  -e TS_ACCEPT_DNS=false \
+  -e TS_HOSTNAME=homelab-guard-nas \
+  -v homelab-guard-tailscale-state:/var/lib/tailscale \
+  tailscale/tailscale:latest
+```
+
+Après l'enrôlement, recréer le conteneur **sans** `TS_AUTHKEY` : l'état du
+volume suffit. Approuver ensuite les routes et l'exit node depuis la page
+Tailscale.
+
 ## DNS interne
 
 Le split DNS est configurable depuis **Réglages → Tailscale**. Le domaine
