@@ -230,6 +230,99 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		writeJSON(w, http.StatusOK, map[string]any{"enabled_routes": enabled})
 	})
 
+	mux.HandleFunc("POST /api/tailscale/devices/{id}/authorized", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Authorized bool `json:"authorized"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := tailscaleClient(cfg, key).SetDeviceAuthorized(ctx, r.PathValue("id"), req.Authorized); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"authorized": req.Authorized})
+	})
+
+	mux.HandleFunc("POST /api/tailscale/devices/{id}/key", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			KeyExpiryDisabled bool `json:"key_expiry_disabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := tailscaleClient(cfg, key).SetDeviceKeyExpiry(ctx, r.PathValue("id"), req.KeyExpiryDisabled); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"key_expiry_disabled": req.KeyExpiryDisabled})
+	})
+
+	mux.HandleFunc("POST /api/tailscale/devices/{id}/name", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Name) == "" {
+			http.Error(w, "name is required", http.StatusBadRequest)
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := tailscaleClient(cfg, key).RenameDevice(ctx, r.PathValue("id"), strings.TrimSpace(req.Name)); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"name": strings.TrimSpace(req.Name)})
+	})
+
+	mux.HandleFunc("DELETE /api/tailscale/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := tailscaleClient(cfg, key).DeleteDevice(ctx, r.PathValue("id")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	mux.HandleFunc("GET /api/tailscale/keys", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {
 			return
@@ -316,14 +409,45 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		acl, err := tailscaleClient(cfg, key).GetACL(ctx)
+		acl, etag, err := tailscaleClient(cfg, key).GetACL(ctx)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		if etag != "" {
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Access-Control-Expose-Headers", "ETag")
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte(acl))
+	})
+
+	mux.HandleFunc("PUT /api/tailscale/acl", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			ACL  string `json:"acl"`
+			ETag string `json:"etag"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.ACL) == "" {
+			http.Error(w, "acl is required", http.StatusBadRequest)
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		etag, err := tailscaleClient(cfg, key).SetACL(ctx, req.ACL, req.ETag)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"etag": etag})
 	})
 
 	mux.HandleFunc("GET /api/tailscale/dns", func(w http.ResponseWriter, r *http.Request) {
@@ -342,6 +466,71 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		writeJSON(w, http.StatusOK, dns)
+	})
+
+	mux.HandleFunc("PUT /api/tailscale/dns", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Nameservers      []string `json:"nameservers"`
+			SearchPaths      []string `json:"search_paths"`
+			MagicDNS         bool     `json:"magic_dns"`
+			OverrideLocalDNS bool     `json:"override_local_dns"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		client := tailscaleClient(cfg, key)
+		if err := client.SetDNSNameservers(ctx, req.Nameservers); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		if err := client.SetDNSSearchPaths(ctx, req.SearchPaths); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		if err := client.SetDNSPreferences(ctx, req.MagicDNS, req.OverrideLocalDNS); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		dns, _ := client.GetDNS(ctx)
+		writeJSON(w, http.StatusOK, dns)
+	})
+
+	mux.HandleFunc("POST /api/tailscale/dns/split", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var req struct {
+			Domain      string   `json:"domain"`
+			Nameservers []string `json:"nameservers"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Domain) == "" || len(req.Nameservers) == 0 {
+			http.Error(w, "domain and nameservers are required", http.StatusBadRequest)
+			return
+		}
+		cfg, key := loadTailscaleConfig(db)
+		if key == "" {
+			http.Error(w, "Tailscale API key is not configured", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := tailscaleClient(cfg, key).SetSplitDNS(ctx, strings.TrimSpace(req.Domain), req.Nameservers); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		dns, _ := tailscaleClient(cfg, key).GetDNS(ctx)
 		writeJSON(w, http.StatusOK, dns)
 	})
 

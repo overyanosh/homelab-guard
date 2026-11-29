@@ -9,6 +9,7 @@ import {
   Network,
   Play,
   Plus,
+  Pencil,
   RefreshCw,
   RotateCw,
   Save,
@@ -16,6 +17,8 @@ import {
   ShieldCheck,
   Square,
   Trash2,
+  UserCheck,
+  UserX,
   Wifi,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
@@ -90,6 +93,9 @@ interface TsKey {
 interface TsDNS {
   nameservers?: string[];
   search_paths?: string[];
+  split_dns?: Record<string, string[]>;
+  magic_dns?: boolean;
+  override_local_dns?: boolean;
 }
 
 interface CreatedKey extends TsKey {
@@ -138,6 +144,14 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     tags: '',
   });
   const [createdKey, setCreatedKey] = useState<CreatedKey | null>(null);
+  const [dnsForm, setDnsForm] = useState({ domain: 'lebas.me', nameservers: '192.168.0.6' });
+  const [dnsConfig, setDnsConfig] = useState({
+    nameservers: '',
+    search_paths: '',
+    magic_dns: true,
+    override_local_dns: false,
+  });
+  const [aclEtag, setAclEtag] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -158,7 +172,10 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           fetch('/api/tailscale/dns', { cache: 'no-store' }),
         ]);
         if (keysRes.ok) setKeys((await keysRes.json()) as TsKey[]);
-        if (aclRes.ok) setAcl(await aclRes.text());
+        if (aclRes.ok) {
+          setAcl(await aclRes.text());
+          setAclEtag(aclRes.headers.get('etag') || '');
+        }
         if (dnsRes.ok) setDns((await dnsRes.json()) as TsDNS);
       } else {
         const configRes = await fetch('/api/tailscale/config', { cache: 'no-store' });
@@ -166,6 +183,21 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
         const cfg = (await configRes.json()) as TailscaleConfig;
         setConfig(cfg);
         setForm({ tailnet: cfg.tailnet, container_name: cfg.container_name, api_key: '' });
+        const dnsRes = await fetch('/api/tailscale/dns', { cache: 'no-store' });
+        if (dnsRes.ok) {
+          const current = (await dnsRes.json()) as TsDNS;
+          setDns(current);
+          setDnsConfig({
+            nameservers: (current.nameservers ?? []).join(', '),
+            search_paths: (current.search_paths ?? []).join(', '),
+            magic_dns: current.magic_dns ?? true,
+            override_local_dns: current.override_local_dns ?? false,
+          });
+          const existing = current.split_dns?.['lebas.me'];
+          if (existing?.length) {
+            setDnsForm({ domain: 'lebas.me', nameservers: existing.join(', ') });
+          }
+        }
       }
       setError(null);
     } catch (err) {
@@ -183,6 +215,31 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, view]);
+
+  const applySplitDNS = async () => {
+    setBusy('split-dns');
+    setMessage(null);
+    setError(null);
+    try {
+      const nameservers = dnsForm.nameservers
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/tailscale/dns/split', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: dnsForm.domain.trim(), nameservers }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setDns((await res.json()) as TsDNS);
+      setMessage(t('Split DNS Tailscale appliqué.', 'Tailscale split DNS applied.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const saveConfig = async () => {
     setSaving(true);
@@ -254,6 +311,157 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
       setRoutes(device, Array.from(routes).filter((r) => r !== '0.0.0.0/0' && r !== '::/0'));
     } else {
       setRoutes(device, Array.from(new Set([...routes, '0.0.0.0/0', '::/0'])));
+    }
+  };
+
+  const setAuthorized = async (device: TsDevice, authorized: boolean) => {
+    setBusy(`auth:${device.id}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/devices/${device.id}/authorized`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ authorized }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(
+        authorized
+          ? t('Appareil autorisé.', 'Device authorized.')
+          : t('Appareil désautorisé.', 'Device deauthorized.')
+      );
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const setKeyExpiry = async (device: TsDevice, disabled: boolean) => {
+    setBusy(`key:${device.id}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/devices/${device.id}/key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key_expiry_disabled: disabled }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(
+        disabled
+          ? t('Expiration de clé désactivée.', 'Key expiry disabled.')
+          : t('Expiration de clé réactivée.', 'Key expiry re-enabled.')
+      );
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const renameDevice = async (device: TsDevice) => {
+    const name = prompt(
+      t('Nouveau nom Tailscale :', 'New Tailscale name:'),
+      device.hostname || device.name
+    );
+    if (!name || name.trim() === (device.hostname || '')) return;
+    setBusy(`rename:${device.id}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/devices/${device.id}/name`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Appareil renommé.', 'Device renamed.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteDevice = async (device: TsDevice) => {
+    if (
+      !confirm(
+        t(
+          `Supprimer définitivement ${device.hostname || device.name} du tailnet ?`,
+          `Permanently delete ${device.hostname || device.name} from the tailnet?`
+        )
+      )
+    )
+      return;
+    setBusy(`delete:${device.id}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tailscale/devices/${device.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Appareil supprimé du tailnet.', 'Device removed from the tailnet.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveACL = async () => {
+    setBusy('acl');
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/tailscale/acl', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acl, etag: aclEtag }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = (await res.json()) as { etag?: string };
+      if (data.etag) setAclEtag(data.etag);
+      setMessage(t('ACL Tailscale enregistrée.', 'Tailscale ACL saved.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveDNSConfig = async () => {
+    setBusy('dns-config');
+    setMessage(null);
+    setError(null);
+    try {
+      const split = (value: string) =>
+        value
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+      const res = await fetch('/api/tailscale/dns', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nameservers: split(dnsConfig.nameservers),
+          search_paths: split(dnsConfig.search_paths),
+          magic_dns: dnsConfig.magic_dns,
+          override_local_dns: dnsConfig.override_local_dns,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setDns((await res.json()) as TsDNS);
+      setMessage(t('DNS Tailscale enregistré.', 'Tailscale DNS saved.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -428,6 +636,89 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             )}
           </p>
         </div>
+        <div className={cardCls}>
+          <div className="mb-3 flex items-center gap-2">
+            <Wifi className="w-5 h-5 text-orange-500" />
+            <h2 className="font-semibold text-stone-100">{t('DNS Tailscale', 'Tailscale DNS')}</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>{t('Serveurs DNS globaux', 'Global DNS servers')}</label>
+              <input
+                className={inputCls}
+                value={dnsConfig.nameservers}
+                onChange={(e) => setDnsConfig({ ...dnsConfig, nameservers: e.target.value })}
+                placeholder="2a07:a8c0::c3:9dab"
+              />
+            </div>
+            <div>
+              <label className={labelCls}>{t('Domaines de recherche', 'Search paths')}</label>
+              <input
+                className={inputCls}
+                value={dnsConfig.search_paths}
+                onChange={(e) => setDnsConfig({ ...dnsConfig, search_paths: e.target.value })}
+                placeholder="lebas.me"
+              />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-4">
+            <label className="flex items-center gap-2 text-xs text-stone-300">
+              <input
+                type="checkbox"
+                checked={dnsConfig.magic_dns}
+                onChange={(e) => setDnsConfig({ ...dnsConfig, magic_dns: e.target.checked })}
+                className="accent-orange-500"
+              />
+              MagicDNS
+            </label>
+            <label className="flex items-center gap-2 text-xs text-stone-300">
+              <input
+                type="checkbox"
+                checked={dnsConfig.override_local_dns}
+                onChange={(e) => setDnsConfig({ ...dnsConfig, override_local_dns: e.target.checked })}
+                className="accent-orange-500"
+              />
+              {t('Remplacer le DNS local', 'Override local DNS')}
+            </label>
+          </div>
+          <div className="mt-3">
+            <button onClick={saveDNSConfig} disabled={busy === 'dns-config'} className={primaryBtn}>
+              <Save className="w-4 h-4" /> {busy === 'dns-config' ? t('Enregistrement...', 'Saving...') : t('Enregistrer le DNS', 'Save DNS')}
+            </button>
+          </div>
+        </div>
+        <div className={cardCls}>
+          <div className="mb-3 flex items-center gap-2">
+            <Wifi className="w-5 h-5 text-orange-500" />
+            <h2 className="font-semibold text-stone-100">{t('DNS interne (split DNS)', 'Internal DNS (split DNS)')}</h2>
+          </div>
+          <p className="mb-3 text-[11px] text-stone-500">
+            {t(
+              'Envoie les noms d’un domaine aux DNS AdGuard pour les clients Tailscale. Exemple : lebas.me → 192.168.0.6.',
+              'Routes a domain to AdGuard DNS for Tailscale clients. Example: lebas.me → 192.168.0.6.'
+            )}
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>{t('Domaine', 'Domain')}</label>
+              <input className={inputCls} value={dnsForm.domain} onChange={(e) => setDnsForm({ ...dnsForm, domain: e.target.value })} />
+            </div>
+            <div>
+              <label className={labelCls}>{t('Serveurs DNS', 'DNS servers')}</label>
+              <input className={inputCls} value={dnsForm.nameservers} onChange={(e) => setDnsForm({ ...dnsForm, nameservers: e.target.value })} placeholder="192.168.0.6" />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button onClick={applySplitDNS} disabled={busy === 'split-dns'} className={primaryBtn}>
+              <Save className="w-4 h-4" /> {busy === 'split-dns' ? t('Application...', 'Applying...') : t('Appliquer le split DNS', 'Apply split DNS')}
+            </button>
+            {dns?.split_dns && Object.keys(dns.split_dns).length > 0 && (
+              <span className="font-mono text-[11px] text-stone-500">
+                {Object.entries(dns.split_dns).map(([domain, servers]) => `${domain} → ${servers.join(', ')}`).join(' · ')}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -489,7 +780,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             <div><span className="text-stone-500">{t('Nom', 'Name')} : </span><span className="font-mono text-xs">{nasDevice?.name || container.ts_env?.TS_HOSTNAME || '—'}</span></div>
             <div className="md:col-span-2"><span className="text-stone-500">{t('Routes', 'Routes')} : </span><span className="font-mono text-xs">{(nasDevice?.enabledRoutes || []).join(', ') || '—'}</span></div>
             <div><span className="text-stone-500">{t('Exit node', 'Exit node')} : </span>{nasDevice && hasExitNode(nasDevice) ? '✅' : '—'}</div>
-            <div><span className="text-stone-500">{t('Expiration', 'Expiry')} : </span>{shortDate(nasDevice?.expires)}</div>
+            <div><span className="text-stone-500">{t('Expiration', 'Expiry')} : </span>{nasDevice?.keyExpiryDisabled ? t('désactivée', 'disabled') : shortDate(nasDevice?.expires)}</div>
           </div>
         ) : (
           <p className="text-sm text-stone-500">{status?.container_error || t('Conteneur introuvable.', 'Container not found.')}</p>
@@ -534,6 +825,11 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                         <Wifi className="w-3 h-3" /> {device.connectedToControl ? t('en ligne', 'online') : t('hors ligne', 'offline')}
                       </span>
                       <div className="mt-1 text-[10px] text-stone-500">{shortDate(device.lastSeen)}</div>
+                      {!device.authorized && (
+                        <div className="mt-1 inline-flex rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                          {t('non autorisé', 'unauthorized')}
+                        </div>
+                      )}
                     </td>
                     <td className="p-3 font-mono text-[11px] text-stone-300">{device.addresses?.join(', ')}</td>
                     <td className="p-3">
@@ -546,6 +842,32 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                     </td>
                     <td className="p-3 text-right">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {device.id !== nasDevice?.id && (
+                          <button
+                            onClick={() => setAuthorized(device, !device.authorized)}
+                            disabled={busy === `auth:${device.id}`}
+                            className={ghostBtn}
+                          >
+                            {device.authorized ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
+                            {device.authorized ? t('Désautoriser', 'Deauthorize') : t('Autoriser', 'Authorize')}
+                          </button>
+                        )}
+                        <button onClick={() => renameDevice(device)} disabled={busy === `rename:${device.id}`} className={ghostBtn}>
+                          <Pencil className="w-3.5 h-3.5" /> {t('Renommer', 'Rename')}
+                        </button>
+                        <button
+                          onClick={() => setKeyExpiry(device, !device.keyExpiryDisabled)}
+                          disabled={busy === `key:${device.id}`}
+                          className={ghostBtn}
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          {device.keyExpiryDisabled ? t('Activer expiration', 'Enable expiry') : t('Désactiver expiration', 'Disable expiry')}
+                        </button>
+                        {device.id !== nasDevice?.id && (
+                          <button onClick={() => deleteDevice(device)} disabled={busy === `delete:${device.id}`} className={ghostBtn}>
+                            <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Delete')}
+                          </button>
+                        )}
                         {canApprove && (
                           <button onClick={() => approveAllRoutes(device)} disabled={busy === `routes:${device.id}`} className={ghostBtn}>
                             <CheckCircle2 className="w-3.5 h-3.5" /> {t('Approuver', 'Approve')}
@@ -649,15 +971,35 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={cardCls}>
-          <h2 className="mb-3 font-semibold text-stone-100">{t('DNS Tailscale (lecture seule)', 'Tailscale DNS (read-only)')}</h2>
+          <h2 className="mb-3 font-semibold text-stone-100">{t('DNS Tailscale', 'Tailscale DNS')}</h2>
           <div className="space-y-2 text-xs text-stone-300">
             <div><span className="text-stone-500">{t('Serveurs', 'Servers')} : </span><span className="font-mono">{(dns?.nameservers || []).join(', ') || '—'}</span></div>
             <div><span className="text-stone-500">{t('Domaines de recherche', 'Search paths')} : </span><span className="font-mono">{(dns?.search_paths || []).join(', ') || '—'}</span></div>
+            <div><span className="text-stone-500">{t('Split DNS', 'Split DNS')} : </span><span className="font-mono">{dns?.split_dns && Object.keys(dns.split_dns).length ? Object.entries(dns.split_dns).map(([d, s]) => `${d} → ${s.join(', ')}`).join(' · ') : '—'}</span></div>
+            <div><span className="text-stone-500">MagicDNS : </span>{dns?.magic_dns ? '✅' : '—'}</div>
+            <div><span className="text-stone-500">{t('Remplacer DNS local', 'Override local DNS')} : </span>{dns?.override_local_dns ? '✅' : '—'}</div>
           </div>
         </div>
         <div className={cardCls}>
-          <h2 className="mb-3 font-semibold text-stone-100">{t('ACL Tailscale (lecture seule)', 'Tailscale ACL (read-only)')}</h2>
-          <pre className="max-h-64 overflow-auto rounded bg-[#121110] p-3 font-mono text-[11px] text-stone-300">{acl || t('ACL indisponible.', 'ACL unavailable.')}</pre>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="font-semibold text-stone-100">{t('ACL Tailscale', 'Tailscale ACL')}</h2>
+            <button onClick={saveACL} disabled={busy === 'acl' || !acl} className={ghostBtn}>
+              <Save className="w-3.5 h-3.5" /> {busy === 'acl' ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
+            </button>
+          </div>
+          <textarea
+            className="h-64 w-full rounded bg-[#121110] p-3 font-mono text-[11px] text-stone-300 focus:border-orange-500 focus:outline-none"
+            value={acl}
+            onChange={(e) => setAcl(e.target.value)}
+            placeholder={t('ACL indisponible.', 'ACL unavailable.')}
+            spellCheck={false}
+          />
+          <p className="mt-2 text-[10px] text-stone-500">
+            {t(
+              'Format HuJSON. La modification est optimiste : un conflit est signalé si l’ACL a changé entre-temps.',
+              'HuJSON format. Updates are optimistic: a conflict is reported if the ACL changed meanwhile.'
+            )}
+          </p>
         </div>
       </div>
     </div>

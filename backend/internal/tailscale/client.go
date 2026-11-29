@@ -154,6 +154,25 @@ func (c *Client) SetDeviceRoutes(ctx context.Context, id string, routes []string
 	return result.EnabledRoutes, nil
 }
 
+func (c *Client) SetDeviceAuthorized(ctx context.Context, id string, authorized bool) error {
+	body := map[string]bool{"authorized": authorized}
+	return c.do(ctx, http.MethodPost, "/device/"+url.PathEscape(id)+"/authorized", body, nil)
+}
+
+func (c *Client) RenameDevice(ctx context.Context, id, name string) error {
+	body := map[string]string{"name": name}
+	return c.do(ctx, http.MethodPost, "/device/"+url.PathEscape(id)+"/name", body, nil)
+}
+
+func (c *Client) DeleteDevice(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/device/"+url.PathEscape(id), nil, nil)
+}
+
+func (c *Client) SetDeviceKeyExpiry(ctx context.Context, id string, disabled bool) error {
+	body := map[string]bool{"keyExpiryDisabled": disabled}
+	return c.do(ctx, http.MethodPost, "/device/"+url.PathEscape(id)+"/key", body, nil)
+}
+
 func (c *Client) ListKeys(ctx context.Context) ([]AuthKey, error) {
 	var result struct {
 		Keys []AuthKey `json:"keys"`
@@ -194,14 +213,38 @@ func (c *Client) RevokeKey(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, path, nil, nil)
 }
 
-func (c *Client) GetACL(ctx context.Context) (string, error) {
+func (c *Client) GetACL(ctx context.Context) (string, string, error) {
 	path := fmt.Sprintf("/tailnet/%s/acl", url.PathEscape(c.cfg.Tailnet))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+path, nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", "", fmt.Errorf("tailscale ACL error (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	return string(raw), resp.Header.Get("ETag"), nil
+}
+
+func (c *Client) SetACL(ctx context.Context, acl, etag string) (string, error) {
+	path := fmt.Sprintf("/tailnet/%s/acl", url.PathEscape(c.cfg.Tailnet))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiBase+path, strings.NewReader(acl))
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(etag) != "" {
+		req.Header.Set("If-Match", etag)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return "", err
@@ -211,7 +254,7 @@ func (c *Client) GetACL(ctx context.Context) (string, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("tailscale ACL error (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
-	return string(raw), nil
+	return resp.Header.Get("ETag"), nil
 }
 
 func (c *Client) GetDNS(ctx context.Context) (map[string]any, error) {
@@ -230,5 +273,40 @@ func (c *Client) GetDNS(ctx context.Context) (map[string]any, error) {
 	if err := c.do(ctx, http.MethodGet, path, nil, &search); err == nil {
 		out["search_paths"] = search.SearchPaths
 	}
+	var split map[string][]string
+	path = fmt.Sprintf("/tailnet/%s/dns/split-dns", url.PathEscape(c.cfg.Tailnet))
+	if err := c.do(ctx, http.MethodGet, path, nil, &split); err == nil {
+		out["split_dns"] = split
+	}
+	var prefs struct {
+		MagicDNS         bool `json:"magicDNS"`
+		OverrideLocalDNS bool `json:"overrideLocalDNS"`
+	}
+	path = fmt.Sprintf("/tailnet/%s/dns/preferences", url.PathEscape(c.cfg.Tailnet))
+	if err := c.do(ctx, http.MethodGet, path, nil, &prefs); err == nil {
+		out["magic_dns"] = prefs.MagicDNS
+		out["override_local_dns"] = prefs.OverrideLocalDNS
+	}
 	return out, nil
+}
+
+func (c *Client) SetSplitDNS(ctx context.Context, domain string, nameservers []string) error {
+	path := fmt.Sprintf("/tailnet/%s/dns/split-dns", url.PathEscape(c.cfg.Tailnet))
+	return c.do(ctx, http.MethodPatch, path, map[string][]string{domain: nameservers}, nil)
+}
+
+func (c *Client) SetDNSNameservers(ctx context.Context, nameservers []string) error {
+	path := fmt.Sprintf("/tailnet/%s/dns/nameservers", url.PathEscape(c.cfg.Tailnet))
+	return c.do(ctx, http.MethodPost, path, map[string][]string{"dns": nameservers}, nil)
+}
+
+func (c *Client) SetDNSSearchPaths(ctx context.Context, searchPaths []string) error {
+	path := fmt.Sprintf("/tailnet/%s/dns/searchpaths", url.PathEscape(c.cfg.Tailnet))
+	return c.do(ctx, http.MethodPost, path, map[string][]string{"searchPaths": searchPaths}, nil)
+}
+
+func (c *Client) SetDNSPreferences(ctx context.Context, magicDNS, overrideLocalDNS bool) error {
+	path := fmt.Sprintf("/tailnet/%s/dns/preferences", url.PathEscape(c.cfg.Tailnet))
+	body := map[string]bool{"magicDNS": magicDNS, "overrideLocalDNS": overrideLocalDNS}
+	return c.do(ctx, http.MethodPost, path, body, nil)
 }

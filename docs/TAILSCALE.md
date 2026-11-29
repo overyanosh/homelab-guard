@@ -12,7 +12,8 @@ Le conteneur `homelab-guard-tailscale` tourne sur le NAS en mode **userspace**
 - routes annoncées : `192.168.0.0/24` ;
 - exit node annoncé et approuvé ;
 - `TS_ACCEPT_DNS=false` pour ne pas modifier le DNS du NAS ;
-- hostname : `homelab-guard-nas`.
+- hostname : `homelab-guard-nas` ;
+- expiration de clé **désactivée** pour que le VPN de secours reste joignable.
 
 L'état du nœud est persistant : aucun jeton d'authentification n'est conservé
 dans le conteneur après l'enrôlement.
@@ -24,10 +25,13 @@ dans le conteneur après l'enrôlement.
 - liste des appareils du tailnet, IP, OS, état en ligne, dernières routes ;
 - approbation des routes annoncées ;
 - activation/retrait de l'exit node ;
+- autorisation / désautorisation, renommage, suppression d'un appareil ;
+- activation / désactivation de l'expiration de la clé d'un appareil ;
 - clés d'authentification : création (réutilisable, éphémère, pré-autorisée,
   tags, expiration) et révocation ; la clé n'est affichée qu'une fois ;
-- DNS Tailscale en lecture seule ;
-- ACL Tailscale en lecture seule.
+- DNS Tailscale : serveurs globaux, domaines de recherche, MagicDNS,
+  remplacement du DNS local et split DNS ;
+- ACL Tailscale : édition HuJSON avec contrôle de version (`ETag`).
 
 ## Réglages → Tailscale
 
@@ -49,7 +53,10 @@ Pour un accès LAN de secours, le client Tailscale doit utiliser le nœud
 
 ## DNS interne
 
-Le DNS Tailscale est affiché en lecture seule. Pour résoudre `*.lebas.me` via
-AdGuard, ajouter un split DNS dans la console Tailscale (ou via l'API DNS
-lorsque le endpoint sera ajouté). Le DNS AdGuard reste la source de vérité pour
-les noms internes.
+Le split DNS est configurable depuis **Réglages → Tailscale**. Le domaine
+`lebas.me` est envoyé à AdGuard (`192.168.0.6`) pour les clients Tailscale, ce
+qui permet de résoudre les noms internes même hors du LAN. Le DNS AdGuard reste
+la source de vérité pour les noms internes.
+
+Le split DNS nécessite que le client Tailscale utilise le nœud
+`homelab-guard-nas` comme subnet router (route `192.168.0.0/24` approuvée).
