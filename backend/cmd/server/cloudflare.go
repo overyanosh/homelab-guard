@@ -624,8 +624,7 @@ func buildPublicationState(ctx context.Context, db *store.Store, dockerCli *clie
 	dnsByName := map[string]cloudflare.DNSRecord{}
 	for _, record := range records {
 		key := strings.ToLower(record.Name)
-		if existing, ok := dnsByName[key]; !ok || strings.EqualFold(record.Type, "CNAME") {
-			dnsByName[key] = existing
+		if _, ok := dnsByName[key]; !ok || strings.EqualFold(record.Type, "CNAME") {
 			dnsByName[key] = record
 		}
 	}
