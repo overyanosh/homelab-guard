@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +57,12 @@ var wsUpgrader = websocket.Upgrader{
 // appVersion is surfaced by /api/health and /api/version.
 const appVersion = "0.9.51"
 
+// proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
+// themselves are bundled in the image (see Dockerfile).
+//
+//go:embed install-proxmox-agent.sh
+var proxmoxAgentInstaller []byte
+
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
 func main() {
@@ -92,6 +100,51 @@ func main() {
 	hub := agenthub.NewHub()
 
 	mux := http.NewServeMux()
+
+	agentBinaryDir := os.Getenv("AGENT_BINARY_DIR")
+	if agentBinaryDir == "" {
+		agentBinaryDir = "/usr/local/share/homelab-guard/agent"
+	}
+
+	// Public installer for Proxmox nodes: no Docker/Podman required. The
+	// binary is bundled in the server image and version-matched with Guard.
+	mux.HandleFunc("GET /install/proxmox-agent.sh", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(proxmoxAgentInstaller)
+	})
+
+	mux.HandleFunc("GET /install/agent/{arch}", func(w http.ResponseWriter, r *http.Request) {
+		arch := r.PathValue("arch")
+		if arch != "amd64" && arch != "arm64" {
+			http.NotFound(w, r)
+			return
+		}
+		file := filepath.Join(agentBinaryDir, "homelab-guard-agent-linux-"+arch)
+		if _, err := os.Stat(file); err != nil {
+			http.Error(w, "agent binary is not bundled in this server image", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(file)))
+		http.ServeFile(w, r, file)
+	})
+
+	mux.HandleFunc("GET /install/agent/{arch}/sha256", func(w http.ResponseWriter, r *http.Request) {
+		arch := r.PathValue("arch")
+		if arch != "amd64" && arch != "arm64" {
+			http.NotFound(w, r)
+			return
+		}
+		file := filepath.Join(agentBinaryDir, "homelab-guard-agent-linux-"+arch+".sha256")
+		if _, err := os.Stat(file); err != nil {
+			http.Error(w, "agent checksum is not bundled in this server image", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeFile(w, r, file)
+	})
 
 	registerAuthRoutes(mux, authProvider)
 	registerCriticalSettingsRoutes(mux, criticalCfg, authProvider)

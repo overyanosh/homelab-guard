@@ -778,12 +778,10 @@ interface PveAgent {
 
 interface CreatedPveConnection {
   name: string;
-  container: string;
   endpoint: string;
   tokenID: string;
   tokenSecret: string;
   insecureTLS: boolean;
-  runtime: 'docker' | 'podman';
   serverUrl: string;
   enrollToken: string;
 }
@@ -791,17 +789,6 @@ interface CreatedPveConnection {
 function shellQuote(value: string) {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
-
-function agentContainerName(name: string) {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9_.-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `homelab-guard-agent-${slug || 'proxmox'}`.slice(0, 60);
-}
-
-// Pinned while 0.9.51 is under user validation; switch to :latest on release.
-const proxmoxAgentImage = 'ghcr.io/overyanosh/homelab-guard-agent:0.9.51';
 
 export function ProxmoxSettings() {
   const [clusters, setClusters] = useState<PveCluster[]>([]);
@@ -812,7 +799,6 @@ export function ProxmoxSettings() {
     token_id: '',
     token_secret: '',
     insecure_tls: true,
-    runtime: 'podman' as 'docker' | 'podman',
     serverUrl: window.location.origin,
   });
   const [created, setCreated] = useState<CreatedPveConnection | null>(null);
@@ -861,12 +847,10 @@ export function ProxmoxSettings() {
       const data = await res.json();
       setCreated({
         name: data.cluster?.name || form.name.trim(),
-        container: agentContainerName(data.cluster?.name || form.name),
         endpoint: data.cluster?.endpoint || form.endpoint.trim(),
         tokenID: form.token_id.trim(),
         tokenSecret: form.token_secret,
         insecureTLS: form.insecure_tls,
-        runtime: form.runtime,
         serverUrl: form.serverUrl.trim(),
         enrollToken: data.enroll_token,
       });
@@ -934,17 +918,19 @@ export function ProxmoxSettings() {
   };
 
   const deployCmd = created
-    ? [
-        `${created.runtime} run -d --name ${created.container} \\`,
-        `  --restart unless-stopped \\`,
-        `  -e GUARD_SERVER_URL=${shellQuote(created.serverUrl)} \\`,
-        `  -e GUARD_ENROLL_TOKEN=${shellQuote(created.enrollToken)} \\`,
-        `  -e GUARD_PROXMOX_URL=${shellQuote(created.endpoint)} \\`,
-        `  -e GUARD_PROXMOX_TOKEN_ID=${shellQuote(created.tokenID)} \\`,
-        `  -e GUARD_PROXMOX_TOKEN_SECRET=${shellQuote(created.tokenSecret)} \\`,
-        ...(created.insecureTLS ? [`  -e GUARD_PROXMOX_INSECURE_TLS=true \\`] : []),
-        `  ${proxmoxAgentImage}`,
-      ].join('\n')
+    ? (() => {
+        const base = created.serverUrl.replace(/\/+$/, '');
+        const lines = [
+          `curl -fsSL ${shellQuote(`${base}/install/proxmox-agent.sh`)} | sh -s --`,
+          `  --server ${shellQuote(created.serverUrl)}`,
+          `  --enroll-token ${shellQuote(created.enrollToken)}`,
+          `  --proxmox-url ${shellQuote(created.endpoint)}`,
+          `  --proxmox-token-id ${shellQuote(created.tokenID)}`,
+          `  --proxmox-token-secret ${shellQuote(created.tokenSecret)}`,
+        ];
+        if (created.insecureTLS) lines.push('  --insecure-tls');
+        return lines.join(' \\\n');
+      })()
     : '';
 
   return (
@@ -954,8 +940,8 @@ export function ProxmoxSettings() {
           icon={Server}
           title={t('Nouvelle connexion Proxmox VE', 'New Proxmox VE connection')}
           subtitle={t(
-            "L'agent se connecte lui-même à Guard puis exécute les appels Proxmox : aucun port entrant requis.",
-            'The agent connects outbound to Guard and then executes Proxmox API calls: no inbound port required.'
+            "Aucun Docker/Podman requis : un binaire et un service systemd sont installés sur le nœud Proxmox. L'agent se connecte à Guard en sortie.",
+            'No Docker/Podman required: a binary and a systemd service are installed on the Proxmox node. The agent connects outbound to Guard.'
           )}
         />
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -997,17 +983,6 @@ export function ProxmoxSettings() {
             />
           </div>
           <div>
-            <label className={labelCls}>{t('Runtime de l’agent', 'Agent runtime')}</label>
-            <select
-              className={inputCls}
-              value={form.runtime}
-              onChange={(e) => setForm({ ...form, runtime: e.target.value as 'docker' | 'podman' })}
-            >
-              <option value="podman">Podman</option>
-              <option value="docker">Docker</option>
-            </select>
-          </div>
-          <div>
             <label className={labelCls}>{t('URL du serveur Guard', 'Guard server URL')}</label>
             <input
               className={inputCls}
@@ -1030,8 +1005,8 @@ export function ProxmoxSettings() {
           </label>
           <p className="md:col-span-2 text-[11px] text-stone-500">
             {t(
-              "Le token Proxmox est intégré à la commande de déploiement, affichée une seule fois, sans passer par Guard.",
-              'The Proxmox token is embedded in the one-time deployment command and never sent to Guard.'
+              "Le token Proxmox est intégré à la commande d'installation, affichée une seule fois, sans passer par Guard.",
+              'The Proxmox token is embedded in the one-time install command and never sent to Guard.'
             )}
           </p>
           <div className="md:col-span-2">
@@ -1059,8 +1034,8 @@ export function ProxmoxSettings() {
             <p className="text-sm text-emerald-300 mb-2">
               {t('Connexion', 'Connection')} <span className="font-semibold">{created.name}</span>{' '}
               {t(
-                'enregistrée. Déployez son agent avec cette commande (affichée une seule fois) :',
-                'saved. Deploy its agent with this command (shown only once):'
+                "enregistrée. Installez l'agent sur le nœud Proxmox avec cette commande (affichée une seule fois) :",
+                'saved. Install the agent on the Proxmox node with this command (shown only once):'
               )}
             </p>
             <div className="flex items-start gap-3">
@@ -1071,8 +1046,8 @@ export function ProxmoxSettings() {
             </div>
             <p className="text-xs text-stone-500 mt-2">
               {t(
-                "Collez cette commande sur la machine qui peut joindre l'API Proxmox. L'agent se connectera à Guard et apparaîtra en ligne.",
-                'Paste this command on the machine that can reach the Proxmox API. The agent will connect to Guard and appear online.'
+                "Collez cette commande en root sur le nœud Proxmox (ou une machine qui joint l'API Proxmox). L'agent apparaîtra en ligne dans Guard.",
+                'Paste this command as root on the Proxmox node (or a machine that can reach the Proxmox API). The agent will appear online in Guard.'
               )}
             </p>
           </div>

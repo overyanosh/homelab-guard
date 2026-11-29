@@ -9,16 +9,29 @@ ni côté Guard ni côté Proxmox.
 Guard (NAS / datacenter)
    ▲  WSS établi par l'agent (aucun port entrant)
    │
-Agent (site distant)
+Agent (nœud Proxmox)
    │  HTTPS local
    ▼
 API Proxmox (8006)
 ```
 
+## Aucun Docker/Podman sur Proxmox
+
+Proxmox VE n'inclut ni Docker ni Podman. L'onglet Proxmox installe donc un
+**binaire autonome** et un **service systemd** directement sur le nœud Proxmox :
+
+- binaire statique `linux/amd64` ou `linux/arm64`, téléchargé depuis Guard ;
+- vérification SHA-256 ;
+- utilisateur système `homelab-guard` ;
+- fichier d'environnement `/etc/homelab-guard/agent.env` ;
+- unité `homelab-guard-agent.service`.
+
+Aucun runtime de conteneur n'est nécessaire.
+
 ## Modèle de sécurité
 
 - **Le secret Proxmox n'est jamais transmis à Guard.** Il est saisi dans le
-  navigateur et intégré directement à la commande de déploiement ; Guard ne le
+  navigateur et intégré directement à la commande d'installation ; Guard ne le
   reçoit ni ne le stocke.
 - Guard envoie à l'agent la méthode, le chemin, les en-têtes et le corps de la
   requête. L'agent **injecte lui-même** l'en-tête
@@ -45,30 +58,32 @@ Dans **Réglages → Proxmox VE**, renseigner :
 2. **URL Proxmox** (ex. `https://pve.local:8006`) ;
 3. **Token ID** et **Token Secret** créés dans Proxmox
    (`Datacenter → Permissions → API Tokens`) ;
-4. **Runtime de l'agent** (Docker ou Podman) ;
-5. **URL du serveur Guard** (ex. `https://guard.example.com`) ;
-6. éventuellement **Ignorer la vérification TLS** pour un certificat auto-signé.
+4. **URL du serveur Guard** (ex. `https://guard.example.com`) ;
+5. éventuellement **Ignorer la vérification TLS** pour un certificat auto-signé.
 
 Cliquer sur **Enregistrer la connexion**. Guard crée un agent dédié
-(`kind=proxmox`) et affiche **une seule fois** la commande de déploiement :
+(`kind=proxmox`) et affiche **une seule fois** la commande d'installation :
 
 ```sh
-docker run -d --name homelab-guard-agent-pve-prod \
-  --restart unless-stopped \
-  -e GUARD_SERVER_URL='https://guard.example.com' \
-  -e GUARD_ENROLL_TOKEN='hlg_...' \
-  -e GUARD_PROXMOX_URL='https://pve.local:8006' \
-  -e GUARD_PROXMOX_TOKEN_ID='user@pve!guard' \
-  -e GUARD_PROXMOX_TOKEN_SECRET='xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' \
-  -e GUARD_PROXMOX_INSECURE_TLS=true \
-  ghcr.io/overyanosh/homelab-guard-agent:0.9.51
+curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' | sh -s -- \
+  --server 'https://guard.example.com' \
+  --enroll-token 'hlg_...' \
+  --proxmox-url 'https://pve.local:8006' \
+  --proxmox-token-id 'user@pve!guard' \
+  --proxmox-token-secret 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' \
+  --insecure-tls
 ```
 
-Exécuter cette commande sur une machine pouvant joindre l'API Proxmox. L'agent
-se connecte à Guard et apparaît en ligne dans le tableau des connexions.
+Exécuter cette commande **en root dans le shell du nœud Proxmox**. Le script :
 
-> Pendant la phase de validation, la commande utilise le tag versionné
-> `:0.9.51`. Après publication, elle utilisera `:latest`.
+1. détecte l'architecture (`x86_64`/`amd64` ou `aarch64`/`arm64`) ;
+2. télécharge le binaire correspondant depuis Guard et vérifie son SHA-256 ;
+3. installe `/usr/local/bin/homelab-guard-agent` ;
+4. écrit `/etc/homelab-guard/agent.env` (lisible uniquement par root et
+   `homelab-guard`) ;
+5. installe et démarre `homelab-guard-agent.service`.
+
+L'agent apparaît ensuite en ligne dans le tableau des connexions Guard.
 
 > Le jeton d'enrôlement et le Token Secret ne sont plus affichés après
 > rechargement de la page. En cas de perte, supprimer la connexion et la
@@ -80,8 +95,15 @@ se connecte à Guard et apparaît en ligne dans le tableau des connexions.
   via l'agent et affiche le nombre de nœuds Proxmox joignables.
 - Si l'agent est hors ligne, les appels Proxmox échouent avec une erreur
   explicite ; les autres nœuds et clusters ne sont pas affectés.
-- Supprimer la connexion supprime aussi l'agent associé. Le conteneur de
-  l'agent doit être arrêté manuellement sur le site distant.
+- Logs de l'agent : `journalctl -u homelab-guard-agent -f`.
+- Redémarrer : `systemctl restart homelab-guard-agent`.
+- Supprimer la connexion dans Guard supprime l'agent côté Guard. Pour retirer
+  complètement le service du nœud Proxmox :
+
+```sh
+curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' \
+  | sh -s -- --uninstall
+```
 
 ## Variables d'environnement de l'agent
 
@@ -94,9 +116,12 @@ se connecte à Guard et apparaît en ligne dans le tableau des connexions.
 | `GUARD_PROXMOX_TOKEN_SECRET` | Token Secret Proxmox |
 | `GUARD_PROXMOX_INSECURE_TLS` | `true` pour ignorer le certificat Proxmox |
 
-Un même agent peut aussi servir Docker/Podman s'il a accès au socket Docker.
-Inversement, un agent Docker existant ne devient **pas** un agent Proxmox : il
-faut créer une connexion dans l'onglet Proxmox pour générer un agent dédié.
+Ces variables sont écrites par l'installateur dans
+`/etc/homelab-guard/agent.env`.
+
+Un agent Docker/Podman existant ne devient **pas** un agent Proxmox : il faut
+créer une connexion dans l'onglet Proxmox pour installer l'agent dédié sur le
+nœud Proxmox.
 
 ## Compatibilité
 

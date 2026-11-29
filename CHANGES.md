@@ -10,10 +10,14 @@ Guard puis joint l'API Proxmox :
 Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 ```
 
-- Formulaire : nom du cluster, URL Proxmox, Token ID/Secret, TLS, runtime et
+- Formulaire : nom du cluster, URL Proxmox, Token ID/Secret, TLS et
   **URL du serveur Guard**.
 - À l'enregistrement, Guard génère un **jeton d'enrôlement** et affiche une
-  commande de déploiement complète (jeton affiché une seule fois).
+  commande d'installation complète (jeton affiché une seule fois).
+- **Aucun Docker/Podman requis sur Proxmox** : le serveur Guard embarque les
+  binaires agent `linux/amd64` et `linux/arm64` et les sert avec leur SHA-256.
+  L'installateur crée un utilisateur système, un fichier d'environnement et un
+  service systemd `homelab-guard-agent`.
 - L'agent reçoit `GUARD_PROXMOX_URL`, `GUARD_PROXMOX_TOKEN_ID`,
   `GUARD_PROXMOX_TOKEN_SECRET` et `GUARD_PROXMOX_INSECURE_TLS` ; **il est le seul
   à détenir le secret Proxmox**. Guard ne reçoit ni ne stocke ce secret.
