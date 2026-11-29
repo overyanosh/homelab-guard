@@ -147,6 +147,19 @@ curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' \
   | sh -s -- --uninstall
 ```
 
+## Mettre à jour le binaire de l'agent
+
+L'installateur peut mettre à jour uniquement le binaire en conservant la
+configuration existante dans `/etc/homelab-guard/agent.env` :
+
+```sh
+curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' \
+  | sh -s -- --upgrade
+```
+
+Le service est redémarré automatiquement. Aucun jeton ni secret n'est à
+ressaisir.
+
 ## Variables d'environnement de l'agent
 
 | Variable | Rôle |

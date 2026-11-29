@@ -16,6 +16,7 @@ PROXMOX_TOKEN_ID=""
 PROXMOX_TOKEN_SECRET=""
 INSECURE_TLS="false"
 UNINSTALL="false"
+UPGRADE="false"
 
 usage() {
   cat <<'EOF'
@@ -24,6 +25,9 @@ Usage:
     --proxmox-url URL --proxmox-token-id ID --proxmox-token-secret SECRET \
     [--insecure-tls]
   install-proxmox-agent.sh --uninstall
+  install-proxmox-agent.sh --upgrade
+
+--upgrade reuses /etc/homelab-guard/agent.env and only updates the binary.
 EOF
 }
 
@@ -67,6 +71,10 @@ while [ "$#" -gt 0 ]; do
       UNINSTALL="true"
       shift
       ;;
+    --upgrade)
+      UPGRADE="true"
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -90,11 +98,18 @@ if [ "$UNINSTALL" = "true" ]; then
   exit 0
 fi
 
-[ -n "$SERVER_URL" ] || fail "--server is required"
-[ -n "$ENROLL_TOKEN" ] || fail "--enroll-token is required"
-[ -n "$PROXMOX_URL" ] || fail "--proxmox-url is required"
-[ -n "$PROXMOX_TOKEN_ID" ] || fail "--proxmox-token-id is required"
-[ -n "$PROXMOX_TOKEN_SECRET" ] || fail "--proxmox-token-secret is required"
+if [ "$UPGRADE" = "true" ]; then
+  [ -f "$ENV_FILE" ] || fail "--upgrade requires $ENV_FILE; run the full install command instead"
+  SERVER_URL="$(grep '^GUARD_SERVER_URL=' "$ENV_FILE" | head -1 | cut -d= -f2- | sed 's/^"//; s/"$//')"
+  [ -n "$SERVER_URL" ] || fail "GUARD_SERVER_URL is missing from $ENV_FILE"
+  echo "Updating the existing agent (configuration preserved)..."
+else
+  [ -n "$SERVER_URL" ] || fail "--server is required"
+  [ -n "$ENROLL_TOKEN" ] || fail "--enroll-token is required"
+  [ -n "$PROXMOX_URL" ] || fail "--proxmox-url is required"
+  [ -n "$PROXMOX_TOKEN_ID" ] || fail "--proxmox-token-id is required"
+  [ -n "$PROXMOX_TOKEN_SECRET" ] || fail "--proxmox-token-secret is required"
+fi
 
 for value in "$SERVER_URL" "$ENROLL_TOKEN" "$PROXMOX_URL" "$PROXMOX_TOKEN_ID" "$PROXMOX_TOKEN_SECRET"; do
   if printf '%s' "$value" | LC_ALL=C grep -q '[[:cntrl:]]'; then
@@ -159,17 +174,19 @@ write_env() {
   printf '%s="%s"\n' "$key" "$escaped"
 }
 
-umask 027
-{
-  write_env GUARD_SERVER_URL "$SERVER_URL"
-  write_env GUARD_ENROLL_TOKEN "$ENROLL_TOKEN"
-  write_env GUARD_PROXMOX_URL "$PROXMOX_URL"
-  write_env GUARD_PROXMOX_TOKEN_ID "$PROXMOX_TOKEN_ID"
-  write_env GUARD_PROXMOX_TOKEN_SECRET "$PROXMOX_TOKEN_SECRET"
-  write_env GUARD_PROXMOX_INSECURE_TLS "$INSECURE_TLS"
-} > "$ENV_FILE"
-chown root:homelab-guard "$ENV_FILE"
-chmod 0640 "$ENV_FILE"
+if [ "$UPGRADE" = "false" ]; then
+  umask 027
+  {
+    write_env GUARD_SERVER_URL "$SERVER_URL"
+    write_env GUARD_ENROLL_TOKEN "$ENROLL_TOKEN"
+    write_env GUARD_PROXMOX_URL "$PROXMOX_URL"
+    write_env GUARD_PROXMOX_TOKEN_ID "$PROXMOX_TOKEN_ID"
+    write_env GUARD_PROXMOX_TOKEN_SECRET "$PROXMOX_TOKEN_SECRET"
+    write_env GUARD_PROXMOX_INSECURE_TLS "$INSECURE_TLS"
+  } > "$ENV_FILE"
+  chown root:homelab-guard "$ENV_FILE"
+  chmod 0640 "$ENV_FILE"
+fi
 
 systemctl stop "$SERVICE" >/dev/null 2>&1 || true
 install -m 0755 "$TMP_BIN" "$BINARY"
@@ -208,7 +225,11 @@ systemctl restart "$SERVICE"
 
 sleep 2
 if systemctl is-active --quiet "$SERVICE"; then
-  echo "Homelab Guard Proxmox agent installed and started."
+  if [ "$UPGRADE" = "true" ]; then
+    echo "Homelab Guard Proxmox agent binary updated and service restarted."
+  else
+    echo "Homelab Guard Proxmox agent installed and started."
+  fi
   echo "It should appear online in Guard within a few seconds."
   echo "Logs: journalctl -u $SERVICE -f"
 else

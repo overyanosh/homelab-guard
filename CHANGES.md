@@ -26,6 +26,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Cartes VM/LXC enrichies : **sparklines CPU et RAM historisées côté serveur**
   sur 60 min (échantillon toutes les 60 s), occupation disque, **tags colorés**
   et **adresses IP** remontées par l'agent invité QEMU ou les interfaces LXC.
+- Installateur agent : nouveau mode `--upgrade` qui met à jour uniquement le
+  binaire en réutilisant `/etc/homelab-guard/agent.env`, sans ressaisir les
+  jetons.
 - Fiabilité des appels Proxmox : écritures WebSocket de l'agent sérialisées
   (heartbeats, réponses et commandes concurrentes), client HTTP Proxmox partagé
   avec keep-alive, et timeout par requête transmis à l'agent (20 s max, 6 s
