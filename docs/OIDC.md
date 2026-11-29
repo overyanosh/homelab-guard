@@ -48,9 +48,9 @@ provider OAuth2/OIDC et application. Un script automatise l'ensemble :
 ```bash
 AUTHENTIK_URL=https://sso.example.com \
 AUTHENTIK_TOKEN=<token API admin> \
-GUARD_URL=http://192.168.0.6:9015 \
+GUARD_URL=http://192.0.2.10:9015 \
 AUTHENTIK_ADMIN_USER=<votre_login> \
-EXTRA_REDIRECTS=http://192.168.0.120:9015/auth/callback \
+EXTRA_REDIRECTS=http://192.0.2.20:9015/auth/callback \
 ./deploy/setup-authentik.sh
 ```
 

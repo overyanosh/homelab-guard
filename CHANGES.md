@@ -23,6 +23,18 @@
   `latest` (`appVersion`, `agentVersion`, `frontend/package.json` et
   `package-lock.json`).
 
+### 📚 Documentation
+
+- Nouvelle page [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) : architecture,
+  accès hors LAN, clé publique admin et vérification de clé d'hôte.
+- README, `docs/BRANCHES.md` et `docs/REMOTE-DEPLOY.md` mis à jour (édition de
+  compose/stacks à distance, versions, images `:latest`).
+- **Anonymisation** des exemples : IP privées remplacées par des plages de
+  documentation RFC 5737 (`192.0.2.0/24`), domaines `example.com`, hôtes et
+  utilisateurs neutres. Les identifiants et chemins spécifiques à une
+  installation ont été retirés de la documentation et des exemples de
+  déploiement.
+
 ## Version 0.9.44 (2026-11-29) — clé publique SSH (admin)
 
 ### 🔑 Réaffichage admin de la clé publique du bastion
@@ -46,7 +58,7 @@
 
 Les projets déployés hors Homelab Guard ne portent que les labels natifs
 `com.docker.compose.project` / `com.docker.compose.service`, sans
-`guard.stack` / `guard.service`. C'est le cas sur `dockerbay` : l'agent ne
+`guard.stack` / `guard.service`. C'est le cas sur `node-b` : l'agent ne
 remontait donc **aucune stack** (ou des stacks incomplètes).
 
 - `stacks_list` de l'agent utilise `com.docker.compose.project` et
@@ -201,7 +213,7 @@ python3 deploy/add-guard-labels.py --apply /srv/stacks    # application
   avant/après (restauration implicite : rien n'est écrit si le résultat est
   invalide).
 
-Appliqué sur le NAS : **25 composes annotés** (`/volume1/Docker`), 25 sauvegardes,
+Appliqué sur le NAS : **25 composes annotés** (`/srv/stacks`), 25 sauvegardes,
 `docker compose config` valide sur les 26 projets. Les labels ne prennent effet
 qu'à la **recréation** des conteneurs (`docker compose up -d`).
 
@@ -231,7 +243,7 @@ Le pont SSH fonctionne (test de bout en bout : prompt, `echo`, `stty size`
 corrects). En cas d'échec, le terminal affiche désormais la **cause réelle** :
 
 ```
-[SSH error] ssh dial failed: dial tcp 192.168.0.6:22: connect: connection refused
+[SSH error] ssh dial failed: dial tcp 192.0.2.10:22: connect: connection refused
 [SSH error] ssh: handshake failed: unable to authenticate ...
 ```
 
@@ -280,8 +292,8 @@ Authentik 2025) : l'endpoint d'autorisation refusait `authorization_code`
   d'authentification (`/if/flow/default-authentication-flow/`) au lieu d'une
   erreur.
 
-Membres constatés : `homelab_guard_admin` → yale, Tipper9569 ;
-`homelab_guard_user` → lile, hele, aele.
+Membres constatés : `homelab_guard_admin` → admin-1, admin-2 ;
+`homelab_guard_user` → user-1, user-2, user-3.
 
 ## Version 0.9.33 (2026-11-28) — configuration Authentik
 
@@ -290,9 +302,9 @@ Membres constatés : `homelab_guard_admin` → yale, Tipper9569 ;
 - Groupes **`homelab_guard_admin`** et **`homelab_guard_user`** créés.
 - Scope mapping **`groups`** créé (`return {"groups": [group.name …]}`).
 - Provider OIDC **confidentiel** + application **`homelab-guard`** :
-  - issuer `https://sso.lebas.me/application/o/homelab-guard/`
-  - redirects `http://192.168.0.6:9015/auth/callback` et
-    `http://192.168.0.120:9015/auth/callback`
+  - issuer `https://sso.example.com/application/o/homelab-guard/`
+  - redirects `http://192.0.2.10:9015/auth/callback` et
+    `http://192.0.2.20:9015/auth/callback`
   - scopes `openid profile email groups`, claims dans l'id_token.
 - OIDC **activé** sur l'instance locale et sur le NAS : `/auth/config →
   enabled:true`, API → **401** sans session, `/auth/login` → 302 avec PKCE.
@@ -353,14 +365,14 @@ l'hôte — d'où la reconstruction du compose (et l'absence du vrai `.env`).
 - L'éditeur affiche « Définition lue depuis les fichiers d'origine » (bandeau
   vert) au lieu du message de reconstruction.
 - Déploiement : monter le répertoire des projets en lecture seule.
-  - NAS : `-v /volume1/Docker:/host/volume1/Docker:ro -e GUARD_HOST_ROOT=/host`
-  - dockerbay (agent) : `-v /docker:/host/docker:ro -e GUARD_HOST_ROOT=/host`
-  - `deploy/remote-deploy.sh` accepte `COMPOSE_DIR=/docker` (ou autre) pour
+  - NAS : `-v /srv/stacks:/host/srv/stacks:ro -e GUARD_HOST_ROOT=/host`
+  - node-b (agent) : `-v /srv/stacks:/host/srv/stacks:ro -e GUARD_HOST_ROOT=/host`
+  - `deploy/remote-deploy.sh` accepte `COMPOSE_DIR=/srv/stacks` (ou autre) pour
     ajouter ce montage automatiquement.
 
-Vérifié : stack `hermes` (NAS) → compose **et .env réels** (386 octets) ;
-conteneur `uptime-kuma` (dockerbay, via agent) → compose d'origine lu depuis
-`/host/docker/beszel/docker-compose.yml`.
+Vérifié : stack `app` (NAS) → compose **et .env réels** (386 octets) ;
+conteneur `monitoring` (node-b, via agent) → compose d'origine lu depuis
+`/host/srv/stacks/app/docker-compose.yml`.
 
 ## Version 0.9.29 (2026-11-28) — local uniquement
 
@@ -381,7 +393,7 @@ avec labels `guard.*`), la modale retombait sur le **modèle de création**.
   utilisateur ; `com.docker.compose.*` filtrés), `command`, `entrypoint`,
   `volumes`.
 
-Vérifié sur la stack `hermes` du NAS (créée via `docker compose`) : compose
+Vérifié sur une stack du NAS (créée via `docker compose`) : compose
 complet reconstruit, port `9119:9119` unique, 10 labels `guard.*` conservés,
 secrets `***`.
 
@@ -390,7 +402,7 @@ secrets `***`.
 ### 🐛 Bouton « Copier » inopérant en HTTP
 
 `navigator.clipboard` n'existe qu'en **contexte sécurisé** (HTTPS ou
-`localhost`). Sur une instance accédée en `http://192.168.0.6:9015`, l'appel
+`localhost`). Sur une instance accédée en `http://192.0.2.10:9015`, l'appel
 échouait silencieusement : le bouton « Copier » ne faisait rien (clé SSH générée,
 commande de déploiement d'agent…).
 
@@ -475,10 +487,9 @@ l'agent (mêmes données, même format).
 **UI** : toutes les vues sont paramétrées par le nœud sélectionné
 (`/api/docker/...` en local, `/api/nodes/{id}/...` pour un agent).
 
-Vérifié de bout en bout depuis le NAS vers `dockerbay` : 6 réseaux (5 utilisés),
-19 images (10 inutilisées), 3 volumes, 11 Go d'images / 6,1 Go récupérables,
-déploiement + suppression d'une stack, création et suppression d'un conteneur,
-lecture du compose généré.
+Vérifié de bout en bout depuis le NAS vers `node-b` : réseaux, images et
+volumes détectés, déploiement + suppression d'une stack, création et suppression
+d'un conteneur, lecture du compose généré.
 
 > Non publié sur GitHub (Test/latest) à la demande.
 
@@ -494,7 +505,7 @@ prouvaient déjà les appels API.
 Seuls restent **locaux** : « Nouveau », « Stacks », les onglets Réseaux / Images /
 Volumes / Stacks et l'édition du **compose**.
 
-Vérifié depuis le NAS vers `dockerbay` :
+Vérifié depuis le NAS vers `node-b` :
 `GET .../logs` → 200, `POST .../action {"action":"pause"}` → 200,
 `{"action":"unpause"}` → 200.
 
@@ -531,7 +542,7 @@ conteneur** (sinon il se couperait en pleine requête).
 (`stdcopy.StdCopy`) côté agent **et** côté serveur — plus d'octets binaires dans
 la fenêtre de logs.
 
-Vérifié sur `dockerbay` via le NAS : logs d'`uptime-kuma` remontés proprement,
+Vérifié sur `node-b` via le NAS : logs de `monitoring` remontés proprement,
 `pause`/`unpause` → 200, `stop`/`start`, suppression → 204.
 
 ## Version 0.9.20 (2026-11-27)
@@ -540,8 +551,8 @@ Vérifié sur `dockerbay` via le NAS : logs d'`uptime-kuma` remontés proprement
 
 Le client Docker renvoie **le même message** (« Cannot connect to the Docker
 daemon… Is the docker daemon running? ») pour un socket absent **et** pour un
-`EACCES`. Cas réel rencontré sur `dockerbay` : socket présent mais agent en
-**uid 65532** sans appartenance au groupe `docker` (gid 988).
+`EACCES`. Cas réel rencontré sur `node-b` : socket présent mais agent en
+**uid 65532** sans appartenance au groupe `docker` (gid `<gid>`).
 
 - L'agent effectue un **`Ping` au démarrage** et journalise :
   - `Docker API reachable (…)` en cas de succès ;
@@ -552,7 +563,7 @@ daemon… Is the docker daemon running? ») pour un socket absent **et** pour un
   « droits insuffisants ».
 - `deploy/remote-deploy.sh` (mode `agent`) **détecte le gid du socket** sur la
   cible et ajoute automatiquement `--group-add <gid>` (repli `--user 0:0`).
-- Documentation complétée (exemple `--group-add 988`).
+- Documentation complétée (exemple `--group-add <gid>`).
 
 ## Version 0.9.19 (2026-11-27)
 
@@ -582,9 +593,9 @@ Symptôme : l'agent affiche « Connected to control plane » mais l'UI renvoie
 L'agent journalise désormais son build et l'URL réellement utilisée :
 
 ```
-Homelab Guard agent 0.9.18 starting (server="http://192.168.0.6:9015",
-websocket="ws://192.168.0.6:9015")
-Connected to control plane: ws://192.168.0.6:9015
+Homelab Guard agent 0.9.18 starting (server="http://192.0.2.10:9015",
+websocket="ws://192.0.2.10:9015")
+Connected to control plane: ws://192.0.2.10:9015
 ```
 
 Cela permet d'identifier immédiatement :
@@ -599,7 +610,7 @@ lignes ci-dessus.
 
 ### 🔌 Agents distants : correctifs et affichage dans l'UI
 
-**Pourquoi `dockerbay` n'apparaissait pas**
+**Pourquoi `node-b` n'apparaissait pas**
 
 1. L'agent exigeait une URL `ws://`/`wss://` alors que l'UI génère une URL
    `http://` → boucle `malformed ws or wss URL`. L'agent **convertit maintenant

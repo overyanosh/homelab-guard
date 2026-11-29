@@ -41,7 +41,7 @@ Le socket est alors disponible sur `$XDG_RUNTIME_DIR/podman/podman.sock`
 ### 4. Construire l'image
 
 ```bash
-cd /home/drfataliste/homelab-guard/homelab-guard/deploy
+cd "$HOME/homelab-guard/deploy"
 podman build -t homelab-guard .. -f ../Dockerfile
 ```
 
@@ -65,7 +65,7 @@ podman run -d \
 Ou avec compose :
 
 ```bash
-cd /home/drfataliste/homelab-guard/homelab-guard/deploy
+cd "$HOME/homelab-guard/deploy"
 podman compose -f docker-compose-podman.yml up -d --build
 ```
 

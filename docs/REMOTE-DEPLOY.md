@@ -37,19 +37,19 @@ SSH_KEY=~/.ssh/id_ed25519 \
 > Conservez la `MASTER_KEY` : sans elle, les secrets stockés dans la base
 > distante (agents, SSH, Proxmox) sont définitivement illisibles.
 
-## Exemple réel (NAS ASUSTOR « Hakobune »)
+## Exemple (NAS distant)
 
 ```bash
-MASTER_KEY=$(grep MASTER_KEY ~/.config/homelab-guard/remote-hakobune.env | cut -d= -f2) \
+MASTER_KEY=$(grep MASTER_KEY ~/.config/homelab-guard/remote-node.env | cut -d= -f2) \
 SSH_KEY=~/.ssh/id_ed25519 \
-./deploy/remote-deploy.sh full drfataliste@192.168.0.6
+./deploy/remote-deploy.sh full admin@192.0.2.10
 ```
 
 Résultat :
 
-- `http://192.168.0.6:9015` → UI, version affichée en bas de la barre latérale
-- moteur détecté : **`docker`** (via `/version`), 54 conteneurs listés
-- réseaux multiples correctement détectés (`['ai', 'proxy']`)
+- `http://192.0.2.10:9015` → UI, version affichée en bas de la barre latérale
+- moteur détecté : **`docker`** (via `/version`), plusieurs conteneurs listés
+- réseaux multiples correctement détectés
 - « Local Host » enregistré et en ligne
 
 ## URL du serveur (piège classique)
@@ -58,9 +58,9 @@ Résultat :
 
 | Forme | Exemple |
 |---|---|
-| http(s) (converti automatiquement en ws(s)) | `http://192.168.0.6:9015` |
-| websocket explicite | `ws://192.168.0.6:9015` |
-| hôte nu (ws par défaut) | `192.168.0.6:9015` |
+| http(s) (converti automatiquement en ws(s)) | `http://192.0.2.10:9015` |
+| websocket explicite | `ws://192.0.2.10:9015` |
+| hôte nu (ws par défaut) | `192.0.2.10:9015` |
 
 Si l'agent tourne **sur la même machine** que le serveur (conteneurs séparés),
 utilisez la passerelle de l'hôte :
@@ -89,9 +89,9 @@ socket Docker** de sa machine : le conteneur agent a été lancé **sans le mont
 ```bash
 docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \   # ← indispensable
-  -e GUARD_SERVER_URL=http://192.168.0.6:9015 \
+  -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
   -e GUARD_ENROLL_TOKEN=<jeton du NAS> \
-  ghcr.io/overyanosh/homelab-guard-agent:test
+  ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
 
 Depuis la version 0.9.19, l'agent :
@@ -111,15 +111,15 @@ Cas particuliers :
 | Podman | `-v /run/user/<uid>/podman/podman.sock:/var/run/docker.sock` |
 | `permission denied` sur le socket | `--group-add $(stat -c %g /var/run/docker.sock)` ou `--user 0:0` |
 
-Exemple concret (socket `root:docker` gid **988**) :
+Exemple concret (socket `root:docker`, gid **`<gid>`**) :
 
 ```bash
 sudo docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  --group-add 988 \
-  -e GUARD_SERVER_URL=http://192.168.0.6:9015 \
+  --group-add <gid> \
+  -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
   -e GUARD_ENROLL_TOKEN=<jeton du NAS> \
-  ghcr.io/overyanosh/homelab-guard-agent:test
+  ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
 
 L'agent doit loguer `Docker API reachable (unix:///var/run/docker.sock)`
@@ -135,10 +135,16 @@ droits.
 | Voir les logs | ✅ (0.9.21+) |
 | Supprimer un conteneur | ✅ (0.9.21+) |
 | Test & Update (pipeline sandbox) | ✅ |
-| Éditer le compose | ❌ (local uniquement) |
+| Éditer / redéployer une stack | ✅ |
+| Éditer le compose | ✅ (local et distant) |
+
+Les stacks distantes sont reconnues via les labels `guard.stack` / `guard.service`
+ou, à défaut, via les labels compose natifs
+`com.docker.compose.project` / `com.docker.compose.service` (projets déployés
+hors Homelab Guard).
 
 L'agent refuse toute action sur **son propre conteneur** pour éviter de se couper
-en pleine requête. L'image de l'agent doit être ≥ **0.9.21** pour ces fonctions.
+en pleine requête. L'image de l'agent doit être ≥ **0.9.45** (`:latest`) pour ces fonctions.
 
 ## Lire les fichiers compose/.env d'origine
 
@@ -154,13 +160,13 @@ lecture seule et indiquez le point de montage via `GUARD_HOST_ROOT` :
 
 ```bash
 docker run ... \
-  -v /volume1/Docker:/host/volume1/Docker:ro \
+  -v /srv/stacks:/host/srv/stacks:ro \
   -e GUARD_HOST_ROOT=/host \
   ...
 ```
 
-Les chemins des labels `com.docker.compose.project.*` (`/volume1/Docker/hermes/…`)
-sont alors traduits en `/host/volume1/Docker/hermes/…`. La modale affiche
+Les chemins des labels `com.docker.compose.project.*` (`/srv/stacks/hermes/…`)
+sont alors traduits en `/host/srv/stacks/hermes/…`. La modale affiche
 « Définition lue depuis les fichiers d'origine » au lieu de reconstruire.
 
 Agent distant : ajoutez les mêmes options au conteneur agent.

@@ -4,7 +4,7 @@
 #
 #   AUTHENTIK_URL=https://sso.example.com \
 #   AUTHENTIK_TOKEN=<api token> \
-#   GUARD_URL=http://192.168.0.6:9015 \
+#   GUARD_URL=http://192.0.2.10:9015 \
 #   AUTHENTIK_ADMIN_USER=akadmin \
 #   ./deploy/setup-authentik.sh
 #

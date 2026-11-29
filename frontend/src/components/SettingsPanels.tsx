@@ -396,7 +396,7 @@ export function DockerSettings() {
               className={inputCls}
               value={serverUrl}
               onChange={(e) => setServerUrl(e.target.value)}
-              placeholder="http://192.168.1.10:9015"
+              placeholder="http://192.0.2.10:9015"
             />
           </div>
           <div className="md:col-span-3">
@@ -994,7 +994,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
               className={inputCls}
               value={form.host}
               onChange={(e) => setForm({ ...form, host: e.target.value })}
-              placeholder="192.168.1.20"
+              placeholder="192.0.2.20"
             />
           </div>
           <div>

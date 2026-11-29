@@ -8,20 +8,20 @@
 # so no registry access or GHCR login is required on the remote host.
 #
 # Environment:
-#   GUARD_SERVER_URL    server URL the agent must reach (default: http://192.168.0.120:9015)
+#   GUARD_SERVER_URL    server URL the agent must reach (example default: http://guard.example.com:9015)
 #   GUARD_ENROLL_TOKEN  enrollment token (required for "agent"; create it from
 #                       Settings -> Docker & Swarm -> "Déployer un nouvel agent")
 #   MASTER_KEY          master key (required for "full")
 #   SSH_KEY             path to the SSH private key (optional)
 #   SSH_PORT            SSH port (default 22)
-#   COMPOSE_DIR         read-only mount of the compose projects, e.g. /docker or
-#                       /volume1/Docker (enables reading the original
-#                       docker-compose.yml and .env instead of rebuilding them)
+#   COMPOSE_DIR         read-only mount of the compose projects, e.g. /srv/stacks
+#                       (enables reading the original docker-compose.yml and .env
+#                       instead of rebuilding them)
 set -euo pipefail
 
 MODE="${1:-}"
 TARGET="${2:-}"
-SERVER_URL="${GUARD_SERVER_URL:-http://192.168.0.120:9015}"
+SERVER_URL="${GUARD_SERVER_URL:-http://guard.example.com:9015}"
 TOKEN="${GUARD_ENROLL_TOKEN:-}"
 MASTER_KEY="${MASTER_KEY:-}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,8 +36,8 @@ Usage: $0 <agent|full> <user@host>
           env: MASTER_KEY
 
 Examples:
-  GUARD_ENROLL_TOKEN=hlg_xxx $0 agent root@192.168.0.26
-  MASTER_KEY=\$(grep MASTER_KEY deploy/.env | cut -d= -f2) $0 full user@192.168.0.26
+  GUARD_ENROLL_TOKEN=hlg_xxx $0 agent root@192.0.2.40
+  MASTER_KEY=\$(grep MASTER_KEY deploy/.env | cut -d= -f2) $0 full user@192.0.2.40
 EOF
 }
 

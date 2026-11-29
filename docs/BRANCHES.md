@@ -5,18 +5,19 @@ déclenchés à chaque push sur `main`.
 
 | Branche  | Rôle                                   | Versionnement   | Workflow                | Images publiées |
 |----------|----------------------------------------|-----------------|-------------------------|-----------------|
-| `main`   | développement / compilation **locale** | `vX.X.1`        | ❌ aucun                | —               |
+| `main`   | développement / compilation **locale** | `vX.Y.Z`        | ❌ aucun                | —               |
 | `Test`   | tests / pré-release                    | `vX.1.<build>`  | `publish-test.yml`      | `:test` |
 | `latest` | dernière version **stable** diffusée   | `v1.<build>`    | `publish-latest.yml`    | `:latest` |
 
 ## `main` — compilation locale, aucun workflow
 
 Aucun workflow ne cible `main` : un push sur `main` ne consomme **aucune minute
-CI**. Le versionnement local suit `vX.X.1` (le patch reste à `1`), par exemple :
+CI**. Le versionnement local suit `vX.Y.Z` (version applicative réelle, par
+exemple `0.9.45`) :
 
 ```bash
 # compilation et image locales
-podman build -t localhost/homelab-guard:0.9.1 .
+podman build -t localhost/homelab-guard:0.9.45 .
 podman run -d --name homelab-guard --restart=unless-stopped \
   --userns=keep-id:uid=10001,gid=10001 --security-opt label=disable \
   -p 9015:9015 \
@@ -24,7 +25,7 @@ podman run -d --name homelab-guard --restart=unless-stopped \
   -v /run/user/1000/podman/podman.sock:/var/run/docker.sock \
   -e DOCKER_HOST=unix:///var/run/docker.sock \
   -e MASTER_KEY="$MASTER_KEY" \
-  localhost/homelab-guard:0.9.1
+  localhost/homelab-guard:0.9.45
 ```
 
 ## `Test` — pré-release (`vX.1`)

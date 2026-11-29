@@ -8,7 +8,9 @@
 
 * **🐳 Docker & Swarm Management**: Multi-host container lifecycle, stacks/compose editor, live logs, network/volume inspection, and label-driven automated image updates via lightweight remote agents.
 * **🖥️ Proxmox VE Integration**: Cluster-wide resource monitoring (CPU, RAM, ZFS/LVM storage), VM & LXC lifecycle management (start, stop, reboot, snapshots, Cloud-Init cloning) via scoped API tokens.
-* **🔐 WebUI SSH Bastion & Key Vault**: Browser-based terminal (`xterm.js`) backed by an encrypted Ed25519 key vault—zero passwords, zero private keys exposed to the client browser.
+* **🔐 WebUI SSH Bastion & Key Vault**: Browser-based terminal (`xterm.js`) backed by an encrypted Ed25519 key vault—zero passwords, zero private keys exposed to the client browser. Admin-only public-key re-display with SHA256 fingerprint and `.pub` export.
+* **🛡 Critical Service Guard**: User-defined critical types (DNS, auth, proxy, tunnel…) detected by image/name. Protected containers require explicit confirmation and never update automatically; `guard.critical` labels are injected into composes.
+* **🌍 Bilingual UI (FR / EN)**: Built-in language switcher, browser-language detection, and persisted preference.
 * **🤖 Autonomous AI Ops Agent**: OpenAI-compatible agent (supports local **Ollama / LiteLLM**, OpenRouter, OpenAI) capable of generating `docker-compose.yml` stacks, managing `guard.*` labels, and running isolated non-regression tests before promoting container updates.
 
 ## 📚 Documentation
@@ -17,6 +19,7 @@
 |---|---|
 | **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
 | **OIDC et rôles** : groupes admin/user, configuration Authentik | [`docs/OIDC.md`](docs/OIDC.md) |
+| **Bastion SSH** : architecture, accès hors LAN, clé publique admin | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
