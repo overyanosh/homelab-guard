@@ -17,6 +17,12 @@
 - Unités de taille harmonisées (`B/KB/MB/GB/TB`) pour être lisibles dans les
   deux langues.
 
+### 🔢 Versions alignées
+
+- Serveur, agent et interface alignés sur **0.9.45** avant publication
+  `latest` (`appVersion`, `agentVersion`, `frontend/package.json` et
+  `package-lock.json`).
+
 ## Version 0.9.44 (2026-11-29) — clé publique SSH (admin)
 
 ### 🔑 Réaffichage admin de la clé publique du bastion
