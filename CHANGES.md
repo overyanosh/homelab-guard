@@ -62,7 +62,8 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   Authentik, NPM, Cloudflare, AdGuard, Tailscale, Proxmox, SSH, IA).
 - **Console Agent IA Ops** : harnais conversationnel avec outils Guard
   (conteneurs, Proxmox, WARP, Tailscale, SSH, endpoints IA), approbation
-  obligatoire des actions d’écriture et masquage des secrets.
+  obligatoire des actions d’écriture et masquage des secrets. Documentation
+  détaillée des outils et limites : [`docs/AI.md`](docs/AI.md).
 - **Agent IA Ops** : gestion de plusieurs endpoints OpenAI-compatibles
   (LiteLLM, OpenRouter, Open WebUI, Ollama…), clés chiffrées, récupération des
   modèles disponibles, endpoint/modèle par défaut et sélection dans l’onglet IA.

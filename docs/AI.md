@@ -46,24 +46,148 @@ Les deux vues utilisent l'endpoint et le modèle sélectionnés.
 
 ### Console Guard
 
-La console est réservée aux administrateurs OIDC. Elle peut appeler des outils
-pour :
+La console est un harnais conversationnel : le modèle choisit des outils, Guard
+les exécute, puis renvoie le résultat au modèle pour continuer la réponse.
 
-- lire un résumé de l'infrastructure ;
-- lister les nœuds et conteneurs ;
-- démarrer, arrêter, redémarrer, suspendre ou reprendre un conteneur ;
-- lister les clusters Proxmox ;
-- lister et modifier les profils WARP (include/exclude, fallback DNS) ;
-- lister et gérer les appareils Tailscale (routes, autorisation, expiration) ;
-- lister les hôtes SSH ;
-- lister, créer, modifier, supprimer et définir les endpoints IA.
+Lorsque OIDC est activé, la console est réservée aux administrateurs
+(`homelab_guard_admin`). Sans OIDC, l'instance est ouverte et la console l'est
+aussi.
 
-Les **outils d'écriture ne sont jamais exécutés directement** : Guard affiche
-une carte d'approbation avec le résumé de l'action et les arguments masqués. Il
-faut cliquer sur **Approuver** ou **Refuser**.
+## Actions réalisables par l'agent
 
-Les secrets (`api_key`, `token`, `password`, `secret`) sont masqués dans la
-carte d'approbation.
+### Lecture
+
+| Outil | Action | Arguments |
+|---|---|---|
+| `guard_snapshot` | Résumé global : nœuds, conteneurs, clusters Proxmox, profils WARP, appareils Tailscale, hôtes SSH, endpoints IA | — |
+| `list_nodes` | Lister les nœuds locaux et agents | — |
+| `list_containers` | Lister les conteneurs et leur état | `node` optionnel : `local`, nom ou id |
+| `list_proxmox_clusters` | Lister les clusters Proxmox configurés, sans secret | — |
+| `list_warp_profiles` | Lister les profils WARP, split tunnel et fallback DNS | — |
+| `list_tailscale_devices` | Lister les appareils, IP, routes, état et expiration | — |
+| `list_tailscale_keys` | Lister les clés d'authentification Tailscale, sans secret | — |
+| `list_ssh_hosts` | Lister les hôtes SSH, sans clé privée | — |
+| `list_ai_endpoints` | Lister les endpoints IA, modèles en cache, endpoint par défaut et présence d'une clé | — |
+
+### Écriture, avec approbation
+
+| Outil | Action | Arguments |
+|---|---|---|
+| `rename_node` | Renommer un agent | `node`, `name` |
+| `container_action` | Démarrer, arrêter, redémarrer, suspendre ou reprendre un conteneur | `container`, `action`, `node` optionnel |
+| `update_warp_profile` | Modifier un profil WARP | `profile_id`, `enabled`, `include`, `exclude`, `fallback_domains` |
+| `tailscale_action` | Gérer un appareil Tailscale | `device_id`, `action`, `routes` |
+| `save_ai_endpoint` | Créer ou modifier un endpoint IA | `id` optionnel, `name`, `base_url`, `models_path`, `default_model`, `api_key`, `clear_api_key`, `enabled` |
+| `delete_ai_endpoint` | Supprimer un endpoint IA | `id` |
+| `set_default_ai_endpoint` | Définir l'endpoint IA par défaut | `endpoint_id`, `model` optionnel |
+
+#### Conteneurs
+
+L'agent peut :
+
+- lister les conteneurs de tous les nœuds ou d'un nœud précis ;
+- démarrer, arrêter, redémarrer, suspendre et reprendre un conteneur ;
+- cibler le nœud local ou un agent Docker.
+
+Il **ne peut pas** ouvrir de terminal, lire les logs, éditer un compose ou
+déployer une stack.
+
+#### WARP
+
+L'agent peut :
+
+- lire les profils WARP ;
+- activer/désactiver un profil ;
+- modifier les réseaux **include** ou **exclude** ;
+- modifier les fallback DNS.
+
+Les listes `include` et `exclude` sont mutuellement exclusives. Guard vide la
+liste opposée avant de changer de mode.
+
+#### Tailscale
+
+L'agent peut :
+
+- lister les appareils et les clés ;
+- définir les routes approuvées d'un appareil ;
+- autoriser ou désautoriser un appareil ;
+- activer ou désactiver l'expiration de clé.
+
+Il **ne peut pas** créer ou révoquer une clé Tailscale, modifier l'ACL ou le DNS
+Tailscale.
+
+#### Proxmox
+
+L'agent peut lister les clusters Proxmox configurés. Il **ne peut pas** démarrer,
+arrêter, cloner ou supprimer une VM/LXC, ni prendre un snapshot.
+
+#### SSH
+
+L'agent peut lister les hôtes du bastion. Il **ne peut pas** créer un hôte,
+régénérer une clé ou ouvrir une session SSH depuis la console.
+
+#### Endpoints IA
+
+L'agent peut :
+
+- lister les endpoints ;
+- créer ou modifier un endpoint ;
+- supprimer un endpoint ;
+- définir l'endpoint et le modèle par défaut.
+
+La récupération des modèles disponibles reste une action explicite des
+réglages : l'agent utilise les modèles déjà en cache.
+
+#### Nœuds
+
+L'agent peut lister les nœuds et renommer un agent. Le nœud local ne peut pas
+être renommé.
+
+## Approbation des écritures
+
+Toute action d'écriture suit ce flux :
+
+1. le modèle propose un outil et ses arguments ;
+2. Guard crée une **action en attente** ;
+3. l'interface affiche un résumé et les arguments ;
+4. les champs sensibles (`api_key`, `token`, `password`, `secret`) sont masqués ;
+5. l'utilisateur clique sur **Approuver** ou **Refuser** ;
+6. l'action est exécutée ou rejetée, puis le résultat est renvoyé au modèle.
+
+Une action en attente expire après **15 minutes**. Une seule action d'écriture
+peut être approuvée à la fois ; les appels suivants sont ignorés avec une erreur
+explicite.
+
+## Exemples de demandes
+
+```text
+Quels conteneurs sont arrêtés ?
+Liste les appareils Tailscale et leurs routes.
+Affiche les profils WARP et leurs réseaux inclus.
+Redémarre le conteneur homepage sur node-b.
+Ajoute 192.0.2.0/24 aux réseaux inclus du profil WARP actif.
+Autorise la route 192.0.2.0/24 sur l'appareil Tailscale node-b.
+Désactive l'expiration de clé de node-b.
+Renomme le nœud « node-b » en « node-c ».
+Définis l'endpoint LiteLLM comme endpoint IA par défaut.
+```
+
+Pour les endpoints IA, évitez de saisir une clé API dans le chat : créez
+l'endpoint sans clé, puis renseignez la clé dans **Réglages → Agent IA & Ops**.
+Le fournisseur du modèle pourrait voir les arguments envoyés.
+
+## Actions non couvertes
+
+La console ne remplace pas encore l'interface complète pour :
+
+- les logs et le terminal `exec` ;
+- l'édition et le déploiement de composes/stacks ;
+- les actions VM/LXC Proxmox et les snapshots ;
+- les proxy hosts NPM et les publications Cloudflare ;
+- les access lists NPM et les politiques Cloudflare Access/Gateway ;
+- la création/révocation de clés Tailscale et l'édition d'ACL ;
+- la création d'hôtes SSH et la rotation de clés ;
+- les types critiques, les réglages OIDC et les secrets bruts.
 
 ## Diagnostic de régression
 
