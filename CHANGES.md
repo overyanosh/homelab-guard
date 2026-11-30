@@ -70,6 +70,8 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   OIDC est activé.
 - Nouveau WebSocket `/ws/exec/{node}/{id}` et messages agent `exec_start`,
   `exec_input`, `exec_resize`, `exec_output`, `exec_exit`.
+- Bastion SSH : hôtes regroupés dans un **menu déroulant** (nom du système
+  seul), connexion à la sélection et bouton **Déconnecter** sous le terminal.
 - Fiabilité des appels Proxmox : écritures WebSocket de l'agent sérialisées
   (heartbeats, réponses et commandes concurrentes), client HTTP Proxmox partagé
   avec keep-alive, et timeout par requête transmis à l'agent (20 s max, 6 s

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { LogOut } from 'lucide-react';
 import { useI18n } from '../i18n';
 import '@xterm/xterm/css/xterm.css';
 
@@ -9,11 +10,18 @@ interface SshTerminalProps {
   hostLabel: string;
   /** CSS height of the terminal frame (defaults to fill the viewport). */
   height?: string;
+  onDisconnect?: () => void;
 }
 
-export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)' }: SshTerminalProps) {
+export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)', onDisconnect }: SshTerminalProps) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  const disconnect = () => {
+    wsRef.current?.close();
+    onDisconnect?.();
+  };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -36,6 +44,7 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)' 
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${window.location.host}/ws/ssh/${hostId}`);
+    wsRef.current = ws;
     ws.binaryType = 'arraybuffer';
 
     // Tell the server the real PTY size: without it, full-screen programs
@@ -100,17 +109,30 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)' 
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', refit);
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
       ws.close();
+      wsRef.current = null;
       term.dispose();
     };
   }, [hostId, hostLabel]);
 
   return (
-    <div
-      className="flex flex-col overflow-hidden rounded-lg border border-[#2E2A27] bg-[#121110] p-2 shadow-inner"
-      style={{ height, minHeight: '280px' }}
-    >
-      <div ref={containerRef} className="min-h-0 w-full flex-1" />
+    <div className="flex flex-col gap-2" style={{ height, minHeight: '320px' }}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[#2E2A27] bg-[#121110] p-2 shadow-inner">
+        <div ref={containerRef} className="min-h-0 w-full flex-1" />
+      </div>
+      <div className="flex shrink-0 justify-end">
+        <button
+          type="button"
+          onClick={disconnect}
+          className="inline-flex items-center gap-2 rounded-md bg-[#2E2A27] px-3 py-1.5 text-sm text-stone-300 transition-colors hover:bg-red-600 hover:text-white"
+        >
+          <LogOut className="h-4 w-4" />
+          {t('Déconnecter', 'Disconnect')}
+        </button>
+      </div>
     </div>
   );
 }

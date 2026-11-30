@@ -22,6 +22,15 @@ Hôte cible enregistré (192.0.2.20:22)
 - Chaque hôte enregistré reçoit une paire de clés dédiée ; la clé publique doit
   être ajoutée dans `~/.ssh/authorized_keys` de l'utilisateur cible.
 
+## Interface
+
+- Les hôtes disponibles sont regroupés dans un **menu déroulant** ; la
+  connexion démarre dès qu'un système est sélectionné.
+- Le menu n'affiche que le **nom du système** (par exemple `dockerbay`), pas
+  `utilisateur@hôte`.
+- Un bouton **Déconnecter** est placé sous la fenêtre de terminal, à droite :
+  il ferme la session SSH courante et revient à la sélection de l'hôte.
+
 ## Accès hors du réseau local
 
 Le bastion n'établit **pas** un tunnel depuis le poste client vers l'hôte cible :

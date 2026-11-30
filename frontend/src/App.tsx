@@ -2103,19 +2103,28 @@ export default function App() {
                     {t('Bastion SSH Zero-Trust (Clés Ed25519)', 'Zero-Trust SSH bastion (Ed25519 keys)')}
                   </h1>
                   <div className="flex items-center gap-2">
-                    {sshHosts.map((h) => (
-                      <button
-                        key={h.id}
-                        onClick={() => setActiveSsh(h)}
-                        className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium ${
-                          activeSsh?.id === h.id
-                            ? 'bg-orange-600 text-white'
-                            : 'bg-[#2E2A27] text-stone-300'
-                        }`}
+                    <div className="flex items-center gap-2 rounded-md border border-[#2E2A27] bg-[#1C1A18] px-2.5 py-1.5">
+                      <KeyRound className="w-3.5 h-3.5 text-stone-500" />
+                      <select
+                        value={activeSsh?.id ?? ''}
+                        onChange={(e) => {
+                          const id = Number(e.target.value);
+                          const host = sshHosts.find((h) => h.id === id);
+                          if (host) setActiveSsh(host);
+                        }}
+                        title={t('Sélectionner un système à joindre', 'Select a system to connect to')}
+                        className="min-w-[10rem] bg-transparent text-xs font-medium text-stone-200 focus:outline-none"
                       >
-                        <KeyRound className="w-3.5 h-3.5" /> {h.username}@{h.name}
-                      </button>
-                    ))}
+                        <option value="" className="bg-[#1C1A18] text-stone-400">
+                          {t('Sélectionner un système…', 'Select a system…')}
+                        </option>
+                        {sshHosts.map((h) => (
+                          <option key={h.id} value={h.id} className="bg-[#1C1A18] text-stone-200">
+                            {h.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     <button
                       onClick={() => openSettings('ssh')}
                       title={t('Réglages Bastion SSH', 'SSH bastion settings')}
@@ -2129,6 +2138,7 @@ export default function App() {
                   <SshTerminal
                     hostId={activeSsh.id}
                     hostLabel={`${activeSsh.username}@${activeSsh.host}`}
+                    onDisconnect={() => setActiveSsh(null)}
                   />
                 ) : (
                   <div className="rounded-xl border border-dashed border-[#2E2A27] p-12 text-center text-stone-500 text-sm">
