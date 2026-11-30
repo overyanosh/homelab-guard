@@ -37,6 +37,8 @@ import {
   HardDrive,
   Tags,
   Copy,
+  Search,
+  X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
@@ -361,6 +363,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('docker');
   const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
   const [dockerTab, setDockerTab] = useState<DockerTab>('containers');
+  const [containerSearch, setContainerSearch] = useState('');
   const [sort, setSort] = useState<{ key: ContainerSortKey; dir: 'asc' | 'desc' }>(() => {
     try {
       const raw = localStorage.getItem('hg.containers.sort');
@@ -551,6 +554,30 @@ export default function App() {
       return 0;
     });
   }, [containers, allContainers, remoteContainers, selectedNode, isAll, sort, newerVersions]);
+
+  const displayedContainers = useMemo(() => {
+    const query = containerSearch.trim().toLowerCase();
+    if (!query) return sortedContainers;
+    return sortedContainers.filter((container) => {
+      const haystack = [
+        ...(container.names ?? []),
+        container.image,
+        container.state,
+        container.status,
+        container.runtime,
+        container.node_name,
+        ...(container.networks ?? []),
+        ...(container.ports ?? []),
+        container.guard?.group,
+        container.guard?.update_mode,
+        container.guard?.test_strategy,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [sortedContainers, containerSearch]);
 
   const SortHeader = ({
     label,
@@ -1635,34 +1662,63 @@ export default function App() {
                   </div>
                 </div>
 
-                <nav className="flex flex-wrap items-center gap-1 mb-6 border-b border-[#2E2A27]">
-                  {(
-                    [
-                      { id: 'containers', fr: 'Conteneurs', en: 'Containers', icon: Box },
-                      { id: 'stacks', fr: 'Stacks', en: 'Stacks', icon: Layers },
-                      { id: 'networks', fr: 'Réseaux', en: 'Networks', icon: Network },
-                      { id: 'images', fr: 'Images', en: 'Images', icon: Layers },
-                      { id: 'volumes', fr: 'Volumes', en: 'Volumes', icon: Database },
-                    ] as { id: DockerTab; fr: string; en: string; icon: LucideIcon }[]
-                  ).map(({ id, fr, en, icon: Icon }) => (
-                    <button
-                      key={id}
-                      onClick={() => setDockerTab(id)}
-                      disabled={isAll && id !== 'containers'}
-                      title={
-                        isAll && id !== 'containers'
-                          ? t('Sélectionnez un nœud pour gérer cette section', 'Select a node to manage this section')
-                          : undefined
-                      }
-                      className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
-                        dockerTab === id
-                          ? 'border-orange-500 text-orange-500'
-                          : 'border-transparent text-stone-400 hover:text-stone-200'
-                      } disabled:opacity-40 disabled:cursor-not-allowed`}
-                    >
-                      <Icon className="w-4 h-4" /> {t(fr, en)}
-                    </button>
-                  ))}
+                <nav className="mb-6 flex flex-wrap items-center gap-1 border-b border-[#2E2A27]">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      [
+                        { id: 'containers', fr: 'Conteneurs', en: 'Containers', icon: Box },
+                        { id: 'stacks', fr: 'Stacks', en: 'Stacks', icon: Layers },
+                        { id: 'networks', fr: 'Réseaux', en: 'Networks', icon: Network },
+                        { id: 'images', fr: 'Images', en: 'Images', icon: Layers },
+                        { id: 'volumes', fr: 'Volumes', en: 'Volumes', icon: Database },
+                      ] as { id: DockerTab; fr: string; en: string; icon: LucideIcon }[]
+                    ).map(({ id, fr, en, icon: Icon }) => (
+                      <button
+                        key={id}
+                        onClick={() => setDockerTab(id)}
+                        disabled={isAll && id !== 'containers'}
+                        title={
+                          isAll && id !== 'containers'
+                            ? t('Sélectionnez un nœud pour gérer cette section', 'Select a node to manage this section')
+                            : undefined
+                        }
+                        className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+                          dockerTab === id
+                            ? 'border-orange-500 text-orange-500'
+                            : 'border-transparent text-stone-400 hover:text-stone-200'
+                        } disabled:opacity-40 disabled:cursor-not-allowed`}
+                      >
+                        <Icon className="w-4 h-4" /> {t(fr, en)}
+                      </button>
+                    ))}
+                  </div>
+                  {dockerTab === 'containers' && (
+                    <div className="ml-auto flex items-center gap-2 pb-1.5">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-500" />
+                        <input
+                          type="search"
+                          value={containerSearch}
+                          onChange={(e) => setContainerSearch(e.target.value)}
+                          placeholder={t('Rechercher un conteneur…', 'Search containers…')}
+                          className="w-56 rounded-md border border-[#2E2A27] bg-[#121110] py-1.5 pl-8 pr-8 text-xs text-stone-200 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+                        />
+                        {containerSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setContainerSearch('')}
+                            title={t('Effacer la recherche', 'Clear search')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <span className="whitespace-nowrap text-[11px] text-stone-500">
+                        {displayedContainers.length}/{sortedContainers.length}
+                      </span>
+                    </div>
+                  )}
                 </nav>
 
                 {(dockerTab === 'images' || dockerTab === 'volumes') && !isAll && (
@@ -1756,7 +1812,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#2E2A27]/60">
-                      {sortedContainers.map((c) => (
+                      {displayedContainers.map((c) => (
                         <tr key={`${nodeOf(c)}:${c.id}`} className="hover:bg-[#1C1A18]/70">
                           {isAll && (
                             <td className="p-3 text-xs text-stone-300">
@@ -1916,6 +1972,15 @@ export default function App() {
                           </td>
                         </tr>
                       ))}
+                      {displayedContainers.length === 0 && (
+                        <tr>
+                          <td colSpan={isAll ? 12 : 11} className="p-6 text-center text-sm text-stone-500">
+                            {containerSearch
+                              ? t('Aucun conteneur ne correspond à la recherche.', 'No container matches the search.')
+                              : t('Aucun conteneur.', 'No container.')}
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>

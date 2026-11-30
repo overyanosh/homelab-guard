@@ -81,6 +81,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Connexions Cloudflare/NPM et profils WARP déplacés dans **Réglages →
   Cloudflare & WARP** ; l'onglet principal ne garde que les publications/tunnel.
 - Documentation : [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
+- Onglet **Containers** : champ de recherche à droite des onglets, filtrage
+  instantané des conteneurs sur le nom, l’image, l’état, le moteur, les réseaux,
+  les ports, le nœud et les labels Guard.
 - Onglet **Podman, Docker & Swarm** renommé **Containers**.
 - Colonne **Logs & exec** : nouveau terminal interactif (`xterm.js`) dans le
   conteneur, équivalent à `docker exec -it`, pour l'hôte local et les agents
