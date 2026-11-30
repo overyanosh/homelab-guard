@@ -47,6 +47,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - WARP/Gateway : règle **Do Not Inspect** pour `lebas.me` (le certificat
   Let's Encrypt de NPM reste présenté aux navigateurs) et override DNS Gateway
   aligné sur le replica AdGuard `192.168.0.224`.
+- **SSO WARP** : la Warp Login App Cloudflare Access est forcée sur Authentik
+  (OIDC, redirection directe) ; le profil WARP accepte aussi les emails
+  `@lebas.me`. Guard affiche l’état SSO dans **Réglages → Cloudflare & WARP**.
 - Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
 - DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.

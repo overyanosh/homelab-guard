@@ -112,11 +112,31 @@ interface WarpProfile {
   fallback_domains?: FallbackDomain[];
 }
 
+interface WarpSSOProvider {
+  id: string;
+  name: string;
+  type: string;
+  auth_url?: string;
+}
+
+interface WarpSSO {
+  enabled: boolean;
+  provider?: WarpSSOProvider;
+  providers: WarpSSOProvider[];
+  login_url?: string;
+  auth_domain?: string;
+  auto_redirect: boolean;
+  session_duration?: string;
+  allow_authenticate_via_warp: boolean;
+}
+
 interface WarpResponse {
   profiles: WarpProfile[];
   overlaps: { match: string; profiles: string[] }[];
   required_networks: string[];
   adguard_dns: string;
+  sso?: WarpSSO;
+  sso_error?: string;
 }
 
 function statusBadge(value: string) {
@@ -640,6 +660,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
   const profiles = warp?.profiles ?? [];
   const active = profiles.find((p) => p.policy_id === selectedProfile);
   const effective = profiles.find((p) => p.enabled && !p.default);
+  const sso = warp?.sso;
 
   return (
     <div className="space-y-6">
@@ -959,6 +980,91 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         </p>
       </div>
 
+      )}
+
+      {view === 'settings' && (
+      <div className={cardCls}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Lock className="w-5 h-5 text-orange-500" />
+            <div>
+              <h2 className="font-semibold text-stone-100">{t('SSO WARP', 'WARP SSO')}</h2>
+              <p className="mt-1 text-xs text-stone-500">
+                {t(
+                  'Authentification du client WARP via le fournisseur d’identité Cloudflare Access.',
+                  'WARP client authentication through the Cloudflare Access identity provider.'
+                )}
+              </p>
+            </div>
+          </div>
+          {sso?.enabled ? (
+            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-1 text-[11px] text-emerald-400">
+              <CheckCircle2 className="w-3.5 h-3.5" /> {t('SSO actif', 'SSO enabled')}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-1 text-[11px] text-amber-300">
+              <AlertCircle className="w-3.5 h-3.5" /> {t('SSO non forcé', 'SSO not enforced')}
+            </span>
+          )}
+        </div>
+
+        {warp?.sso_error ? (
+          <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            <pre className="whitespace-pre-wrap font-sans">{warp.sso_error}</pre>
+          </div>
+        ) : sso ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
+              <div>
+                <span className="text-stone-500">{t('Fournisseur', 'Provider')} : </span>
+                <span className="text-stone-100">{sso.provider?.name || t('tous les IdP', 'all IdPs')}</span>
+                {sso.provider?.type && <span className="ml-2 rounded bg-[#2E2A27] px-1.5 py-0.5 text-[10px] uppercase text-stone-400">{sso.provider.type}</span>}
+              </div>
+              <div>
+                <span className="text-stone-500">{t('Redirection directe', 'Direct redirect')} : </span>
+                <span className="text-stone-100">{sso.auto_redirect ? t('oui', 'yes') : t('non', 'no')}</span>
+              </div>
+              <div>
+                <span className="text-stone-500">{t('Session', 'Session')} : </span>
+                <span className="font-mono text-stone-100">{sso.session_duration || '—'}</span>
+              </div>
+              <div>
+                <span className="text-stone-500">{t('WARP auth Access', 'WARP auth Access')} : </span>
+                <span className="text-stone-100">{sso.allow_authenticate_via_warp ? t('activé', 'enabled') : t('désactivé', 'disabled')}</span>
+              </div>
+              <div className="md:col-span-2">
+                <span className="text-stone-500">{t('URL de connexion WARP', 'WARP login URL')} : </span>
+                {sso.login_url ? (
+                  <a href={sso.login_url} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-orange-400 hover:text-orange-300">
+                    {sso.login_url}
+                  </a>
+                ) : (
+                  <span className="text-stone-500">—</span>
+                )}
+              </div>
+              <div className="md:col-span-2">
+                <span className="text-stone-500">{t('Endpoint OIDC', 'OIDC endpoint')} : </span>
+                <span className="font-mono text-[11px] text-stone-300">{sso.provider?.auth_url || '—'}</span>
+              </div>
+              <div className="md:col-span-2">
+                <span className="text-stone-500">{t('IdP du compte', 'Account IdPs')} : </span>
+                <span className="text-stone-100">
+                  {sso.providers.length ? sso.providers.map((p) => p.name || p.type).join(', ') : '—'}
+                </span>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] text-stone-500">
+              {t(
+                'Le client WARP doit être reconnecté pour utiliser ce fournisseur. L’email Authentik doit être autorisé par les politiques de la Warp Login App.',
+                'The WARP client must reconnect to use this provider. The Authentik email must be allowed by the Warp Login App policies.'
+              )}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-stone-500">{t('Informations SSO indisponibles.', 'SSO information unavailable.')}</p>
+        )}
+      </div>
       )}
 
       {view === 'settings' && (

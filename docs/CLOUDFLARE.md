@@ -116,6 +116,25 @@ Guard liste les profils WARP (par défaut et personnalisés) et affiche :
 Le profil effectif est le profil activé de plus faible précédence. Guard
 signale les profils qui se chevauchent.
 
+### SSO WARP
+
+Dans **Réglages → Cloudflare & WARP**, Guard affiche l’état du SSO WARP :
+
+- fournisseur Cloudflare Access utilisé (Authentik, type OIDC) ;
+- URL de connexion WARP ;
+- redirection directe vers l’IdP ;
+- durée de session ;
+- IdP du compte ;
+- activation éventuelle de **WARP auth Access**.
+
+La **Warp Login App** Cloudflare Access est forcée sur Authentik avec
+`auto_redirect_to_identity: true`. Le profil WARP actif accepte les emails
+`@lebas.me` en plus du compte historique, afin que le changement d’identité ne
+désactive pas le split tunnel ni le fallback DNS.
+
+> Le client WARP doit être reconnecté pour utiliser Authentik. L’utilisateur
+> Authentik doit être autorisé par les politiques de la Warp Login App.
+
 ### Split tunnel
 
 - **Include** : seuls les réseaux listés passent par WARP (mode LAN-only).

@@ -1323,11 +1323,18 @@ func buildWARPState(ctx context.Context, cf *cloudflare.Client, dockerCli *clien
 			overlaps = append(overlaps, map[string]any{"match": match, "profiles": ids})
 		}
 	}
-	return map[string]any{
+	state := map[string]any{
 		"profiles": profiles, "overlaps": overlaps,
 		"required_networks": requiredWarpNetworks(ctx, dockerCli),
 		"adguard_dns":       adguardDNS,
-	}, nil
+	}
+	sso, ssoErr := cf.GetWARPSSO(ctx)
+	if ssoErr != nil {
+		state["sso_error"] = ssoErr.Error()
+	} else {
+		state["sso"] = sso
+	}
+	return state, nil
 }
 
 func uniqueStrings(in []string) []string {
