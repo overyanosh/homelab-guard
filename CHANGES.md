@@ -57,6 +57,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Documentation et exemples anonymisés (plages RFC 5737, `example.com`,
   `node-a`/`node-b`) ; les IP/domaines AdGuard et WARP restent configurés via
   Guard, sans valeur réelle codée en dur.
+- Nouvelle page [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) :
+  services et prérequis pour activer toutes les fonctionnalités (Docker,
+  Authentik, NPM, Cloudflare, AdGuard, Tailscale, Proxmox, SSH, IA).
 - Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
 - DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.
