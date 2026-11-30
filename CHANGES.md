@@ -32,13 +32,14 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
   publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
   pour WARP et édition des profils WARP (include/exclude, fallback DNS).
-- Nouvel onglet **Tailscale** : état du nœud NAS, appareils du tailnet
-  (autorisation, renommage, suppression, expiration de clé), approbation des
-  routes, exit node, clés d'authentification, DNS (global, recherche, MagicDNS,
-  split DNS), ACL éditable avec contrôle de version, et contrôle du conteneur
-  (start/stop/restart).
-- **Réglages → Tailscale** : token API, tailnet, nom du conteneur et DNS
-  (serveurs, recherche, MagicDNS, override, split DNS).
+- Nouvel onglet **Tailscale** : état des **conteneurs Tailscale gérés** (NAS et
+  Dockerbay), appareils du tailnet (autorisation, renommage, suppression,
+  expiration de clé), approbation des routes, exit node, clés
+  d'authentification, DNS (global, recherche, MagicDNS, split DNS), ACL éditable
+  avec contrôle de version, et contrôle start/stop/restart par nœud.
+- **Réglages → Tailscale** : token API, tailnet, DNS (serveurs, recherche,
+  MagicDNS, override, split DNS) et **ajout/suppression de nœuds Tailscale**
+  (nœud local ou agent Docker, conteneur et hostname).
 - Conteneur `homelab-guard-tailscale` déployé sur le NAS en mode userspace,
   routes `192.168.0.0/24` et exit node approuvés.
 - Second nœud Tailscale sur Dockerbay (`192.168.0.224`) en mode userspace,

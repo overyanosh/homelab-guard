@@ -20,8 +20,8 @@ dans le conteneur après l'enrôlement.
 
 ## Page Tailscale
 
-- état du conteneur (démarrer / arrêter / redémarrer) ;
-- adresse Tailscale du NAS, routes actives, exit node ;
+- état de **chaque conteneur géré** (démarrer / arrêter / redémarrer) ;
+- adresse Tailscale, routes actives, exit node et expiration par nœud ;
 - liste des appareils du tailnet, IP, OS, état en ligne, dernières routes ;
 - approbation des routes annoncées ;
 - activation/retrait de l'exit node ;
@@ -37,9 +37,10 @@ dans le conteneur après l'enrôlement.
 
 - API Access Token Tailscale (stocké chiffré dans Guard) ;
 - tailnet (`-` = tailnet par défaut) ;
-- nom du conteneur.
+- **liste des conteneurs Tailscale gérés** : ajout / suppression, nœud local
+  ou agent Docker, nom affiché, nom du conteneur et hostname Tailscale.
 
-Le bouton **Tester** vérifie l'API et l'état du conteneur.
+Le bouton **Tester** vérifie l'API et l'état de tous les conteneurs.
 
 ## Gestion réseau
 
@@ -47,14 +48,18 @@ Les routes et l'exit node se gèrent depuis la page Tailscale, pas depuis le
 conteneur : Tailscale les applique via l'API et le nœud les prend en compte
 immédiatement.
 
-Pour un accès LAN de secours, le client Tailscale doit utiliser le nœud
-`homelab-guard-nas` comme **subnet router** (route `192.168.0.0/24`) ou comme
-**exit node** pour le plein tunnel.
+Pour un accès LAN de secours, le client Tailscale doit utiliser un nœud
+**subnet router** (route `192.168.0.0/24`) ou un **exit node** pour le plein
+tunnel. Deux routeurs peuvent annoncer le même réseau : Tailscale en choisit un
+et bascule automatiquement si l'autre disparaît. Dockerbay
+(`homelab-guard-dockerbay`) sert de secours quand le NAS est éteint.
 
 ## Ré-enrôlement
 
-L'état du nœud est conservé dans le volume `homelab-guard-tailscale-state`.
-Si le volume est perdu, créer une clé d'authentification depuis la page
+L'état du nœud est conservé dans un volume dédié :
+`homelab-guard-tailscale-state` sur le NAS et
+`homelab-guard-tailscale-dockerbay-state` sur Dockerbay.
+Si un volume est perdu, créer une clé d'authentification depuis la page
 Tailscale, puis recréer le conteneur avec `TS_AUTHKEY` :
 
 ```bash

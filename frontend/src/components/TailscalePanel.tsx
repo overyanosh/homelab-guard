@@ -32,9 +32,25 @@ const primaryBtn =
 const ghostBtn =
   'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors disabled:opacity-50';
 
+interface TailscaleContainerConfig {
+  node_id: number;
+  label: string;
+  container_name: string;
+  hostname: string;
+}
+
+interface TailscaleNode {
+  id: number;
+  name: string;
+  kind?: string;
+  local?: boolean;
+  online?: boolean;
+}
+
 interface TailscaleConfig {
   tailnet: string;
-  container_name: string;
+  containers: TailscaleContainerConfig[];
+  container_name?: string;
   has_api_key: boolean;
 }
 
@@ -58,21 +74,29 @@ interface TsDevice {
   enabledRoutes?: string[];
 }
 
-interface TsContainer {
-  name: string;
-  image: string;
-  status: string;
-  running: boolean;
-  started_at: string;
-  restart_policy: string;
-  network_mode: string;
-  ts_env: Record<string, string>;
+interface TsContainerStatus {
+  config: TailscaleContainerConfig;
+  node_id: number;
+  node_name: string;
+  label: string;
+  container_name: string;
+  hostname: string;
+  name?: string;
+  image?: string;
+  status?: string;
+  running?: boolean;
+  started_at?: string;
+  restart_policy?: string;
+  network_mode?: string;
+  ts_env?: Record<string, string>;
+  error?: string;
 }
 
 interface TsStatus {
-  config: { tailnet: string; container_name: string };
+  config: { tailnet: string; containers?: TailscaleContainerConfig[]; container_name?: string };
   devices: TsDevice[];
-  container?: TsContainer;
+  containers?: TsContainerStatus[];
+  container?: TsContainerStatus;
   container_error?: string;
   api_error?: string;
 }
@@ -109,6 +133,16 @@ function shortDate(value?: string) {
   return date.toLocaleString();
 }
 
+function hostnameForLabel(label: string) {
+  const slug = label
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `homelab-guard-${slug || 'node'}`;
+}
+
 function routeSet(device: TsDevice) {
   return new Set(device.enabledRoutes ?? []);
 }
@@ -134,7 +168,14 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   const [keys, setKeys] = useState<TsKey[]>([]);
   const [acl, setAcl] = useState('');
   const [dns, setDns] = useState<TsDNS | null>(null);
-  const [form, setForm] = useState({ tailnet: '-', container_name: 'homelab-guard-tailscale', api_key: '' });
+  const [form, setForm] = useState({
+    tailnet: '-',
+    containers: [
+      { node_id: 0, label: 'NAS', container_name: 'homelab-guard-tailscale', hostname: 'homelab-guard-nas' },
+    ] as TailscaleContainerConfig[],
+    api_key: '',
+  });
+  const [nodes, setNodes] = useState<TailscaleNode[]>([]);
   const [createKey, setCreateKey] = useState({
     description: 'guard-generated',
     expiry_hours: 24,
@@ -178,12 +219,26 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
         }
         if (dnsRes.ok) setDns((await dnsRes.json()) as TsDNS);
       } else {
-        const configRes = await fetch('/api/tailscale/config', { cache: 'no-store' });
+        const [configRes, nodesRes, dnsRes] = await Promise.all([
+          fetch('/api/tailscale/config', { cache: 'no-store' }),
+          fetch('/api/nodes', { cache: 'no-store' }),
+          fetch('/api/tailscale/dns', { cache: 'no-store' }),
+        ]);
         if (!configRes.ok) throw new Error(await configRes.text());
         const cfg = (await configRes.json()) as TailscaleConfig;
         setConfig(cfg);
-        setForm({ tailnet: cfg.tailnet, container_name: cfg.container_name, api_key: '' });
-        const dnsRes = await fetch('/api/tailscale/dns', { cache: 'no-store' });
+        if (nodesRes.ok) setNodes(((await nodesRes.json()) ?? []) as TailscaleNode[]);
+        const containers = cfg.containers?.length
+          ? cfg.containers
+          : [
+              {
+                node_id: 0,
+                label: 'NAS',
+                container_name: cfg.container_name || 'homelab-guard-tailscale',
+                hostname: 'homelab-guard-nas',
+              },
+            ];
+        setForm({ tailnet: cfg.tailnet, containers, api_key: '' });
         if (dnsRes.ok) {
           const current = (await dnsRes.json()) as TsDNS;
           setDns(current);
@@ -239,6 +294,64 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     } finally {
       setBusy(null);
     }
+  };
+
+  const updateContainer = (index: number, patch: Partial<TailscaleContainerConfig>) => {
+    setForm((prev) => ({
+      ...prev,
+      containers: prev.containers.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    }));
+  };
+
+  const setContainerNode = (index: number, nodeID: number) => {
+    const node = nodes.find((n) => (nodeID === 0 ? n.local : n.id === nodeID));
+    const label = nodeID === 0 ? 'NAS' : node?.name || `Node ${nodeID}`;
+    setForm((prev) => {
+      const current = prev.containers[index];
+      const autoHostname = current.hostname === hostnameForLabel(current.label);
+      return {
+        ...prev,
+        containers: prev.containers.map((item, i) =>
+          i === index
+            ? {
+                ...item,
+                node_id: nodeID,
+                label,
+                hostname: autoHostname ? hostnameForLabel(label) : item.hostname,
+              }
+            : item
+        ),
+      };
+    });
+  };
+
+  const addContainer = () => {
+    setForm((prev) => {
+      const used = new Set(prev.containers.map((item) => item.node_id));
+      const remote = nodes.find((n) => !n.local && n.kind !== 'proxmox' && !used.has(n.id));
+      const local = nodes.find((n) => n.local);
+      const nodeID = remote ? remote.id : 0;
+      const label = remote?.name || (local ? 'NAS' : 'Nouveau nœud');
+      let hostname = hostnameForLabel(label);
+      let suffix = 2;
+      while (prev.containers.some((item) => item.hostname === hostname)) {
+        hostname = `${hostnameForLabel(label)}-${suffix++}`;
+      }
+      return {
+        ...prev,
+        containers: [
+          ...prev.containers,
+          { node_id: nodeID, label, container_name: 'homelab-guard-tailscale', hostname },
+        ],
+      };
+    });
+  };
+
+  const removeContainer = (index: number) => {
+    setForm((prev) => ({
+      ...prev,
+      containers: prev.containers.filter((_, i) => i !== index),
+    }));
   };
 
   const saveConfig = async () => {
@@ -465,14 +578,26 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     }
   };
 
-  const containerAction = async (action: 'start' | 'stop' | 'restart') => {
-    setBusy(`container:${action}`);
+  const containerAction = async (action: 'start' | 'stop' | 'restart', target?: TailscaleContainerConfig) => {
+    const label = target?.label || '';
+    setBusy(`container:${label}:${action}`);
     setMessage(null);
     setError(null);
     try {
-      const res = await fetch(`/api/tailscale/container/${action}`, { method: 'POST' });
+      const res = await fetch(`/api/tailscale/container/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          node_id: target?.node_id ?? 0,
+          container_name: target?.container_name ?? '',
+        }),
+      });
       if (!res.ok) throw new Error(await res.text());
-      setMessage(t(`Conteneur Tailscale : ${action}.`, `Tailscale container: ${action}.`));
+      setMessage(
+        target
+          ? t(`Conteneur Tailscale ${label} : ${action}.`, `Tailscale container ${label}: ${action}.`)
+          : t(`Conteneur Tailscale : ${action}.`, `Tailscale container: ${action}.`)
+      );
       await load();
     } catch (err) {
       setError(String(err));
@@ -550,10 +675,28 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   }
 
   const devices = status?.devices ?? [];
-  const container = status?.container;
-  const nasHostname = container?.ts_env?.TS_HOSTNAME || '';
-  const nasDevice = devices.find((d) => d.hostname === nasHostname) || devices.find((d) => d.os === 'linux');
+  const containerStatuses: TsContainerStatus[] = status?.containers?.length
+    ? status.containers
+    : status?.container
+      ? [status.container]
+      : [];
+  const managedHostnames = new Set(
+    containerStatuses
+      .map((item) => (item.hostname || item.ts_env?.TS_HOSTNAME || '').toLowerCase())
+      .filter(Boolean)
+  );
+  const deviceForContainer = (item: TsContainerStatus) => {
+    const hostname = (item.hostname || item.ts_env?.TS_HOSTNAME || '').toLowerCase();
+    return devices.find((device) => device.hostname.toLowerCase() === hostname);
+  };
+  const isManagedDevice = (device: TsDevice) => managedHostnames.has(device.hostname.toLowerCase());
   const authKeys = keys.filter((k) => k.keyType === 'auth');
+  const canAddContainer =
+    form.containers.length === 0 ||
+    !form.containers.some((item) => item.node_id === 0) ||
+    nodes.some(
+      (node) => !node.local && node.kind !== 'proxmox' && !form.containers.some((item) => item.node_id === node.id)
+    );
 
   if (view === 'settings') {
     return (
@@ -578,14 +721,10 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             <Network className="w-5 h-5 text-orange-500" />
             <h2 className="font-semibold text-stone-100">{t('Connexion Tailscale', 'Tailscale connection')}</h2>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             <div>
               <label className={labelCls}>{t('Tailnet', 'Tailnet')}</label>
               <input className={inputCls} value={form.tailnet} onChange={(e) => setForm({ ...form, tailnet: e.target.value })} placeholder="-" />
-            </div>
-            <div>
-              <label className={labelCls}>{t('Nom du conteneur', 'Container name')}</label>
-              <input className={inputCls} value={form.container_name} onChange={(e) => setForm({ ...form, container_name: e.target.value })} />
             </div>
             <div className="md:col-span-2">
               <label className={labelCls}>API Access Token</label>
@@ -614,25 +753,84 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           </div>
         </div>
         <div className={cardCls}>
-          <div className="mb-3 flex items-center gap-2">
-            <Server className="w-5 h-5 text-orange-500" />
-            <h2 className="font-semibold text-stone-100">{t('Conteneur Tailscale', 'Tailscale container')}</h2>
-          </div>
-          {container ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-              <div><span className="text-stone-500">{t('État', 'State')} : </span>{container.status}</div>
-              <div><span className="text-stone-500">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{container.image}</span></div>
-              <div><span className="text-stone-500">{t('Réseau', 'Network')} : </span>{container.network_mode}</div>
-              <div><span className="text-stone-500">{t('Redémarrage', 'Restart')} : </span>{container.restart_policy}</div>
-              <div className="md:col-span-2"><span className="text-stone-500">{t('Variables TS', 'TS variables')} : </span><span className="font-mono text-xs">{JSON.stringify(container.ts_env)}</span></div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Server className="w-5 h-5 text-orange-500" />
+              <h2 className="font-semibold text-stone-100">{t('Conteneurs Tailscale', 'Tailscale containers')}</h2>
             </div>
-          ) : (
-            <p className="text-sm text-stone-500">{status?.container_error || t('Conteneur introuvable.', 'Container not found.')}</p>
-          )}
+            <button onClick={addContainer} disabled={!canAddContainer} className={ghostBtn}>
+              <Plus className="w-4 h-4" /> {t('Ajouter un nœud', 'Add a node')}
+            </button>
+          </div>
+          <div className="space-y-3">
+            {form.containers.map((item, index) => (
+              <div key={`${index}-${item.node_id}-${item.container_name}`} className="rounded-lg border border-[#2E2A27] bg-[#121110]/40 p-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label className={labelCls}>{t('Nœud', 'Node')}</label>
+                    <select
+                      className={inputCls}
+                      value={item.node_id}
+                      onChange={(e) => setContainerNode(index, Number(e.target.value))}
+                    >
+                      <option value={0}>NAS (local)</option>
+                      {nodes
+                        .filter((n) => !n.local && n.kind !== 'proxmox')
+                        .map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {n.name}
+                            {n.online === false ? ` — ${t('hors ligne', 'offline')}` : ''}
+                          </option>
+                        ))}
+                      {item.node_id !== 0 && !nodes.some((n) => n.id === item.node_id) && (
+                        <option value={item.node_id}>Node {item.node_id}</option>
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('Nom affiché', 'Display name')}</label>
+                    <input
+                      className={inputCls}
+                      value={item.label}
+                      onChange={(e) => updateContainer(index, { label: e.target.value })}
+                      placeholder="Dockerbay"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('Nom du conteneur', 'Container name')}</label>
+                    <input
+                      className={inputCls}
+                      value={item.container_name}
+                      onChange={(e) => updateContainer(index, { container_name: e.target.value })}
+                      placeholder="homelab-guard-tailscale"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('Hostname Tailscale', 'Tailscale hostname')}</label>
+                    <input
+                      className={inputCls}
+                      value={item.hostname}
+                      onChange={(e) => updateContainer(index, { hostname: e.target.value })}
+                      placeholder="homelab-guard-dockerbay"
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 flex justify-end">
+                  <button
+                    onClick={() => removeContainer(index)}
+                    disabled={form.containers.length <= 1}
+                    className="inline-flex items-center gap-2 rounded-md border border-red-500/30 px-3 py-1.5 text-xs text-red-300 transition-colors hover:bg-red-950/30 disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
           <p className="mt-3 text-[11px] text-stone-500">
             {t(
-              'Le conteneur utilise le mode userspace et le réseau hôte. Les routes et l’exit node se gèrent depuis la page Tailscale.',
-              'The container uses userspace mode and host networking. Routes and exit node are managed from the Tailscale page.'
+              'Un conteneur Tailscale par nœud. Le hostname doit correspondre au TS_HOSTNAME du conteneur pour associer le bon appareil Tailscale.',
+              'One Tailscale container per node. The hostname must match the container TS_HOSTNAME to associate the right Tailscale device.'
             )}
           </p>
         </div>
@@ -754,38 +952,72 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
         </div>
       )}
 
-      <div className={cardCls}>
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Server className="w-5 h-5 text-orange-500" />
-            <h2 className="font-semibold text-stone-100">{t('Nœud Tailscale du NAS', 'NAS Tailscale node')}</h2>
+      {containerStatuses.map((item) => {
+        const device = deviceForContainer(item);
+        const running = Boolean(item.running);
+        const busyPrefix = `container:${item.label}:`;
+        return (
+          <div key={`${item.node_id}-${item.container_name}`} className={cardCls}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Server className="w-5 h-5 text-orange-500" />
+                <div>
+                  <h2 className="font-semibold text-stone-100">{item.label}</h2>
+                  <p className="mt-0.5 text-[11px] text-stone-500">
+                    {item.node_name} · <span className="font-mono">{item.container_name}</span> · <span className="font-mono">{item.hostname}</span>
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => containerAction('start', item.config)}
+                  disabled={Boolean(item.error) || running || busy === `${busyPrefix}start`}
+                  className={ghostBtn}
+                >
+                  <Play className="w-4 h-4" /> {t('Démarrer', 'Start')}
+                </button>
+                <button
+                  onClick={() => containerAction('stop', item.config)}
+                  disabled={!running || busy === `${busyPrefix}stop`}
+                  className={ghostBtn}
+                >
+                  <Square className="w-4 h-4" /> {t('Arrêter', 'Stop')}
+                </button>
+                <button
+                  onClick={() => containerAction('restart', item.config)}
+                  disabled={Boolean(item.error) || busy === `${busyPrefix}restart`}
+                  className={ghostBtn}
+                >
+                  <RotateCw className="w-4 h-4" /> {t('Redémarrer', 'Restart')}
+                </button>
+              </div>
+            </div>
+            {item.error ? (
+              <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <pre className="whitespace-pre-wrap font-sans">{item.error}</pre>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                <div><span className="text-stone-500">{t('État', 'State')} : </span>{item.status || '—'}</div>
+                <div><span className="text-stone-500">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{item.image || '—'}</span></div>
+                <div><span className="text-stone-500">{t('IP', 'IP')} : </span><span className="font-mono text-xs">{device?.addresses?.join(', ') || '—'}</span></div>
+                <div><span className="text-stone-500">{t('Nom', 'Name')} : </span><span className="font-mono text-xs">{device?.name || item.hostname || '—'}</span></div>
+                <div className="md:col-span-2"><span className="text-stone-500">{t('Routes', 'Routes')} : </span><span className="font-mono text-xs">{(device?.enabledRoutes || []).join(', ') || '—'}</span></div>
+                <div><span className="text-stone-500">{t('Exit node', 'Exit node')} : </span>{device && hasExitNode(device) ? '✅' : '—'}</div>
+                <div><span className="text-stone-500">{t('Expiration', 'Expiry')} : </span>{device?.keyExpiryDisabled ? t('désactivée', 'disabled') : shortDate(device?.expires)}</div>
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => containerAction('start')} disabled={!container || container.running || busy === 'container:start'} className={ghostBtn}>
-              <Play className="w-4 h-4" /> {t('Démarrer', 'Start')}
-            </button>
-            <button onClick={() => containerAction('stop')} disabled={!container?.running || busy === 'container:stop'} className={ghostBtn}>
-              <Square className="w-4 h-4" /> {t('Arrêter', 'Stop')}
-            </button>
-            <button onClick={() => containerAction('restart')} disabled={!container || busy === 'container:restart'} className={ghostBtn}>
-              <RotateCw className="w-4 h-4" /> {t('Redémarrer', 'Restart')}
-            </button>
-          </div>
+        );
+      })}
+      {containerStatuses.length === 0 && (
+        <div className={cardCls}>
+          <p className="text-sm text-stone-500">
+            {status?.container_error || t('Aucun conteneur Tailscale géré.', 'No managed Tailscale container.')}
+          </p>
         </div>
-        {container ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-            <div><span className="text-stone-500">{t('Conteneur', 'Container')} : </span>{container.status}</div>
-            <div><span className="text-stone-500">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{container.image}</span></div>
-            <div><span className="text-stone-500">{t('IP', 'IP')} : </span><span className="font-mono text-xs">{nasDevice?.addresses?.join(', ') || '—'}</span></div>
-            <div><span className="text-stone-500">{t('Nom', 'Name')} : </span><span className="font-mono text-xs">{nasDevice?.name || container.ts_env?.TS_HOSTNAME || '—'}</span></div>
-            <div className="md:col-span-2"><span className="text-stone-500">{t('Routes', 'Routes')} : </span><span className="font-mono text-xs">{(nasDevice?.enabledRoutes || []).join(', ') || '—'}</span></div>
-            <div><span className="text-stone-500">{t('Exit node', 'Exit node')} : </span>{nasDevice && hasExitNode(nasDevice) ? '✅' : '—'}</div>
-            <div><span className="text-stone-500">{t('Expiration', 'Expiry')} : </span>{nasDevice?.keyExpiryDisabled ? t('désactivée', 'disabled') : shortDate(nasDevice?.expires)}</div>
-          </div>
-        ) : (
-          <p className="text-sm text-stone-500">{status?.container_error || t('Conteneur introuvable.', 'Container not found.')}</p>
-        )}
-      </div>
+      )}
 
       <div className={cardCls}>
         <h2 className="mb-3 font-semibold text-stone-100">{t('Appareils', 'Devices')}</h2>
@@ -842,7 +1074,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                     </td>
                     <td className="p-3 text-right">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        {device.id !== nasDevice?.id && (
+                        {!isManagedDevice(device) && (
                           <button
                             onClick={() => setAuthorized(device, !device.authorized)}
                             disabled={busy === `auth:${device.id}`}
@@ -863,7 +1095,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                           <KeyRound className="w-3.5 h-3.5" />
                           {device.keyExpiryDisabled ? t('Activer expiration', 'Enable expiry') : t('Désactiver expiration', 'Disable expiry')}
                         </button>
-                        {device.id !== nasDevice?.id && (
+                        {!isManagedDevice(device) && (
                           <button onClick={() => deleteDevice(device)} disabled={busy === `delete:${device.id}`} className={ghostBtn}>
                             <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Delete')}
                           </button>

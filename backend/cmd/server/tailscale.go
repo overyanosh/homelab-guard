@@ -11,6 +11,7 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/tailscale"
@@ -21,17 +22,86 @@ const (
 	tailscaleAPIKeySetting = "tailscale_api_key"
 )
 
-type tailscaleConfig struct {
-	Tailnet       string `json:"tailnet"`
+// tailscaleContainerConfig describes one Tailscale container managed by Guard.
+// NodeID 0 means the local Docker socket (the NAS); other values reference an
+// agent node from the store.
+type tailscaleContainerConfig struct {
+	NodeID        int64  `json:"node_id"`
+	Label         string `json:"label"`
 	ContainerName string `json:"container_name"`
+	Hostname      string `json:"hostname"`
+}
+
+type tailscaleConfig struct {
+	Tailnet    string                     `json:"tailnet"`
+	Containers []tailscaleContainerConfig `json:"containers,omitempty"`
+	// ContainerName is kept for backward compatibility with configurations
+	// written before multi-node management existed.
+	ContainerName string `json:"container_name,omitempty"`
+}
+
+func tailscaleSlug(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	var b strings.Builder
+	lastDash := false
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lastDash = false
+		case r == '-' || r == '_' || r == ' ' || r == '.':
+			if b.Len() > 0 && !lastDash {
+				b.WriteByte('-')
+				lastDash = true
+			}
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return "node"
+	}
+	return out
 }
 
 func (c *tailscaleConfig) applyDefaults() {
 	if strings.TrimSpace(c.Tailnet) == "" {
 		c.Tailnet = "-"
 	}
-	if strings.TrimSpace(c.ContainerName) == "" {
-		c.ContainerName = "homelab-guard-tailscale"
+	if len(c.Containers) == 0 {
+		name := strings.TrimSpace(c.ContainerName)
+		if name == "" {
+			name = "homelab-guard-tailscale"
+		}
+		c.Containers = []tailscaleContainerConfig{{
+			NodeID: 0, Label: "NAS", ContainerName: name, Hostname: "homelab-guard-nas",
+		}}
+	}
+	for i := range c.Containers {
+		item := &c.Containers[i]
+		item.ContainerName = strings.TrimSpace(item.ContainerName)
+		if item.ContainerName == "" {
+			item.ContainerName = "homelab-guard-tailscale"
+		}
+		item.Label = strings.TrimSpace(item.Label)
+		if item.Label == "" {
+			if item.NodeID == 0 {
+				item.Label = "NAS"
+			} else {
+				item.Label = fmt.Sprintf("Node %d", item.NodeID)
+			}
+		}
+		item.Hostname = strings.TrimSpace(item.Hostname)
+		if item.Hostname == "" {
+			item.Hostname = "homelab-guard-" + tailscaleSlug(item.Label)
+		}
+	}
+	// Keep the legacy field useful for older clients.
+	c.ContainerName = ""
+	for _, item := range c.Containers {
+		if item.NodeID == 0 {
+			c.ContainerName = item.ContainerName
+			break
+		}
 	}
 }
 
@@ -104,7 +174,134 @@ func tailscaleContainer(ctx context.Context, dockerCli *client.Client, name stri
 	}, nil
 }
 
-func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *client.Client, provider *oidc.Provider) {
+func remoteTailscaleContainer(ctx context.Context, hub *agenthub.Hub, nodeID int64, name string) (map[string]any, error) {
+	if hub == nil {
+		return nil, fmt.Errorf("agent hub unavailable")
+	}
+	raw, err := hub.SendCommand(nodeID, "list_containers", nil, 15*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if msg := commandError(raw); msg != "" {
+		return nil, fmt.Errorf("%s", msg)
+	}
+	var list []struct {
+		ID       string   `json:"id"`
+		Names    []string `json:"names"`
+		Image    string   `json:"image"`
+		State    string   `json:"state"`
+		Status   string   `json:"status"`
+		Networks []string `json:"networks"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	for _, item := range list {
+		for _, candidate := range item.Names {
+			if strings.TrimPrefix(candidate, "/") != name {
+				continue
+			}
+			return map[string]any{
+				"name":         "/" + name,
+				"image":        item.Image,
+				"status":       item.Status,
+				"running":      item.State == "running",
+				"network_mode": strings.Join(item.Networks, ", "),
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("container %q not found on node %d", name, nodeID)
+}
+
+func tailscaleNodeNames(db *store.Store) map[int64]string {
+	out := map[int64]string{0: "Local"}
+	nodes, err := db.ListAgentNodes()
+	if err != nil {
+		return out
+	}
+	for _, node := range nodes {
+		out[node.ID] = node.Name
+	}
+	return out
+}
+
+func tailscaleContainerInfo(ctx context.Context, db *store.Store, dockerCli *client.Client, hub *agenthub.Hub, item tailscaleContainerConfig) map[string]any {
+	info := map[string]any{
+		"config":         item,
+		"node_id":        item.NodeID,
+		"label":          item.Label,
+		"container_name": item.ContainerName,
+		"hostname":       item.Hostname,
+	}
+	if item.NodeID == 0 {
+		status, err := tailscaleContainer(ctx, dockerCli, item.ContainerName)
+		if err != nil {
+			info["error"] = err.Error()
+			return info
+		}
+		for key, value := range status {
+			info[key] = value
+		}
+		return info
+	}
+	status, err := remoteTailscaleContainer(ctx, hub, item.NodeID, item.ContainerName)
+	if err != nil {
+		info["error"] = err.Error()
+		return info
+	}
+	for key, value := range status {
+		info[key] = value
+	}
+	return info
+}
+
+func validateTailscaleContainers(db *store.Store, cfg *tailscaleConfig) error {
+	if len(cfg.Containers) == 0 {
+		return fmt.Errorf("at least one Tailscale container is required")
+	}
+	cfg.applyDefaults()
+	nodes := map[int64]store.AgentNode{}
+	if list, err := db.ListAgentNodes(); err == nil {
+		for _, node := range list {
+			nodes[node.ID] = node
+		}
+	}
+	seenTargets := map[string]bool{}
+	seenHostnames := map[string]bool{}
+	for _, item := range cfg.Containers {
+		if item.NodeID != 0 {
+			node, ok := nodes[item.NodeID]
+			if !ok {
+				return fmt.Errorf("node %d not found", item.NodeID)
+			}
+			if node.Kind == "proxmox" {
+				return fmt.Errorf("node %q is a Proxmox node and cannot run a Tailscale container", node.Name)
+			}
+		}
+		targetKey := fmt.Sprintf("%d/%s", item.NodeID, item.ContainerName)
+		if seenTargets[targetKey] {
+			return fmt.Errorf("container %q is already listed for this node", item.ContainerName)
+		}
+		seenTargets[targetKey] = true
+		hostnameKey := strings.ToLower(item.Hostname)
+		if seenHostnames[hostnameKey] {
+			return fmt.Errorf("Tailscale hostname %q is already used by another container", item.Hostname)
+		}
+		seenHostnames[hostnameKey] = true
+	}
+	return nil
+}
+
+func tailscaleConfigResponse(cfg tailscaleConfig, key string) map[string]any {
+	return map[string]any{
+		"tailnet":        cfg.Tailnet,
+		"containers":     cfg.Containers,
+		"container_name": cfg.ContainerName,
+		"has_api_key":    key != "",
+	}
+}
+
+func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *client.Client, hub *agenthub.Hub, provider *oidc.Provider) {
 	admin := func(w http.ResponseWriter, r *http.Request) bool {
 		if !canManageSettings(provider, r) {
 			http.Error(w, "administrator access required", http.StatusForbidden)
@@ -118,11 +315,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			return
 		}
 		cfg, key := loadTailscaleConfig(db)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"tailnet":        cfg.Tailnet,
-			"container_name": cfg.ContainerName,
-			"has_api_key":    key != "",
-		})
+		writeJSON(w, http.StatusOK, tailscaleConfigResponse(cfg, key))
 	})
 
 	mux.HandleFunc("PUT /api/tailscale/config", func(w http.ResponseWriter, r *http.Request) {
@@ -130,25 +323,31 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			return
 		}
 		var req struct {
-			Tailnet       string `json:"tailnet"`
-			ContainerName string `json:"container_name"`
-			APIKey        string `json:"api_key"`
+			Tailnet       string                     `json:"tailnet"`
+			Containers    []tailscaleContainerConfig `json:"containers"`
+			ContainerName string                     `json:"container_name"`
+			APIKey        string                     `json:"api_key"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
-		cfg := tailscaleConfig{Tailnet: req.Tailnet, ContainerName: req.ContainerName}
+		cfg := tailscaleConfig{Tailnet: req.Tailnet, Containers: req.Containers}
+		if len(cfg.Containers) == 0 && strings.TrimSpace(req.ContainerName) != "" {
+			cfg.Containers = []tailscaleContainerConfig{{
+				NodeID: 0, Label: "NAS", ContainerName: req.ContainerName, Hostname: "homelab-guard-nas",
+			}}
+		}
+		if err := validateTailscaleContainers(db, &cfg); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if err := saveTailscaleConfig(db, cfg, req.APIKey); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		saved, key := loadTailscaleConfig(db)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"tailnet":        saved.Tailnet,
-			"container_name": saved.ContainerName,
-			"has_api_key":    key != "",
-		})
+		writeJSON(w, http.StatusOK, tailscaleConfigResponse(saved, key))
 	})
 
 	mux.HandleFunc("POST /api/tailscale/test", func(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +355,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			return
 		}
 		cfg, key := loadTailscaleConfig(db)
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
 		out := map[string]any{}
 		if key == "" {
@@ -166,11 +365,16 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		} else {
 			out["api"] = fmt.Sprintf("%d devices", len(devices))
 		}
-		if info, err := tailscaleContainer(ctx, dockerCli, cfg.ContainerName); err != nil {
-			out["container"] = "error: " + err.Error()
-		} else {
-			out["container"] = fmt.Sprintf("%s (%v)", info["status"], info["running"])
+		summaries := make([]string, 0, len(cfg.Containers))
+		for _, item := range cfg.Containers {
+			info := tailscaleContainerInfo(ctx, db, dockerCli, hub, item)
+			if msg, ok := info["error"].(string); ok {
+				summaries = append(summaries, fmt.Sprintf("%s: error: %s", item.Label, msg))
+				continue
+			}
+			summaries = append(summaries, fmt.Sprintf("%s: %v (%v)", item.Label, info["status"], info["running"]))
 		}
+		out["containers"] = strings.Join(summaries, " · ")
 		writeJSON(w, http.StatusOK, out)
 	})
 
@@ -179,7 +383,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			return
 		}
 		cfg, key := loadTailscaleConfig(db)
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
 		devices := []tailscale.Device{}
 		apiError := ""
@@ -190,16 +394,30 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		} else {
 			devices = list
 		}
-		containerInfo, err := tailscaleContainer(ctx, dockerCli, cfg.ContainerName)
-		containerError := ""
-		if err != nil {
-			containerError = err.Error()
+		nodeNames := tailscaleNodeNames(db)
+		containers := make([]map[string]any, 0, len(cfg.Containers))
+		var firstLocal map[string]any
+		firstError := ""
+		for _, item := range cfg.Containers {
+			info := tailscaleContainerInfo(ctx, db, dockerCli, hub, item)
+			info["node_name"] = nodeNames[item.NodeID]
+			containers = append(containers, info)
+			if msg, ok := info["error"].(string); ok && firstError == "" {
+				firstError = msg
+			}
+			if item.NodeID == 0 && firstLocal == nil {
+				firstLocal = info
+			}
+		}
+		if firstLocal == nil && len(containers) > 0 {
+			firstLocal = containers[0]
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"config":          cfg,
 			"devices":         devices,
-			"container":       containerInfo,
-			"container_error": containerError,
+			"containers":      containers,
+			"container":       firstLocal,
+			"container_error": firstError,
 			"api_error":       apiError,
 		})
 	})
@@ -539,28 +757,77 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			return
 		}
 		cfg, _ := loadTailscaleConfig(db)
-		if dockerCli == nil {
-			http.Error(w, "docker client unavailable", http.StatusInternalServerError)
+		var req struct {
+			NodeID        *int64 `json:"node_id"`
+			ContainerName string `json:"container_name"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+
+		var target *tailscaleContainerConfig
+		for i := range cfg.Containers {
+			item := &cfg.Containers[i]
+			if req.ContainerName != "" && item.ContainerName != req.ContainerName {
+				continue
+			}
+			if req.NodeID != nil && item.NodeID != *req.NodeID {
+				continue
+			}
+			if req.ContainerName == "" && req.NodeID == nil && item.NodeID != 0 {
+				continue
+			}
+			target = item
+			break
+		}
+		if target == nil {
+			http.Error(w, "managed Tailscale container not found", http.StatusNotFound)
 			return
 		}
+
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 		defer cancel()
-		var err error
-		switch r.PathValue("action") {
-		case "start":
-			err = dockerCli.ContainerStart(ctx, cfg.ContainerName, container.StartOptions{})
-		case "stop":
-			err = dockerCli.ContainerStop(ctx, cfg.ContainerName, container.StopOptions{})
-		case "restart":
-			err = dockerCli.ContainerRestart(ctx, cfg.ContainerName, container.StopOptions{})
-		default:
+		action := r.PathValue("action")
+		if action != "start" && action != "stop" && action != "restart" {
 			http.Error(w, "unsupported action", http.StatusBadRequest)
 			return
 		}
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
+		if target.NodeID == 0 {
+			if dockerCli == nil {
+				http.Error(w, "docker client unavailable", http.StatusInternalServerError)
+				return
+			}
+			var err error
+			switch action {
+			case "start":
+				err = dockerCli.ContainerStart(ctx, target.ContainerName, container.StartOptions{})
+			case "stop":
+				err = dockerCli.ContainerStop(ctx, target.ContainerName, container.StopOptions{})
+			case "restart":
+				err = dockerCli.ContainerRestart(ctx, target.ContainerName, container.StopOptions{})
+			}
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		} else {
+			raw, err := hub.SendCommand(target.NodeID, "container_action", map[string]any{
+				"container_id":     target.ContainerName,
+				"action":           action,
+				"confirm_critical": true,
+			}, 45*time.Second)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			if msg := commandError(raw); msg != "" {
+				http.Error(w, msg, http.StatusBadGateway)
+				return
+			}
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "action": r.PathValue("action")})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":         "ok",
+			"action":         action,
+			"node_id":        target.NodeID,
+			"container_name": target.ContainerName,
+		})
 	})
 }
