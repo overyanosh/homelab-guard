@@ -43,13 +43,13 @@ func TestEnsureCatchAll(t *testing.T) {
 }
 
 func TestCIDRCovers(t *testing.T) {
-	if !cidrCovers("172.20.0.0/16", "172.20.0.0/16") {
+	if !cidrCovers("198.51.100.0/24", "198.51.100.0/24") {
 		t.Fatal("exact subnet should be covered")
 	}
-	if !cidrCovers("172.16.0.0/12", "172.20.0.0/16") {
+	if !cidrCovers("198.51.0.0/16", "198.51.100.0/24") {
 		t.Fatal("broader subnet should cover")
 	}
-	if cidrCovers("172.20.0.0/24", "172.20.0.0/16") {
+	if cidrCovers("198.51.100.0/25", "198.51.100.0/24") {
 		t.Fatal("smaller subnet must not cover")
 	}
 }

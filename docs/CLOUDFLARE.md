@@ -95,8 +95,8 @@ internes de joindre NPM directement.
 Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit
 autoriser les réseaux Docker utilisés par `cloudflared` et le proxy :
 
-- `172.20.0.0/16` (réseau `cloudflared`) ;
-- `172.19.0.0/16` (réseau `proxy`).
+- le **CIDR du réseau Docker `cloudflared`** ;
+- le **CIDR du réseau Docker `proxy`**.
 
 Guard inspecte les réseaux Docker et affiche une alerte si l'access list NPM ne
 les autorise pas. Le bouton **Autoriser WARP** ajoute les CIDR manquants.

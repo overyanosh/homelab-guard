@@ -29,8 +29,7 @@ const (
 
 	defaultNPMService = "https://nginx-proxy-manager"
 
-	defaultRealIPConfig = `set_real_ip_from 172.19.0.0/16;
-set_real_ip_from 172.20.0.0/16;
+	defaultRealIPConfig = `set_real_ip_from 172.16.0.0/12;
 set_real_ip_from 127.0.0.1;
 real_ip_header X-Forwarded-For;
 real_ip_recursive on;`
@@ -1002,7 +1001,10 @@ func requiredWarpNetworks(ctx context.Context, dockerCli *client.Client) []strin
 			return uniqueStrings(out)
 		}
 	}
-	return []string{"172.20.0.0/16", "172.19.0.0/16"}
+	// Docker is unavailable or the expected networks do not exist: do not
+	// invent subnets. The access list must be configured from the real
+	// Docker network inspection instead.
+	return nil
 }
 
 func cidrCovers(container, subnet string) bool {
