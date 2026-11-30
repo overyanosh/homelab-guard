@@ -145,6 +145,10 @@ désactive pas le split tunnel ni le fallback DNS.
 - Pour un plein tunnel, utilisez `exclude` avec les plages que vous ne voulez
   pas router (attention à ne pas exclure `192.0.2.0/24`).
 
+> Cloudflare applique les listes **include/exclude** de façon asynchrone. Guard
+garde les valeurs enregistrées dans le formulaire ; un rafraîchissement
+immédiat peut encore afficher l’ancienne liste pendant quelques secondes.
+
 ### Fallback DNS
 
 WARP ne permet pas de remplacer **tout** le DNS par un serveur unique via Local

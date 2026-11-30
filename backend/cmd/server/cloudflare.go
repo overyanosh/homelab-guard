@@ -449,16 +449,50 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 				return
 			}
 		}
+		includeList := []cloudflare.SplitTunnelEntry(nil)
+		excludeList := []cloudflare.SplitTunnelEntry(nil)
 		if req.Include != nil {
-			if err := cf.UpdateSplitTunnel(ctx, *profile, "include", *req.Include); err != nil {
+			includeList = *req.Include
+		}
+		if req.Exclude != nil {
+			excludeList = *req.Exclude
+		}
+		if len(includeList) > 0 && len(excludeList) > 0 {
+			http.Error(w, "include and exclude cannot both be set", http.StatusBadRequest)
+			return
+		}
+		// Switching between include and exclude must clear the other list first:
+		// Cloudflare rejects a profile that still carries the previous mode.
+		if req.Include != nil && req.Exclude != nil && len(includeList) > 0 && len(excludeList) == 0 {
+			if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", []cloudflare.SplitTunnelEntry{}); err != nil {
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return
 			}
-		}
-		if req.Exclude != nil {
-			if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", *req.Exclude); err != nil {
+			if err := cf.UpdateSplitTunnel(ctx, *profile, "include", includeList); err != nil {
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return
+			}
+		} else if req.Include != nil && req.Exclude != nil && len(excludeList) > 0 && len(includeList) == 0 {
+			if err := cf.UpdateSplitTunnel(ctx, *profile, "include", []cloudflare.SplitTunnelEntry{}); err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", excludeList); err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		} else {
+			if req.Include != nil {
+				if err := cf.UpdateSplitTunnel(ctx, *profile, "include", includeList); err != nil {
+					http.Error(w, err.Error(), http.StatusBadGateway)
+					return
+				}
+			}
+			if req.Exclude != nil {
+				if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", excludeList); err != nil {
+					http.Error(w, err.Error(), http.StatusBadGateway)
+					return
+				}
 			}
 		}
 		if req.FallbackDomains != nil {

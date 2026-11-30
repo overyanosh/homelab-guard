@@ -610,12 +610,17 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
     setMessage(null);
     setError(null);
     try {
+      const includeEntries = linesToSplitTunnel(profileDraft.include);
+      const excludeEntries = linesToSplitTunnel(profileDraft.exclude);
+      const fallbackEntries = linesToFallbacks(profileDraft.fallback);
+      const selected = warp?.profiles.find((p) => p.policy_id === selectedProfile);
+      const isDefault = Boolean(selected?.default);
       const body: Record<string, unknown> = {
-        include: linesToSplitTunnel(profileDraft.include),
-        exclude: linesToSplitTunnel(profileDraft.exclude),
-        fallback_domains: linesToFallbacks(profileDraft.fallback),
+        include: includeEntries,
+        exclude: excludeEntries,
+        fallback_domains: fallbackEntries,
       };
-      if (!warp?.profiles.find((p) => p.policy_id === selectedProfile)?.default) {
+      if (!isDefault) {
         body.enabled = profileDraft.enabled;
       }
       const res = await fetch(`/api/cloudflare/warp/${selectedProfile}`, {
@@ -624,8 +629,39 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error(await res.text());
-      setMessage(t('Profil WARP enregistré.', 'WARP profile saved.'));
-      await load();
+      setMessage(
+        t(
+          'Profil WARP enregistré. Les changements peuvent mettre quelques secondes à apparaître.',
+          'WARP profile saved. Changes can take a few seconds to appear.'
+        )
+      );
+      // Cloudflare updates split-tunnel lists asynchronously. Keep the values we
+      // just saved instead of reloading immediately (a fresh GET can still
+      // return the previous list and would visually empty the fields).
+      setWarp((prev) =>
+        prev
+          ? {
+              ...prev,
+              profiles: prev.profiles.map((profile) =>
+                profile.policy_id === selectedProfile
+                  ? {
+                      ...profile,
+                      include: includeEntries,
+                      exclude: excludeEntries,
+                      fallback_domains: fallbackEntries,
+                      ...(isDefault ? {} : { enabled: profileDraft.enabled }),
+                    }
+                  : profile
+              ),
+            }
+          : prev
+      );
+      setProfileDraft((prev) => ({
+        ...prev,
+        include: splitTunnelToLines(includeEntries),
+        exclude: splitTunnelToLines(excludeEntries),
+        fallback: fallbacksToLines(fallbackEntries),
+      }));
     } catch (err) {
       setError(String(err));
     } finally {

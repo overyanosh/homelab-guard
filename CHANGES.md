@@ -48,6 +48,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - WARP/Gateway : règle **Do Not Inspect** pour `example.com` (le certificat
   Let's Encrypt de NPM reste présenté aux navigateurs) et override DNS Gateway
   aligné sur le replica AdGuard `192.0.2.20`.
+- WARP : correction de l’enregistrement des réseaux **include/exclude** ;
+  Guard conserve les valeurs sauvegardées pendant la propagation asynchrone
+  côté Cloudflare et vide la liste opposée avant de changer de mode.
 - **SSO WARP** : la Warp Login App Cloudflare Access est forcée sur Authentik
   (OIDC, redirection directe) ; le profil WARP accepte aussi les emails
   `@example.com`. Guard affiche l’état SSO dans **Réglages → Cloudflare & WARP**.
