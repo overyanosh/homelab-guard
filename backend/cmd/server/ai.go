@@ -228,6 +228,11 @@ func fetchAIModels(ctx context.Context, baseURL, modelsPath, apiKey string) ([]s
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 	client := &http.Client{Timeout: 20 * time.Second}
+	// The AI endpoint is an intentional, administrator-configured target.
+	// aiModelsURL/validateAIBaseURL restrict it to http(s) with a host, and the
+	// endpoint management API is admin-only, so this outbound request is the
+	// feature itself rather than an SSRF sink.
+	// lgtm[go/request-forgery]
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
