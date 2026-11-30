@@ -138,6 +138,29 @@ lebas.me=192.168.0.224
 Ainsi, tous les noms `*.lebas.me` sont résolus par AdGuard, qu'ils soient
 internes ou publiés. Les autres domaines utilisent le DNS Cloudflare.
 
+### TLS et sites internes
+
+Gateway a la **déchiffrement TLS** activé (`tls_decrypt`). Sans exception, WARP
+présente aux navigateurs le certificat Cloudflare Gateway à la place du
+certificat Let's Encrypt de NPM, ce qui provoque une erreur `unknown issuer`
+dans Firefox si le certificat racine Cloudflare n'est pas installé dans son
+magasin.
+
+Une règle HTTP **Do Not Inspect** contourne la déchiffrement pour le domaine
+interne :
+
+```json
+{
+  "name": "Do Not Inspect lebas.me",
+  "action": "off",
+  "filters": ["http"],
+  "traffic": "any(http.conn.domains[*] in {\"lebas.me\"})"
+}
+```
+
+La règle DNS `Local DNS on CZT connexions` utilise également
+`192.168.0.224` comme serveur de résolution pour `lebas.me`.
+
 > Le client WARP doit être reconnecté pour appliquer un profil. Sur Android,
 > désactivez **DNS privé** (ou mettez-le sur Automatique) et évitez le DNS-over-
 > HTTPS de Firefox, qui contournent le DNS de WARP.

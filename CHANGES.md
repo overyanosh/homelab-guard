@@ -44,6 +44,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Second nœud Tailscale sur Dockerbay (`192.168.0.224`) en mode userspace,
   route `192.168.0.0/24` approuvée ; split DNS `lebas.me` aligné sur le replica
   AdGuard `192.168.0.224`.
+- WARP/Gateway : règle **Do Not Inspect** pour `lebas.me` (le certificat
+  Let's Encrypt de NPM reste présenté aux navigateurs) et override DNS Gateway
+  aligné sur le replica AdGuard `192.168.0.224`.
 - Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
 - DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.
