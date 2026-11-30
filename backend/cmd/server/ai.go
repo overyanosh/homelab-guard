@@ -232,8 +232,9 @@ func fetchAIModels(ctx context.Context, baseURL, modelsPath, apiKey string) ([]s
 	// aiModelsURL/validateAIBaseURL restrict it to http(s) with a host, and the
 	// endpoint management API is admin-only, so this outbound request is the
 	// feature itself rather than an SSRF sink.
+	// codeql[go/request-forgery]
 	// lgtm[go/request-forgery]
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // codeql[go/request-forgery]
 	if err != nil {
 		return nil, err
 	}
