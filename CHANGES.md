@@ -33,7 +33,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
   pour WARP et édition des profils WARP (include/exclude, fallback DNS).
 - Nouvel onglet **Tailscale** : état des **conteneurs Tailscale gérés** (NAS et
-  Dockerbay), appareils du tailnet (autorisation, renommage, suppression,
+  second nœud), appareils du tailnet (autorisation, renommage, suppression,
   expiration de clé), approbation des routes, exit node, clés
   d'authentification, DNS (global, recherche, MagicDNS, split DNS), ACL éditable
   avec contrôle de version, et contrôle start/stop/restart par nœud.
@@ -41,21 +41,24 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   MagicDNS, override, split DNS) et **ajout/suppression de nœuds Tailscale**
   (nœud local ou agent Docker, conteneur et hostname).
 - Conteneur `homelab-guard-tailscale` déployé sur le NAS en mode userspace,
-  routes `192.168.0.0/24` et exit node approuvés.
-- Second nœud Tailscale sur Dockerbay (`192.168.0.224`) en mode userspace,
-  route `192.168.0.0/24` approuvée ; split DNS `lebas.me` aligné sur le replica
-  AdGuard `192.168.0.224`.
-- WARP/Gateway : règle **Do Not Inspect** pour `lebas.me` (le certificat
+  routes `192.0.2.0/24` et exit node approuvés.
+- Second nœud Tailscale sur node-b (`192.0.2.20`) en mode userspace,
+  route `192.0.2.0/24` approuvée ; split DNS `example.com` aligné sur le replica
+  AdGuard `192.0.2.20`.
+- WARP/Gateway : règle **Do Not Inspect** pour `example.com` (le certificat
   Let's Encrypt de NPM reste présenté aux navigateurs) et override DNS Gateway
-  aligné sur le replica AdGuard `192.168.0.224`.
+  aligné sur le replica AdGuard `192.0.2.20`.
 - **SSO WARP** : la Warp Login App Cloudflare Access est forcée sur Authentik
   (OIDC, redirection directe) ; le profil WARP accepte aussi les emails
-  `@lebas.me`. Guard affiche l’état SSO dans **Réglages → Cloudflare & WARP**.
+  `@example.com`. Guard affiche l’état SSO dans **Réglages → Cloudflare & WARP**.
+- Documentation et exemples anonymisés (plages RFC 5737, `example.com`,
+  `node-a`/`node-b`) ; les IP/domaines AdGuard et WARP restent configurés via
+  Guard, sans valeur réelle codée en dur.
 - Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
 - DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.
 - DNS interne AdGuard : rewrites par service poussés sur le main
-  (`192.168.0.6:3000`), avec détection `manquant/désactivé/différent`, création
+  (`192.0.2.10:3000`), avec détection `manquant/désactivé/différent`, création
   à la publication et activation/remplacement manuels. Le réplica reste géré par
   AdGuardHome-sync.
 - Page de publication Cloudflare : création d'un proxy host NPM (nom, cible,

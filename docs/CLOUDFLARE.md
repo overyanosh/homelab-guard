@@ -7,7 +7,7 @@ sont dans **Réglages → Cloudflare & WARP** (icône engrenage).
 ## Prérequis
 
 - Un tunnel Cloudflare **géré à distance** (token, pas de `config.yml` local).
-- L'API NPM accessible depuis Guard (ex. `http://192.168.0.6:81`).
+- L'API NPM accessible depuis Guard (ex. `http://192.0.2.10:81`).
 - Un token API Cloudflare avec :
   - **Cloudflare Tunnel : Edit** (tunnel et routes réseau privé) ;
   - **Zone : Read** ;
@@ -24,9 +24,9 @@ peuvent aussi être fournis au premier démarrage via les variables
 Dans NPM, créez le proxy host comme d'habitude. Dans Guard, ouvrez
 **Cloudflare → Publications NPM → tunnel** :
 
-- Guard vérifie le CNAME `service.lebas.me` → `<tunnel-id>.cfargotunnel.com`
+- Guard vérifie le CNAME `service.example.com` → `<tunnel-id>.cfargotunnel.com`
   (proxifié) ;
-- Guard ajoute la règle ingress `service.lebas.me` → `https://nginx-proxy-manager`
+- Guard ajoute la règle ingress `service.example.com` → `https://nginx-proxy-manager`
   avec `noTLSVerify` et `originServerName` ;
 - les règles existantes, le catch-all `http_status:404` et `warp-routing` sont
   conservés ;
@@ -42,7 +42,7 @@ Dans NPM, créez le proxy host comme d'habitude. Dans Guard, ouvrez
 Le bouton **Nouveau service** de la page de publication crée directement le
 proxy host NPM :
 
-- nom du service → `service.lebas.me` ;
+- nom du service → `service.example.com` ;
 - hôte cible (conteneur ou IP) et port ;
 - HTTP/HTTPS, websockets ;
 - mode **Public** ou **Local Only (WARP/LAN)** ;
@@ -68,9 +68,9 @@ Guard peut pousser les rewrites DNS du **AdGuard principal** lors de la
 création/publication d'un service. Le réplica est synchronisé par
 AdGuardHome-sync : Guard ne modifie que le main.
 
-- URL API : `http://192.168.0.6:3000` ;
+- URL API : `http://192.0.2.10:3000` ;
 - utilisateur/mot de passe AdGuard stockés chiffrés ;
-- réponse des rewrites : `192.168.0.6` (NPM) ;
+- réponse des rewrites : `192.0.2.10` (NPM) ;
 - mode **par service**, pour reproduire la configuration actuelle.
 
 Dans **Réglages → Cloudflare & WARP**, la section **DNS interne (AdGuard main)**
@@ -80,7 +80,7 @@ permet de saisir l'URL, l'utilisateur, le mot de passe et la réponse. Le bouton
 Sur la page de publication, une colonne **DNS interne** affiche `ok`,
 `manquant`, `désactivé`, `différent` ou `non configuré` :
 
-- **Créer** ajoute `service.lebas.me → 192.168.0.6` ;
+- **Créer** ajoute `service.example.com → 192.0.2.10` ;
 - **Activer** réactive un rewrite existant désactivé ;
 - **Désactiver** conserve le rewrite mais le passe en `enabled: false` ;
 - **Remplacer** remplace une réponse différente après confirmation.
@@ -129,7 +129,7 @@ Dans **Réglages → Cloudflare & WARP**, Guard affiche l’état du SSO WARP :
 
 La **Warp Login App** Cloudflare Access est forcée sur Authentik avec
 `auto_redirect_to_identity: true`. Le profil WARP actif accepte les emails
-`@lebas.me` en plus du compte historique, afin que le changement d’identité ne
+`@example.com` en plus du compte historique, afin que le changement d’identité ne
 désactive pas le split tunnel ni le fallback DNS.
 
 > Le client WARP doit être reconnecté pour utiliser Authentik. L’utilisateur
@@ -141,9 +141,9 @@ désactive pas le split tunnel ni le fallback DNS.
 - **Exclude** : tout passe par WARP sauf les réseaux listés.
 - Remplissez **include ou exclude**, pas les deux.
 - Pour un accès LAN + Internet via le tunnel, utilisez `include` avec
-  `192.168.0.0/24` (et les autres CIDR privés utiles).
+  `192.0.2.0/24` (et les autres CIDR privés utiles).
 - Pour un plein tunnel, utilisez `exclude` avec les plages que vous ne voulez
-  pas router (attention à ne pas exclure `192.168.0.0/16`).
+  pas router (attention à ne pas exclure `192.0.2.0/24`).
 
 ### Fallback DNS
 
@@ -151,10 +151,10 @@ WARP ne permet pas de remplacer **tout** le DNS par un serveur unique via Local
 Domain Fallback. Il faut lister les suffixes :
 
 ```text
-lebas.me=192.168.0.224
+example.com=192.0.2.20
 ```
 
-Ainsi, tous les noms `*.lebas.me` sont résolus par AdGuard, qu'ils soient
+Ainsi, tous les noms `*.example.com` sont résolus par AdGuard, qu'ils soient
 internes ou publiés. Les autres domaines utilisent le DNS Cloudflare.
 
 ### TLS et sites internes
@@ -170,15 +170,15 @@ interne :
 
 ```json
 {
-  "name": "Do Not Inspect lebas.me",
+  "name": "Do Not Inspect example.com",
   "action": "off",
   "filters": ["http"],
-  "traffic": "any(http.conn.domains[*] in {\"lebas.me\"})"
+  "traffic": "any(http.conn.domains[*] in {\"example.com\"})"
 }
 ```
 
 La règle DNS `Local DNS on CZT connexions` utilise également
-`192.168.0.224` comme serveur de résolution pour `lebas.me`.
+`192.0.2.20` comme serveur de résolution pour `example.com`.
 
 > Le client WARP doit être reconnecté pour appliquer un profil. Sur Android,
 > désactivez **DNS privé** (ou mettez-le sur Automatique) et évitez le DNS-over-

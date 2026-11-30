@@ -26,7 +26,7 @@ Hôte cible enregistré (192.0.2.20:22)
 
 - Les hôtes disponibles sont regroupés dans un **menu déroulant** ; la
   connexion démarre dès qu'un système est sélectionné.
-- Le menu n'affiche que le **nom du système** (par exemple `dockerbay`), pas
+- Le menu n'affiche que le **nom du système** (par exemple `node-b`), pas
   `utilisateur@hôte`.
 - Un bouton **Déconnecter** est placé sous la fenêtre de terminal, à droite :
   il ferme la session SSH courante et revient à la sélection de l'hôte.

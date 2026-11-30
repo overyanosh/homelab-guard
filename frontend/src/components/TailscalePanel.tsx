@@ -171,7 +171,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   const [form, setForm] = useState({
     tailnet: '-',
     containers: [
-      { node_id: 0, label: 'NAS', container_name: 'homelab-guard-tailscale', hostname: 'homelab-guard-nas' },
+      { node_id: 0, label: 'NAS', container_name: 'homelab-guard-tailscale', hostname: 'homelab-guard-node-a' },
     ] as TailscaleContainerConfig[],
     api_key: '',
   });
@@ -185,7 +185,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     tags: '',
   });
   const [createdKey, setCreatedKey] = useState<CreatedKey | null>(null);
-  const [dnsForm, setDnsForm] = useState({ domain: 'lebas.me', nameservers: '192.168.0.224' });
+  const [dnsForm, setDnsForm] = useState({ domain: '', nameservers: '' });
   const [dnsConfig, setDnsConfig] = useState({
     nameservers: '',
     search_paths: '',
@@ -235,7 +235,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                 node_id: 0,
                 label: 'NAS',
                 container_name: cfg.container_name || 'homelab-guard-tailscale',
-                hostname: 'homelab-guard-nas',
+                hostname: 'homelab-guard-node-a',
               },
             ];
         setForm({ tailnet: cfg.tailnet, containers, api_key: '' });
@@ -248,9 +248,10 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             magic_dns: current.magic_dns ?? true,
             override_local_dns: current.override_local_dns ?? false,
           });
-          const existing = current.split_dns?.['lebas.me'];
-          if (existing?.length) {
-            setDnsForm({ domain: 'lebas.me', nameservers: existing.join(', ') });
+          const entries = Object.entries(current.split_dns ?? {});
+          if (entries.length) {
+            const [domain, servers] = entries[0];
+            setDnsForm({ domain, nameservers: servers.join(', ') });
           }
         }
       }
@@ -272,18 +273,23 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   }, [isAdmin, view]);
 
   const applySplitDNS = async () => {
+    const domain = dnsForm.domain.trim();
+    const nameservers = dnsForm.nameservers
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (!domain || nameservers.length === 0) {
+      setError(t('Renseignez un domaine et au moins un serveur DNS.', 'Enter a domain and at least one DNS server.'));
+      return;
+    }
     setBusy('split-dns');
     setMessage(null);
     setError(null);
     try {
-      const nameservers = dnsForm.nameservers
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean);
       const res = await fetch('/api/tailscale/dns/split', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain: dnsForm.domain.trim(), nameservers }),
+        body: JSON.stringify({ domain, nameservers }),
       });
       if (!res.ok) throw new Error(await res.text());
       setDns((await res.json()) as TsDNS);
@@ -811,7 +817,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                       className={inputCls}
                       value={item.hostname}
                       onChange={(e) => updateContainer(index, { hostname: e.target.value })}
-                      placeholder="homelab-guard-dockerbay"
+                      placeholder="homelab-guard-node-b"
                     />
                   </div>
                 </div>
@@ -855,7 +861,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                 className={inputCls}
                 value={dnsConfig.search_paths}
                 onChange={(e) => setDnsConfig({ ...dnsConfig, search_paths: e.target.value })}
-                placeholder="lebas.me"
+                placeholder="example.com"
               />
             </div>
           </div>
@@ -892,22 +898,22 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           </div>
           <p className="mb-3 text-[11px] text-stone-500">
             {t(
-              'Envoie les noms d’un domaine aux DNS AdGuard pour les clients Tailscale. Exemple : lebas.me → 192.168.0.224.',
-              'Routes a domain to AdGuard DNS for Tailscale clients. Example: lebas.me → 192.168.0.224.'
+              'Envoie les noms d’un domaine aux DNS AdGuard pour les clients Tailscale. Exemple : example.com → 192.0.2.20.',
+              'Routes a domain to AdGuard DNS for Tailscale clients. Example: example.com → 192.0.2.20.'
             )}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>{t('Domaine', 'Domain')}</label>
-              <input className={inputCls} value={dnsForm.domain} onChange={(e) => setDnsForm({ ...dnsForm, domain: e.target.value })} />
+              <input className={inputCls} value={dnsForm.domain} onChange={(e) => setDnsForm({ ...dnsForm, domain: e.target.value })} placeholder="example.com" />
             </div>
             <div>
               <label className={labelCls}>{t('Serveurs DNS', 'DNS servers')}</label>
-              <input className={inputCls} value={dnsForm.nameservers} onChange={(e) => setDnsForm({ ...dnsForm, nameservers: e.target.value })} placeholder="192.168.0.224" />
+              <input className={inputCls} value={dnsForm.nameservers} onChange={(e) => setDnsForm({ ...dnsForm, nameservers: e.target.value })} placeholder="192.0.2.20" />
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button onClick={applySplitDNS} disabled={busy === 'split-dns'} className={primaryBtn}>
+            <button onClick={applySplitDNS} disabled={busy === 'split-dns' || !dnsForm.domain.trim() || !dnsForm.nameservers.trim()} className={primaryBtn}>
               <Save className="w-4 h-4" /> {busy === 'split-dns' ? t('Application...', 'Applying...') : t('Appliquer le split DNS', 'Apply split DNS')}
             </button>
             {dns?.split_dns && Object.keys(dns.split_dns).length > 0 && (

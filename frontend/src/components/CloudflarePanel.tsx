@@ -634,13 +634,23 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
   };
 
   const addAdGuardFallback = () => {
-    const dns = config?.adguard_dns || form.adguard_dns || '192.168.0.224';
-    const line = `lebas.me=${dns}`;
+    const zone = (form.zone_name || config?.zone_name || '').trim();
+    const dns = (config?.adguard_dns || form.adguard_dns || '').trim();
+    if (!zone || !dns) {
+      setMessage(
+        t(
+          'Renseignez le nom de zone et le DNS AdGuard avant d’ajouter le fallback.',
+          'Fill in the zone name and AdGuard DNS before adding the fallback.'
+        )
+      );
+      return;
+    }
+    const line = `${zone}=${dns}`;
     const lines = profileDraft.fallback
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
-    if (!lines.some((l) => l.startsWith('lebas.me='))) lines.push(line);
+    if (!lines.some((l) => l.startsWith(`${zone}=`))) lines.push(line);
     setProfileDraft({ ...profileDraft, fallback: lines.join('\n') });
   };
 
@@ -727,7 +737,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           </div>
           <div>
             <label className={labelCls}>{t('Zone', 'Zone')}</label>
-            <input className={inputCls} value={form.zone_name} onChange={(e) => setForm({ ...form, zone_name: e.target.value })} placeholder="lebas.me" />
+            <input className={inputCls} value={form.zone_name} onChange={(e) => setForm({ ...form, zone_name: e.target.value })} placeholder="example.com" />
           </div>
           <div>
             <label className={labelCls}>Zone ID</label>
@@ -771,7 +781,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           </div>
           <div>
             <label className={labelCls}>{t('DNS AdGuard pour WARP', 'AdGuard DNS for WARP')}</label>
-            <input className={inputCls} value={form.adguard_dns} onChange={(e) => setForm({ ...form, adguard_dns: e.target.value })} placeholder="192.168.0.224" />
+            <input className={inputCls} value={form.adguard_dns} onChange={(e) => setForm({ ...form, adguard_dns: e.target.value })} placeholder="192.0.2.20" />
           </div>
           <div className="md:col-span-2 border-t border-[#2E2A27] pt-3 mt-1">
             <h3 className="text-sm font-semibold text-stone-200">{t('DNS interne (AdGuard main)', 'Internal DNS (AdGuard main)')}</h3>
@@ -784,7 +794,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           </div>
           <div>
             <label className={labelCls}>{t('URL API AdGuard', 'AdGuard API URL')}</label>
-            <input className={inputCls} value={form.adguard_url} onChange={(e) => setForm({ ...form, adguard_url: e.target.value })} placeholder="http://192.168.0.6:3000" />
+            <input className={inputCls} value={form.adguard_url} onChange={(e) => setForm({ ...form, adguard_url: e.target.value })} placeholder="http://192.0.2.10:3000" />
           </div>
           <div>
             <label className={labelCls}>{t('Utilisateur AdGuard', 'AdGuard username')}</label>
@@ -802,7 +812,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           </div>
           <div>
             <label className={labelCls}>{t('Réponse rewrite', 'Rewrite answer')}</label>
-            <input className={inputCls} value={form.adguard_answer} onChange={(e) => setForm({ ...form, adguard_answer: e.target.value })} placeholder="192.168.0.6" />
+            <input className={inputCls} value={form.adguard_answer} onChange={(e) => setForm({ ...form, adguard_answer: e.target.value })} placeholder="192.0.2.10" />
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -1149,7 +1159,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                       className={`${inputCls} min-h-28 font-mono text-xs`}
                       value={profileDraft.include}
                       onChange={(e) => setProfileDraft({ ...profileDraft, include: e.target.value })}
-                      placeholder="192.168.0.0/24"
+                      placeholder="192.0.2.0/24"
                     />
                   </div>
                   <div>
@@ -1166,19 +1176,22 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   <div className="flex items-center justify-between gap-2">
                     <label className={labelCls}>{t('Fallback DNS (suffixe=serveur)', 'DNS fallback (suffix=server)')}</label>
                     <button type="button" onClick={addAdGuardFallback} className={ghostBtn}>
-                      <Wifi className="w-3.5 h-3.5" /> {t('Ajouter lebas.me → AdGuard', 'Add lebas.me → AdGuard')}
+                      <Wifi className="w-3.5 h-3.5" /> {t(
+                        `Ajouter ${form.zone_name || config?.zone_name || 'example.com'} → AdGuard`,
+                        `Add ${form.zone_name || config?.zone_name || 'example.com'} → AdGuard`
+                      )}
                     </button>
                   </div>
                   <textarea
                     className={`${inputCls} min-h-36 font-mono text-xs`}
                     value={profileDraft.fallback}
                     onChange={(e) => setProfileDraft({ ...profileDraft, fallback: e.target.value })}
-                    placeholder="lebas.me=192.168.0.224"
+                    placeholder="example.com=192.0.2.20"
                   />
                   <p className="mt-1 text-[11px] text-stone-500">
                     {t(
-                      'Un suffixe par ligne. Exemple : lebas.me=192.168.0.224. Les autres domaines utilisent le DNS Cloudflare.',
-                      'One suffix per line. Example: lebas.me=192.168.0.224. Other domains use Cloudflare DNS.'
+                      'Un suffixe par ligne. Exemple : example.com=192.0.2.20. Les autres domaines utilisent le DNS Cloudflare.',
+                      'One suffix per line. Example: example.com=192.0.2.20. Other domains use Cloudflare DNS.'
                     )}
                   </p>
                 </div>
@@ -1232,7 +1245,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                     placeholder="mon-service"
                     required
                   />
-                  <span className="shrink-0 font-mono text-sm text-stone-400">.{publications?.zone_name || 'lebas.me'}</span>
+                  <span className="shrink-0 font-mono text-sm text-stone-400">.{publications?.zone_name || 'example.com'}</span>
                 </div>
               </div>
               <div>
@@ -1241,7 +1254,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   className={inputCls}
                   value={createForm.forward_host}
                   onChange={(e) => setCreateForm({ ...createForm, forward_host: e.target.value })}
-                  placeholder="mon-conteneur ou 192.168.0.x"
+                  placeholder="mon-conteneur ou 192.0.2.x"
                   required
                 />
               </div>

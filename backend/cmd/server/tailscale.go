@@ -73,7 +73,7 @@ func (c *tailscaleConfig) applyDefaults() {
 			name = "homelab-guard-tailscale"
 		}
 		c.Containers = []tailscaleContainerConfig{{
-			NodeID: 0, Label: "NAS", ContainerName: name, Hostname: "homelab-guard-nas",
+			NodeID: 0, Label: "NAS", ContainerName: name, Hostname: "homelab-guard-node-a",
 		}}
 	}
 	for i := range c.Containers {
@@ -335,7 +335,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		cfg := tailscaleConfig{Tailnet: req.Tailnet, Containers: req.Containers}
 		if len(cfg.Containers) == 0 && strings.TrimSpace(req.ContainerName) != "" {
 			cfg.Containers = []tailscaleContainerConfig{{
-				NodeID: 0, Label: "NAS", ContainerName: req.ContainerName, Hostname: "homelab-guard-nas",
+				NodeID: 0, Label: "NAS", ContainerName: req.ContainerName, Hostname: "homelab-guard-node-a",
 			}}
 		}
 		if err := validateTailscaleContainers(db, &cfg); err != nil {

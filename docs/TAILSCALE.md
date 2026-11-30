@@ -11,23 +11,23 @@ Le conteneur `homelab-guard-tailscale` tourne sur le NAS en mode **userspace**
 
 - image : `tailscale/tailscale:latest` ;
 - état persistant : volume Docker `homelab-guard-tailscale-state` ;
-- routes annoncées : `192.168.0.0/24` ;
+- routes annoncées : `192.0.2.0/24` ;
 - exit node annoncé et approuvé ;
 - `TS_ACCEPT_DNS=false` pour ne pas modifier le DNS du NAS ;
-- hostname : `homelab-guard-nas` ;
+- hostname : `homelab-guard-node-a` ;
 - expiration de clé **désactivée** pour que le VPN de secours reste joignable.
 
-### Dockerbay
+### Nœud B
 
-Le second nœud `homelab-guard-dockerbay` tourne sur Dockerbay
-(`192.168.0.224`, Ubuntu Server + Docker) :
+Le second nœud `homelab-guard-node-b` tourne sur le nœud `node-b`
+(`192.0.2.20`, Ubuntu Server + Docker) :
 
 - image : `tailscale/tailscale:latest` ;
-- état persistant : `homelab-guard-tailscale-dockerbay-state` ;
+- état persistant : `homelab-guard-tailscale-node-b-state` ;
 - mode **userspace** et réseau hôte ;
-- `TS_ROUTES=192.168.0.0/24`, route approuvée ;
-- **pas d'exit node** : Dockerbay sert uniquement de subnet router de secours ;
-- hostname : `homelab-guard-dockerbay` ;
+- `TS_ROUTES=192.0.2.0/24`, route approuvée ;
+- **pas d'exit node** : `node-b` sert uniquement de subnet router de secours ;
+- hostname : `homelab-guard-node-b` ;
 - expiration de clé désactivée ;
 - mise à jour Watchtower désactivée pour ce conteneur.
 
@@ -65,16 +65,16 @@ conteneur : Tailscale les applique via l'API et le nœud les prend en compte
 immédiatement.
 
 Pour un accès LAN de secours, le client Tailscale doit utiliser un nœud
-**subnet router** (route `192.168.0.0/24`) ou un **exit node** pour le plein
+**subnet router** (route `192.0.2.0/24`) ou un **exit node** pour le plein
 tunnel. Deux routeurs peuvent annoncer le même réseau : Tailscale en choisit un
-et bascule automatiquement si l'autre disparaît. Dockerbay
-(`homelab-guard-dockerbay`) sert de secours quand le NAS est éteint.
+et bascule automatiquement si l'autre disparaît. Le nœud `node-b`
+(`homelab-guard-node-b`) sert de secours quand le NAS est éteint.
 
 ## Ré-enrôlement
 
 L'état du nœud est conservé dans un volume dédié :
 `homelab-guard-tailscale-state` sur le NAS et
-`homelab-guard-tailscale-dockerbay-state` sur Dockerbay.
+`homelab-guard-tailscale-node-b-state` sur `node-b`.
 Si un volume est perdu, créer une clé d'authentification depuis la page
 Tailscale, puis recréer le conteneur avec `TS_AUTHKEY` :
 
@@ -84,10 +84,10 @@ docker run -d --name homelab-guard-tailscale --restart unless-stopped \
   -e TS_AUTHKEY=tskey-auth-... \
   -e TS_USERSPACE=true \
   -e TS_STATE_DIR=/var/lib/tailscale \
-  -e TS_ROUTES=192.168.0.0/24 \
+  -e TS_ROUTES=192.0.2.0/24 \
   -e TS_EXTRA_ARGS=--advertise-exit-node \
   -e TS_ACCEPT_DNS=false \
-  -e TS_HOSTNAME=homelab-guard-nas \
+  -e TS_HOSTNAME=homelab-guard-node-a \
   -v homelab-guard-tailscale-state:/var/lib/tailscale \
   tailscale/tailscale:latest
 ```
@@ -99,11 +99,11 @@ Tailscale.
 ## DNS interne
 
 Le split DNS est configurable depuis **Réglages → Tailscale**. Le domaine
-`lebas.me` est envoyé à AdGuard (`192.168.0.224`, replica toujours allumé) pour
+`example.com` est envoyé à AdGuard (`192.0.2.20`, replica toujours allumé) pour
 les clients Tailscale, ce qui permet de résoudre les noms internes même hors du
 LAN et lorsque le NAS est éteint. Le DNS AdGuard reste la source de vérité pour
 les noms internes.
 
 Le split DNS nécessite que le client Tailscale utilise un nœud subnet router
-(`homelab-guard-nas` ou `homelab-guard-dockerbay`) avec la route
-`192.168.0.0/24` approuvée.
+(`homelab-guard-node-a` ou `homelab-guard-node-b`) avec la route
+`192.0.2.0/24` approuvée.

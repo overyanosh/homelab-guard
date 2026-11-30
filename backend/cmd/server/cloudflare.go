@@ -28,7 +28,6 @@ const (
 	npmSecretSetting = "npm_secret"
 
 	defaultNPMService = "https://nginx-proxy-manager"
-	defaultAdGuardDNS = "192.168.0.224"
 
 	defaultRealIPConfig = `set_real_ip_from 172.19.0.0/16;
 set_real_ip_from 172.20.0.0/16;
@@ -56,12 +55,6 @@ type integrationConfig struct {
 func (c *integrationConfig) applyDefaults() {
 	if c.NPMService == "" {
 		c.NPMService = defaultNPMService
-	}
-	if c.AdGuardDNS == "" {
-		c.AdGuardDNS = defaultAdGuardDNS
-	}
-	if c.AdGuardAnswer == "" {
-		c.AdGuardAnswer = "192.168.0.6"
 	}
 }
 
@@ -854,6 +847,9 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 }
 
 func applyAdGuardRewrite(ctx context.Context, cfg integrationConfig, password, domain, answer string, enabled, force, createOnly bool) (string, string) {
+	if strings.TrimSpace(domain) == "" || strings.TrimSpace(answer) == "" {
+		return "error", "AdGuard rewrite domain and answer must be configured"
+	}
 	client := adguardClient(cfg, password)
 	rewrites, err := client.ListRewrites(ctx)
 	if err != nil {
