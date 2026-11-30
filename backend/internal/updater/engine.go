@@ -31,8 +31,19 @@ type UpdateResult struct {
 type Engine struct {
 	docker      *client.Client
 	aiWorkerURL string
+	aiConfig    AIConfigProvider
 	httpClient  *http.Client
 }
+
+// AIRequestConfig is the optional endpoint/model used for AI diagnosis.
+type AIRequestConfig struct {
+	BaseURL string
+	APIKey  string
+	Model   string
+}
+
+// AIConfigProvider returns the current AI endpoint configuration.
+type AIConfigProvider func() AIRequestConfig
 
 func NewEngine(dockerCli *client.Client, aiWorkerURL string) *Engine {
 	return &Engine{
@@ -40,6 +51,10 @@ func NewEngine(dockerCli *client.Client, aiWorkerURL string) *Engine {
 		aiWorkerURL: strings.TrimRight(aiWorkerURL, "/"),
 		httpClient:  &http.Client{Timeout: 45 * time.Second},
 	}
+}
+
+func (e *Engine) SetAIConfigProvider(provider AIConfigProvider) {
+	e.aiConfig = provider
 }
 
 func (e *Engine) EvaluateAndUpgrade(ctx context.Context, containerID string, force bool) (*UpdateResult, error) {
@@ -245,12 +260,25 @@ func (e *Engine) collectContainerLogs(ctx context.Context, containerID string) s
 }
 
 func (e *Engine) requestAIDiagnosis(serviceName, aiContext, logs string) string {
-	payload, _ := json.Marshal(map[string]string{
+	payload := map[string]string{
 		"service_name":   serviceName,
 		"ai_context":     aiContext,
 		"container_logs": logs,
-	})
-	resp, err := e.httpClient.Post(e.aiWorkerURL+"/ai/diagnose-regression", "application/json", bytes.NewReader(payload))
+	}
+	if e.aiConfig != nil {
+		cfg := e.aiConfig()
+		if strings.TrimSpace(cfg.BaseURL) != "" {
+			payload["base_url"] = cfg.BaseURL
+		}
+		if strings.TrimSpace(cfg.APIKey) != "" {
+			payload["api_key"] = cfg.APIKey
+		}
+		if strings.TrimSpace(cfg.Model) != "" {
+			payload["model"] = cfg.Model
+		}
+	}
+	raw, _ := json.Marshal(payload)
+	resp, err := e.httpClient.Post(e.aiWorkerURL+"/ai/diagnose-regression", "application/json", bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Sprintf("AI Worker unreachable: %v", err)
 	}

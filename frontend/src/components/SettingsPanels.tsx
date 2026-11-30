@@ -1473,41 +1473,232 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
 /* AI Ops worker configuration                                        */
 /* ------------------------------------------------------------------ */
 
-interface AiConfig {
+interface AiEndpoint {
+  id: string;
+  name: string;
+  base_url: string;
+  models_path?: string;
+  default_model: string;
+  models?: string[];
+  enabled: boolean;
+  has_api_key?: boolean;
+}
+
+interface AiConfigResponse {
   worker_online: boolean;
   model: string;
   base_url: string;
+  endpoints: AiEndpoint[];
+  default_endpoint_id: string;
 }
 
-export function AiSettings() {
-  const [config, setConfig] = useState<AiConfig | null>(null);
+interface AiDraft extends AiEndpoint {
+  api_key: string;
+}
+
+function aiDraftFromEndpoint(endpoint: AiEndpoint): AiDraft {
+  return {
+    ...endpoint,
+    models: endpoint.models ?? [],
+    models_path: endpoint.models_path || '/models',
+    api_key: '',
+  };
+}
+
+export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
+  const [config, setConfig] = useState<AiConfigResponse | null>(null);
+  const [drafts, setDrafts] = useState<AiDraft[]>([]);
+  const [defaultEndpointID, setDefaultEndpointID] = useState('');
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const { t } = useI18n();
 
   const load = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch('/api/ai/config');
-      if (res.ok) setConfig(await res.json());
+      const res = await fetch('/api/ai/config', { cache: 'no-store' });
+      if (!res.ok) throw new Error(await res.text());
+      const data = (await res.json()) as AiConfigResponse;
+      setConfig(data);
+      setDefaultEndpointID(data.default_endpoint_id || '');
+      setDrafts((data.endpoints ?? []).map(aiDraftFromEndpoint));
+    } catch (err) {
+      setError(String(err));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    if (isAdmin) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
+
+  const updateDraft = (index: number, patch: Partial<AiDraft>) => {
+    setDrafts((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  };
+
+  const addEndpoint = () => {
+    setDrafts((prev) => [
+      ...prev,
+      {
+        id: '',
+        name: 'Nouvel endpoint',
+        base_url: '',
+        models_path: '/models',
+        default_model: '',
+        models: [],
+        enabled: true,
+        has_api_key: false,
+        api_key: '',
+      },
+    ]);
+  };
+
+  const saveEndpoint = async (index: number) => {
+    const draft = drafts[index];
+    if (!draft.name.trim() || !draft.base_url.trim()) {
+      setError(t('Renseignez un nom et une URL d’endpoint.', 'Enter an endpoint name and URL.'));
+      return;
+    }
+    setBusy(`save:${index}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const body = {
+        name: draft.name.trim(),
+        base_url: draft.base_url.trim(),
+        models_path: draft.models_path || '/models',
+        default_model: draft.default_model.trim(),
+        api_key: draft.api_key,
+        enabled: draft.enabled,
+      };
+      const res = await fetch(draft.id ? `/api/ai/endpoints/${draft.id}` : '/api/ai/endpoints', {
+        method: draft.id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Endpoint IA enregistré.', 'AI endpoint saved.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const fetchModels = async (index: number) => {
+    const draft = drafts[index];
+    setBusy(`models:${index}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint_id: draft.id,
+          base_url: draft.base_url,
+          models_path: draft.models_path || '/models',
+          api_key: draft.api_key,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = (await res.json()) as { models?: string[] };
+      const models = data.models ?? [];
+      setDrafts((prev) =>
+        prev.map((item, i) =>
+          i === index
+            ? { ...item, models, default_model: item.default_model || models[0] || '' }
+            : item
+        )
+      );
+      setMessage(
+        t(`${models.length} modèle(s) trouvé(s).`, `${models.length} model(s) found.`)
+      );
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const setDefaultEndpoint = async (index: number) => {
+    const draft = drafts[index];
+    if (!draft.id) {
+      setError(t('Enregistrez l’endpoint avant de le définir par défaut.', 'Save the endpoint before setting it as default.'));
+      return;
+    }
+    setBusy(`default:${index}`);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ default_endpoint_id: draft.id, model: draft.default_model }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage(t('Endpoint IA par défaut mis à jour.', 'Default AI endpoint updated.'));
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteEndpoint = async (index: number) => {
+    const draft = drafts[index];
+    if (draft.id && !confirm(t(`Supprimer l’endpoint ${draft.name} ?`, `Delete endpoint ${draft.name}?`))) {
+      return;
+    }
+    setBusy(`delete:${index}`);
+    setMessage(null);
+    setError(null);
+    try {
+      if (draft.id) {
+        const res = await fetch(`/api/ai/endpoints/${draft.id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(await res.text());
+        setMessage(t('Endpoint IA supprimé.', 'AI endpoint deleted.'));
+        await load();
+      } else {
+        setDrafts((prev) => prev.filter((_, i) => i !== index));
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!isAdmin) {
+    return (
+      <div className={cardCls}>
+        <div className="flex items-center gap-2 text-amber-400">
+          <Lock className="w-4 h-4" />
+          <span className="text-sm">
+            {t('Accès administrateur requis pour les endpoints IA.', 'Administrator access required for AI endpoints.')}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-4xl">
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <SectionTitle
             icon={Bot}
             title={t('Worker IA & Ops', 'AI & Ops worker')}
             subtitle={t(
-              'État du worker local qui génère les stacks Compose et diagnostique les régressions.',
-              'Status of the local worker that generates Compose stacks and diagnoses regressions.'
+              'Endpoints OpenAI-compatibles, modèles et endpoint par défaut.',
+              'OpenAI-compatible endpoints, models and default endpoint.'
             )}
           />
           <button onClick={load} className={ghostBtn} type="button" disabled={loading}>
@@ -1538,29 +1729,183 @@ export function AiSettings() {
             )}
           </div>
           <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
-            <p className="text-xs text-stone-500 mb-1">{t('Modèle', 'Model')}</p>
-            <p className="font-mono text-sm text-stone-200">{config?.model || '—'}</p>
-          </div>
-          <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4 sm:col-span-2">
-            <p className="text-xs text-stone-500 mb-1">
-              {t('Endpoint du modèle (base URL)', 'Model endpoint (base URL)')}
+            <p className="text-xs text-stone-500 mb-1">{t('Endpoint par défaut', 'Default endpoint')}</p>
+            <p className="font-mono text-sm text-stone-200">
+              {config?.endpoints.find((e) => e.id === defaultEndpointID)?.name ||
+                config?.endpoints[0]?.name ||
+                '—'}
             </p>
-            <p className="font-mono text-xs text-stone-300 break-all">{config?.base_url || '—'}</p>
           </div>
         </div>
+
+        {message && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-sm text-emerald-300">
+            <Check className="w-4 h-4 mt-0.5 shrink-0" />
+            <pre className="whitespace-pre-wrap font-sans">{message}</pre>
+          </div>
+        )}
+        {error && <ErrorNote message={error} />}
+      </div>
+
+      <div className={cardCls}>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-stone-100">{t('Endpoints IA', 'AI endpoints')}</h2>
+            <p className="mt-1 text-xs text-stone-500">
+              {t(
+                'LiteLLM, OpenRouter, Open WebUI, Ollama ou tout endpoint OpenAI-compatible.',
+                'LiteLLM, OpenRouter, Open WebUI, Ollama or any OpenAI-compatible endpoint.'
+              )}
+            </p>
+          </div>
+          <button onClick={addEndpoint} className={primaryBtn} type="button">
+            <Plus className="w-4 h-4" /> {t('Ajouter un endpoint', 'Add endpoint')}
+          </button>
+        </div>
+
+        {drafts.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[#2E2A27] p-8 text-center text-sm text-stone-500">
+            {t(
+              'Aucun endpoint IA. Ajoutez LiteLLM, OpenRouter, Open WebUI ou Ollama.',
+              'No AI endpoint. Add LiteLLM, OpenRouter, Open WebUI or Ollama.'
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {drafts.map((draft, index) => {
+              const isDefault = Boolean(draft.id) && draft.id === defaultEndpointID;
+              return (
+                <div key={`${draft.id || 'new'}-${index}`} className="rounded-xl border border-[#2E2A27] bg-[#121110]/50 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Server className="w-4 h-4 text-orange-500" />
+                      <span className="font-medium text-stone-100">{draft.name || t('Nouvel endpoint', 'New endpoint')}</span>
+                      {isDefault && (
+                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-400">
+                          {t('par défaut', 'default')}
+                        </span>
+                      )}
+                      {draft.has_api_key && (
+                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+                          {t('clé enregistrée', 'key stored')}
+                        </span>
+                      )}
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs text-stone-400">
+                      <input
+                        type="checkbox"
+                        checked={draft.enabled}
+                        onChange={(e) => updateDraft(index, { enabled: e.target.checked })}
+                        className="accent-orange-500"
+                      />
+                      {t('actif', 'enabled')}
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelCls}>{t('Nom', 'Name')}</label>
+                      <input
+                        className={inputCls}
+                        value={draft.name}
+                        onChange={(e) => updateDraft(index, { name: e.target.value })}
+                        placeholder="LiteLLM"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>{t('URL de base', 'Base URL')}</label>
+                      <input
+                        className={inputCls}
+                        value={draft.base_url}
+                        onChange={(e) => updateDraft(index, { base_url: e.target.value })}
+                        placeholder="https://litellm.example.com/v1"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>{t('Chemin des modèles', 'Models path')}</label>
+                      <input
+                        className={inputCls}
+                        value={draft.models_path || '/models'}
+                        onChange={(e) => updateDraft(index, { models_path: e.target.value })}
+                        placeholder="/models"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>{t('Modèle par défaut', 'Default model')}</label>
+                      <input
+                        className={inputCls}
+                        list={`ai-models-${index}`}
+                        value={draft.default_model}
+                        onChange={(e) => updateDraft(index, { default_model: e.target.value })}
+                        placeholder="qwen2.5-coder:14b"
+                      />
+                      <datalist id={`ai-models-${index}`}>
+                        {(draft.models ?? []).map((model) => (
+                          <option key={model} value={model} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className={labelCls}>API Key</label>
+                      <input
+                        type="password"
+                        className={inputCls}
+                        value={draft.api_key}
+                        onChange={(e) => updateDraft(index, { api_key: e.target.value })}
+                        placeholder={draft.has_api_key ? t('laisser vide pour conserver', 'leave blank to keep') : 'sk-...'}
+                      />
+                    </div>
+                  </div>
+
+                  {(draft.models?.length ?? 0) > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {draft.models!.slice(0, 24).map((model) => (
+                        <button
+                          key={model}
+                          type="button"
+                          onClick={() => updateDraft(index, { default_model: model })}
+                          className="rounded border border-[#2E2A27] bg-[#1C1A18] px-1.5 py-0.5 font-mono text-[10px] text-stone-300 hover:border-orange-500/50 hover:text-orange-300"
+                        >
+                          {model}
+                        </button>
+                      ))}
+                      {draft.models!.length > 24 && (
+                        <span className="text-[10px] text-stone-500">+{draft.models!.length - 24}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button onClick={() => saveEndpoint(index)} disabled={busy === `save:${index}`} className={primaryBtn} type="button">
+                      <Save className="w-4 h-4" /> {busy === `save:${index}` ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
+                    </button>
+                    <button onClick={() => fetchModels(index)} disabled={busy === `models:${index}`} className={ghostBtn} type="button">
+                      <RefreshCw className={`w-4 h-4 ${busy === `models:${index}` ? 'animate-spin' : ''}`} /> {t('Récupérer les modèles', 'Fetch models')}
+                    </button>
+                    <button
+                      onClick={() => setDefaultEndpoint(index)}
+                      disabled={!draft.id || !draft.enabled || busy === `default:${index}`}
+                      className={ghostBtn}
+                      type="button"
+                    >
+                      <Check className="w-4 h-4" /> {t('Définir par défaut', 'Set default')}
+                    </button>
+                    <button onClick={() => deleteEndpoint(index)} disabled={busy === `delete:${index}`} className={dangerBtn} type="button">
+                      <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Delete')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-500" />
           <p>
             {t(
-              "La configuration du worker IA (modèle, endpoint, clé API) se définit via les variables d'environnement du conteneur :",
-              'The AI worker configuration (model, endpoint, API key) is set through the container environment variables:'
-            )}{' '}
-            <code className="font-mono">AI_BASE_URL</code>,{' '}
-            <code className="font-mono">AI_MODEL</code>, <code className="font-mono">AI_API_KEY</code>.{' '}
-            {t(
-              'Modifiez ces variables puis redémarrez le conteneur pour les appliquer.',
-              'Change these variables then restart the container to apply them.'
+              'Les clés API sont stockées chiffrées dans Guard. Le worker reçoit l’endpoint et le modèle au moment de la génération ; les variables AI_* ne servent plus qu’au premier démarrage.',
+              'API keys are stored encrypted in Guard. The worker receives the endpoint and model at generation time; AI_* variables are only used for initial bootstrap.'
             )}
           </p>
         </div>

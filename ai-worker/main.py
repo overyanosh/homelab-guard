@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 import yaml
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -6,19 +7,29 @@ from openai import OpenAI
 
 app = FastAPI(title="Homelab Guard AI Worker")
 
-client = OpenAI(
-    base_url=os.getenv("AI_BASE_URL", "http://host.docker.internal:11434/v1"),
-    api_key=os.getenv("AI_API_KEY", "sk-local"),
-)
-MODEL = os.getenv("AI_MODEL", "qwen2.5-coder:14b")
+DEFAULT_BASE_URL = os.getenv("AI_BASE_URL", "http://host.docker.internal:11434/v1")
+DEFAULT_API_KEY = os.getenv("AI_API_KEY", "sk-local")
+DEFAULT_MODEL = os.getenv("AI_MODEL", "qwen2.5-coder:14b")
+
+
+def make_client(base_url: Optional[str], api_key: Optional[str]) -> OpenAI:
+    return OpenAI(
+        base_url=(base_url or DEFAULT_BASE_URL).rstrip("/"),
+        api_key=api_key or DEFAULT_API_KEY or "sk-local",
+        timeout=120,
+    )
+
+
+def resolve_model(model: Optional[str]) -> str:
+    return (model or DEFAULT_MODEL).strip()
 
 
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "model": MODEL,
-        "base_url": str(client.base_url),
+        "model": DEFAULT_MODEL,
+        "base_url": DEFAULT_BASE_URL,
     }
 
 SYSTEM_PROMPT = """Tu es l'agent d'exploitation de Homelab Guard.
@@ -33,13 +44,19 @@ Intègre systématiquement les labels guard.* pertinents :
 Ne renvoie aucun texte hors du bloc YAML."""
 
 
-class ComposeRequest(BaseModel):
+class AIEndpointRequest(BaseModel):
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    model: Optional[str] = None
+
+
+class ComposeRequest(AIEndpointRequest):
     prompt: str
     group: str = "default"
     auto_update: bool = False
 
 
-class RegressionDiagnosisRequest(BaseModel):
+class RegressionDiagnosisRequest(AIEndpointRequest):
     service_name: str
     ai_context: str
     container_logs: str
@@ -52,8 +69,8 @@ def generate_compose(req: ComposeRequest):
         f"Groupe: {req.group}\n"
         f"Mode de mise à jour souhaité: {'auto' if req.auto_update else 'notify'}"
     )
-    resp = client.chat.completions.create(
-        model=MODEL,
+    resp = make_client(req.base_url, req.api_key).chat.completions.create(
+        model=resolve_model(req.model),
         temperature=0.1,
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -73,8 +90,8 @@ def generate_compose(req: ComposeRequest):
 
 @app.post("/ai/diagnose-regression")
 def diagnose_regression(req: RegressionDiagnosisRequest):
-    resp = client.chat.completions.create(
-        model=MODEL,
+    resp = make_client(req.base_url, req.api_key).chat.completions.create(
+        model=resolve_model(req.model),
         temperature=0.2,
         messages=[
             {

@@ -19,6 +19,7 @@
 | Sujet | Fichier |
 |---|---|
 | **Services requis** : Docker, Authentik, NPM, Cloudflare/WARP, AdGuard, Tailscale, Proxmox, SSH, IA | [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) |
+| **Agent IA Ops** : endpoints OpenAI-compatibles, modèles, endpoint par défaut | [`docs/AI.md`](docs/AI.md) |
 | **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
 | **OIDC et rôles** : groupes admin/user, configuration Authentik | [`docs/OIDC.md`](docs/OIDC.md) |
 | **Bastion SSH** : architecture, accès hors LAN, clé publique admin | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |

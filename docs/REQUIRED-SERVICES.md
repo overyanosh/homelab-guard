@@ -211,23 +211,24 @@ sessions interactives.
 ## 9. Worker IA
 
 Le worker est inclus dans l'image Guard et expose une API interne sur `8001`.
-Il nécessite un endpoint **OpenAI-compatible** :
+Les endpoints **OpenAI-compatibles** se configurent dans
+**Réglages → Agent IA & Ops** :
 
-```text
-AI_BASE_URL=http://host.docker.internal:11434/v1
-AI_API_KEY=sk-local
-AI_MODEL=qwen2.5-coder:14b
-```
-
-Exemples d'endpoints :
-
-- Ollama local ;
 - LiteLLM ;
 - OpenRouter ;
-- OpenAI.
+- Open WebUI ;
+- Ollama ;
+- OpenAI ou tout endpoint compatible.
 
-Le conteneur Guard doit pouvoir joindre l'endpoint. Sans endpoint, Guard reste
-utilisable mais les fonctions IA sont indisponibles.
+Chaque endpoint a son URL de base, son chemin de modèles, sa clé API chiffrée et
+son modèle par défaut. Guard peut récupérer la liste des modèles et gérer
+plusieurs endpoints.
+
+Les variables `AI_BASE_URL`, `AI_API_KEY` et `AI_MODEL` ne servent qu'au premier
+démarrage pour créer un endpoint initial. Voir [`AI.md`](AI.md).
+
+Le conteneur Guard doit pouvoir joindre chaque endpoint. Sans endpoint, Guard
+reste utilisable mais les fonctions IA sont indisponibles.
 
 ## 10. Ports et flux
 

@@ -60,6 +60,10 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvelle page [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) :
   services et prérequis pour activer toutes les fonctionnalités (Docker,
   Authentik, NPM, Cloudflare, AdGuard, Tailscale, Proxmox, SSH, IA).
+- **Agent IA Ops** : gestion de plusieurs endpoints OpenAI-compatibles
+  (LiteLLM, OpenRouter, Open WebUI, Ollama…), clés chiffrées, récupération des
+  modèles disponibles, endpoint/modèle par défaut et sélection dans l’onglet IA.
+  Documentation : [`docs/AI.md`](docs/AI.md).
 - Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
 - DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.

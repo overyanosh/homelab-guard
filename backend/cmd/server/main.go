@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -98,6 +97,9 @@ func main() {
 	criticalCfg := newCriticalSettings(dbStore)
 
 	updateEngine := updater.NewEngine(dockerCli, "http://127.0.0.1:8001")
+	updateEngine.SetAIConfigProvider(func() updater.AIRequestConfig {
+		return loadAIRequestConfig(dbStore)
+	})
 	hub := agenthub.NewHub()
 	pveHist := newPVEHistory(pveHistoryMaxSample)
 	go pveHist.run(dbStore, hub)
@@ -163,6 +165,7 @@ func main() {
 	registerExecRoutes(mux, dockerCli, hub, authProvider)
 	registerCloudflareRoutes(mux, dbStore, dockerCli, authProvider)
 	registerTailscaleRoutes(mux, dbStore, dockerCli, hub, authProvider)
+	registerAIRoutes(mux, dbStore, authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg)
@@ -948,50 +951,6 @@ func main() {
 			_ = ws.WriteMessage(websocket.TextMessage, []byte(
 				"\r\n\x1b[31m[SSH error]\x1b[0m "+err.Error()+"\r\n"))
 		}
-	})
-
-	// --- AI Agent Proxy ---
-	mux.HandleFunc("POST /api/ai/generate-compose", func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
-			return
-		}
-		resp, err := http.Post("http://127.0.0.1:8001/ai/generate-compose", "application/json", bytes.NewReader(body))
-		if err != nil {
-			http.Error(w, fmt.Sprintf("ai-worker error: %v", err), http.StatusBadGateway)
-			return
-		}
-		defer resp.Body.Close()
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(resp.StatusCode)
-		_, _ = io.Copy(w, resp.Body)
-	})
-
-	mux.HandleFunc("GET /api/ai/config", func(w http.ResponseWriter, r *http.Request) {
-		out := map[string]any{
-			"worker_online": false,
-			"model":         "",
-			"base_url":      "",
-		}
-		client := &http.Client{Timeout: 3 * time.Second}
-		resp, err := client.Get("http://127.0.0.1:8001/health")
-		if err == nil {
-			defer resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				var h struct {
-					Status  string `json:"status"`
-					Model   string `json:"model"`
-					BaseURL string `json:"base_url"`
-				}
-				if json.NewDecoder(resp.Body).Decode(&h) == nil {
-					out["worker_online"] = true
-					out["model"] = h.Model
-					out["base_url"] = h.BaseURL
-				}
-			}
-		}
-		writeJSON(w, http.StatusOK, out)
 	})
 
 	// --- Proxmox VE ---

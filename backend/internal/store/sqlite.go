@@ -564,6 +564,12 @@ func (s *Store) SaveSetting(key, value string) error {
 	return err
 }
 
+// DeleteSetting removes a generic settings value.
+func (s *Store) DeleteSetting(key string) error {
+	_, err := s.db.Exec(`DELETE FROM settings WHERE key = ?`, key)
+	return err
+}
+
 // SaveEncryptedSetting stores a secret encrypted with the vault key.
 func (s *Store) SaveEncryptedSetting(key, value string) error {
 	encrypted, err := s.vault.Encrypt([]byte(value))
