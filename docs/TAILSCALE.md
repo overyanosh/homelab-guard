@@ -2,7 +2,9 @@
 
 Guard intègre Tailscale comme **VPN de secours** de Cloudflare WARP.
 
-## Conteneur sur le NAS
+## Conteneurs
+
+### NAS
 
 Le conteneur `homelab-guard-tailscale` tourne sur le NAS en mode **userspace**
 (le NAS Synology n'a pas `/dev/net/tun`) et en réseau hôte :
@@ -15,8 +17,22 @@ Le conteneur `homelab-guard-tailscale` tourne sur le NAS en mode **userspace**
 - hostname : `homelab-guard-nas` ;
 - expiration de clé **désactivée** pour que le VPN de secours reste joignable.
 
+### Dockerbay
+
+Le second nœud `homelab-guard-dockerbay` tourne sur Dockerbay
+(`192.168.0.224`, Ubuntu Server + Docker) :
+
+- image : `tailscale/tailscale:latest` ;
+- état persistant : `homelab-guard-tailscale-dockerbay-state` ;
+- mode **userspace** et réseau hôte ;
+- `TS_ROUTES=192.168.0.0/24`, route approuvée ;
+- **pas d'exit node** : Dockerbay sert uniquement de subnet router de secours ;
+- hostname : `homelab-guard-dockerbay` ;
+- expiration de clé désactivée ;
+- mise à jour Watchtower désactivée pour ce conteneur.
+
 L'état du nœud est persistant : aucun jeton d'authentification n'est conservé
-dans le conteneur après l'enrôlement.
+dans les conteneurs après l'enrôlement.
 
 ## Page Tailscale
 
@@ -88,5 +104,6 @@ les clients Tailscale, ce qui permet de résoudre les noms internes même hors d
 LAN et lorsque le NAS est éteint. Le DNS AdGuard reste la source de vérité pour
 les noms internes.
 
-Le split DNS nécessite que le client Tailscale utilise le nœud
-`homelab-guard-nas` comme subnet router (route `192.168.0.0/24` approuvée).
+Le split DNS nécessite que le client Tailscale utilise un nœud subnet router
+(`homelab-guard-nas` ou `homelab-guard-dockerbay`) avec la route
+`192.168.0.0/24` approuvée.
