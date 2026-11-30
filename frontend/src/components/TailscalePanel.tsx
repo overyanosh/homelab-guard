@@ -144,7 +144,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     tags: '',
   });
   const [createdKey, setCreatedKey] = useState<CreatedKey | null>(null);
-  const [dnsForm, setDnsForm] = useState({ domain: 'lebas.me', nameservers: '192.168.0.6' });
+  const [dnsForm, setDnsForm] = useState({ domain: 'lebas.me', nameservers: '192.168.0.224' });
   const [dnsConfig, setDnsConfig] = useState({
     nameservers: '',
     search_paths: '',
@@ -694,8 +694,8 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           </div>
           <p className="mb-3 text-[11px] text-stone-500">
             {t(
-              'Envoie les noms d’un domaine aux DNS AdGuard pour les clients Tailscale. Exemple : lebas.me → 192.168.0.6.',
-              'Routes a domain to AdGuard DNS for Tailscale clients. Example: lebas.me → 192.168.0.6.'
+              'Envoie les noms d’un domaine aux DNS AdGuard pour les clients Tailscale. Exemple : lebas.me → 192.168.0.224.',
+              'Routes a domain to AdGuard DNS for Tailscale clients. Example: lebas.me → 192.168.0.224.'
             )}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -705,7 +705,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             </div>
             <div>
               <label className={labelCls}>{t('Serveurs DNS', 'DNS servers')}</label>
-              <input className={inputCls} value={dnsForm.nameservers} onChange={(e) => setDnsForm({ ...dnsForm, nameservers: e.target.value })} placeholder="192.168.0.6" />
+              <input className={inputCls} value={dnsForm.nameservers} onChange={(e) => setDnsForm({ ...dnsForm, nameservers: e.target.value })} placeholder="192.168.0.224" />
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">

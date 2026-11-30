@@ -78,9 +78,10 @@ Tailscale.
 ## DNS interne
 
 Le split DNS est configurable depuis **Réglages → Tailscale**. Le domaine
-`lebas.me` est envoyé à AdGuard (`192.168.0.6`) pour les clients Tailscale, ce
-qui permet de résoudre les noms internes même hors du LAN. Le DNS AdGuard reste
-la source de vérité pour les noms internes.
+`lebas.me` est envoyé à AdGuard (`192.168.0.224`, replica toujours allumé) pour
+les clients Tailscale, ce qui permet de résoudre les noms internes même hors du
+LAN et lorsque le NAS est éteint. Le DNS AdGuard reste la source de vérité pour
+les noms internes.
 
 Le split DNS nécessite que le client Tailscale utilise le nœud
 `homelab-guard-nas` comme subnet router (route `192.168.0.0/24` approuvée).
