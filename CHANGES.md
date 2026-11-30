@@ -60,6 +60,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvelle page [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) :
   services et prérequis pour activer toutes les fonctionnalités (Docker,
   Authentik, NPM, Cloudflare, AdGuard, Tailscale, Proxmox, SSH, IA).
+- **Console Agent IA Ops** : harnais conversationnel avec outils Guard
+  (conteneurs, Proxmox, WARP, Tailscale, SSH, endpoints IA), approbation
+  obligatoire des actions d’écriture et masquage des secrets.
 - **Agent IA Ops** : gestion de plusieurs endpoints OpenAI-compatibles
   (LiteLLM, OpenRouter, Open WebUI, Ollama…), clés chiffrées, récupération des
   modèles disponibles, endpoint/modèle par défaut et sélection dans l’onglet IA.

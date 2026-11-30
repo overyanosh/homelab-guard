@@ -166,6 +166,7 @@ func main() {
 	registerCloudflareRoutes(mux, dbStore, dockerCli, authProvider)
 	registerTailscaleRoutes(mux, dbStore, dockerCli, hub, authProvider)
 	registerAIRoutes(mux, dbStore, authProvider)
+	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub), authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg)

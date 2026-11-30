@@ -62,6 +62,11 @@ class RegressionDiagnosisRequest(AIEndpointRequest):
     container_logs: str
 
 
+class ChatRequest(AIEndpointRequest):
+    messages: list[dict]
+    tools: Optional[list[dict]] = None
+
+
 @app.post("/ai/generate-compose")
 def generate_compose(req: ComposeRequest):
     user_msg = (
@@ -86,6 +91,21 @@ def generate_compose(req: ComposeRequest):
         raise HTTPException(status_code=422, detail=f"Invalid YAML generated: {exc}")
 
     return {"compose_yaml": clean_yaml}
+
+
+@app.post("/ai/chat")
+def chat(req: ChatRequest):
+    kwargs = {
+        "model": resolve_model(req.model),
+        "temperature": 0.1,
+        "messages": req.messages,
+    }
+    if req.tools:
+        kwargs["tools"] = req.tools
+        kwargs["tool_choice"] = "auto"
+    resp = make_client(req.base_url, req.api_key).chat.completions.create(**kwargs)
+    message = resp.choices[0].message
+    return {"message": message.model_dump(exclude_none=True)}
 
 
 @app.post("/ai/diagnose-regression")

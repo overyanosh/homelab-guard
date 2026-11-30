@@ -43,6 +43,7 @@ import { SshTerminal } from './components/SshTerminal';
 import { ContainerTerminal } from './components/ContainerTerminal';
 import { CloudflarePanel } from './components/CloudflarePanel';
 import { TailscalePanel } from './components/TailscalePanel';
+import { AiConsole } from './components/AiConsole';
 import { DockerSettings, ProxmoxSettings, SshSettings, AiSettings } from './components/SettingsPanels';
 import {
   DiskUsageBar,
@@ -407,6 +408,7 @@ export default function App() {
   const [aiModel, setAiModel] = useState('');
   const [aiModels, setAiModels] = useState<string[]>([]);
   const [aiCopied, setAiCopied] = useState(false);
+  const [aiView, setAiView] = useState<'console' | 'compose'>('console');
   const [loading, setLoading] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
@@ -2239,7 +2241,7 @@ export default function App() {
             )}
 
             {tab === 'ai' && (
-              <section className="max-w-4xl">
+              <section className="max-w-5xl">
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h1 className="text-xl font-semibold">
@@ -2247,8 +2249,8 @@ export default function App() {
                     </h1>
                     <p className="mt-1 text-xs text-stone-500">
                       {t(
-                        'Génération de stacks Compose et labels guard.* via un endpoint OpenAI-compatible.',
-                        'Generate Compose stacks and guard.* labels through an OpenAI-compatible endpoint.'
+                        'Console de gestion et générateur de stacks Compose via un endpoint OpenAI-compatible.',
+                        'Management console and Compose stack generator through an OpenAI-compatible endpoint.'
                       )}
                     </p>
                   </div>
@@ -2270,136 +2272,144 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
-                    <div className="text-[10px] uppercase tracking-wide text-stone-500">
-                      {t('Worker IA', 'AI worker')}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-sm">
-                      <span className={`h-2 w-2 rounded-full ${aiConfig?.worker_online ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                      {aiConfig?.worker_online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
-                    </div>
-                    <div className="mt-1 text-[11px] text-stone-500">
-                      {aiConfig?.endpoints.length ?? 0} {t('endpoint(s)', 'endpoint(s)')}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
-                    <label className="text-[10px] uppercase tracking-wide text-stone-500">
-                      {t('Endpoint', 'Endpoint')}
-                    </label>
-                    <select
-                      value={aiEndpointID}
-                      onChange={(e) => chooseAiEndpoint(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
-                    >
-                      {!aiConfig?.endpoints.length && <option value="">{t('Aucun endpoint', 'No endpoint')}</option>}
-                      {aiConfig?.endpoints.map((endpoint) => (
-                        <option key={endpoint.id} value={endpoint.id}>
-                          {endpoint.name}
-                          {endpoint.enabled ? '' : ` (${t('inactif', 'disabled')})`}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
-                    <label className="text-[10px] uppercase tracking-wide text-stone-500">
-                      {t('Modèle', 'Model')}
-                    </label>
-                    <input
-                      list="ai-model-options"
-                      value={aiModel}
-                      onChange={(e) => setAiModel(e.target.value)}
-                      placeholder={t('modèle', 'model')}
-                      className="mt-1 w-full rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 font-mono text-xs text-stone-200 focus:border-orange-500 focus:outline-none"
-                    />
-                    <datalist id="ai-model-options">
-                      {aiModels.map((model) => (
-                        <option key={model} value={model} />
-                      ))}
-                    </datalist>
-                    <div className="mt-1 text-[11px] text-stone-500">
-                      {aiModels.length} {t('modèle(s) disponible(s)', 'model(s) available')}
-                    </div>
-                  </div>
+                <div className="mb-4 inline-flex rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-1">
+                  <button
+                    onClick={() => setAiView('console')}
+                    className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      aiView === 'console' ? 'bg-orange-600 text-white' : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    <Bot className="h-3.5 w-3.5" /> {t('Console', 'Console')}
+                  </button>
+                  <button
+                    onClick={() => setAiView('compose')}
+                    className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      aiView === 'compose' ? 'bg-orange-600 text-white' : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    <FileCode className="h-3.5 w-3.5" /> {t('Générateur Compose', 'Compose generator')}
+                  </button>
                 </div>
 
-                {!aiConfig?.endpoints.length && (
-                  <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-sm text-amber-300">
-                    <AlertCircle className="h-4 w-4" />
-                    <span>
-                      {t(
-                        'Ajoutez un endpoint IA dans Réglages → Agent IA pour activer la génération.',
-                        'Add an AI endpoint in Settings → AI agent to enable generation.'
-                      )}
-                    </span>
-                    <button onClick={() => openSettings('ai')} className="rounded-md bg-amber-500/20 px-2.5 py-1 text-xs font-medium hover:bg-amber-500/30">
-                      {t('Configurer', 'Configure')}
-                    </button>
-                  </div>
-                )}
-
-                <div className="mt-4 rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-4">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-medium text-stone-400">
-                      {t('Décrivez le service à générer', 'Describe the service to generate')}
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        t('Redis avec persistance AOF et healthcheck', 'Redis with AOF persistence and healthcheck'),
-                        t('Nextcloud + PostgreSQL + Redis', 'Nextcloud + PostgreSQL + Redis'),
-                        t('Reverse proxy Nginx avec labels guard.*', 'Nginx reverse proxy with guard.* labels'),
-                      ].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setAiPrompt(preset)}
-                          className="rounded border border-[#2E2A27] px-2 py-0.5 text-[10px] text-stone-400 hover:border-orange-500/50 hover:text-orange-300"
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={aiPrompt}
-                    onChange={(e) => setAiPrompt(e.target.value)}
-                    placeholder={t(
-                      'Ex: Déploie une instance Redis avec persistance AOF et healthcheck TCP...',
-                      'E.g. Deploy a Redis instance with AOF persistence and a TCP healthcheck...'
-                    )}
-                    className="w-full rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-sm focus:border-orange-500 focus:outline-none"
+                {aiView === 'console' ? (
+                  <AiConsole
+                    endpoints={aiConfig?.endpoints ?? []}
+                    endpointID={aiEndpointID}
+                    model={aiModel}
+                    models={aiModels}
+                    workerOnline={Boolean(aiConfig?.worker_online)}
+                    onEndpointChange={chooseAiEndpoint}
+                    onModelChange={setAiModel}
+                    onRefresh={loadAIConfig}
                   />
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <button
-                      disabled={loading || !aiPrompt.trim() || !aiEndpointID}
-                      onClick={generateCompose}
-                      className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium transition-colors hover:bg-orange-500 disabled:opacity-50"
-                    >
-                      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
-                      {loading
-                        ? t('Génération en cours...', 'Generating...')
-                        : t('Générer le docker-compose.yml', 'Generate docker-compose.yml')}
-                    </button>
-                    <span className="text-[11px] text-stone-500">
-                      {aiModel ? `${t('modèle', 'model')} : ${aiModel}` : t('aucun modèle sélectionné', 'no model selected')}
-                    </span>
-                  </div>
-                </div>
-
-                {aiYaml && (
-                  <div className="mt-4 rounded-xl border border-[#2E2A27] bg-[#1C1A18] p-4">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-stone-400">docker-compose.yml</span>
-                      <button
-                        type="button"
-                        onClick={copyAiYaml}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-[#2E2A27] px-2.5 py-1 text-xs text-stone-300 hover:bg-[#3a3531]"
-                      >
-                        <Copy className="h-3.5 w-3.5" /> {aiCopied ? t('Copié', 'Copied') : t('Copier', 'Copy')}
-                      </button>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
+                        <div className="text-[10px] uppercase tracking-wide text-stone-500">{t('Worker IA', 'AI worker')}</div>
+                        <div className="mt-1 flex items-center gap-2 text-sm">
+                          <span className={`h-2 w-2 rounded-full ${aiConfig?.worker_online ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                          {aiConfig?.worker_online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
+                        <label className="text-[10px] uppercase tracking-wide text-stone-500">{t('Endpoint', 'Endpoint')}</label>
+                        <select
+                          value={aiEndpointID}
+                          onChange={(e) => chooseAiEndpoint(e.target.value)}
+                          className="mt-1 w-full rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
+                        >
+                          {!aiConfig?.endpoints.length && <option value="">{t('Aucun endpoint', 'No endpoint')}</option>}
+                          {aiConfig?.endpoints.map((endpoint) => (
+                            <option key={endpoint.id} value={endpoint.id}>{endpoint.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
+                        <label className="text-[10px] uppercase tracking-wide text-stone-500">{t('Modèle', 'Model')}</label>
+                        <input
+                          list="ai-compose-models"
+                          value={aiModel}
+                          onChange={(e) => setAiModel(e.target.value)}
+                          placeholder={t('modèle', 'model')}
+                          className="mt-1 w-full rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 font-mono text-xs text-stone-200 focus:border-orange-500 focus:outline-none"
+                        />
+                        <datalist id="ai-compose-models">
+                          {aiModels.map((item) => <option key={item} value={item} />)}
+                        </datalist>
+                      </div>
                     </div>
-                    <pre className="overflow-x-auto text-xs font-mono text-emerald-300">{aiYaml}</pre>
+
+                    {!aiConfig?.endpoints.length && (
+                      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-sm text-amber-300">
+                        <AlertCircle className="h-4 w-4" />
+                        <span>{t('Ajoutez un endpoint IA dans Réglages → Agent IA.', 'Add an AI endpoint in Settings → AI agent.')}</span>
+                        <button onClick={() => openSettings('ai')} className="rounded-md bg-amber-500/20 px-2.5 py-1 text-xs font-medium hover:bg-amber-500/30">
+                          {t('Configurer', 'Configure')}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-4">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-medium text-stone-400">{t('Décrivez le service à générer', 'Describe the service to generate')}</label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            t('Redis avec persistance AOF et healthcheck', 'Redis with AOF persistence and healthcheck'),
+                            t('Nextcloud + PostgreSQL + Redis', 'Nextcloud + PostgreSQL + Redis'),
+                            t('Reverse proxy Nginx avec labels guard.*', 'Nginx reverse proxy with guard.* labels'),
+                          ].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setAiPrompt(preset)}
+                              className="rounded border border-[#2E2A27] px-2 py-0.5 text-[10px] text-stone-400 hover:border-orange-500/50 hover:text-orange-300"
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <textarea
+                        rows={4}
+                        value={aiPrompt}
+                        onChange={(e) => setAiPrompt(e.target.value)}
+                        placeholder={t(
+                          'Ex: Déploie une instance Redis avec persistance AOF et healthcheck TCP...',
+                          'E.g. Deploy a Redis instance with AOF persistence and a TCP healthcheck...'
+                        )}
+                        className="w-full rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-sm focus:border-orange-500 focus:outline-none"
+                      />
+                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        <button
+                          disabled={loading || !aiPrompt.trim() || !aiEndpointID}
+                          onClick={generateCompose}
+                          className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium transition-colors hover:bg-orange-500 disabled:opacity-50"
+                        >
+                          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
+                          {loading ? t('Génération en cours...', 'Generating...') : t('Générer le docker-compose.yml', 'Generate docker-compose.yml')}
+                        </button>
+                        <span className="text-[11px] text-stone-500">
+                          {aiModel ? `${t('modèle', 'model')} : ${aiModel}` : t('aucun modèle sélectionné', 'no model selected')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {aiYaml && (
+                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18] p-4">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-stone-400">docker-compose.yml</span>
+                          <button
+                            type="button"
+                            onClick={copyAiYaml}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-[#2E2A27] px-2.5 py-1 text-xs text-stone-300 hover:bg-[#3a3531]"
+                          >
+                            <Copy className="h-3.5 w-3.5" /> {aiCopied ? t('Copié', 'Copied') : t('Copier', 'Copy')}
+                          </button>
+                        </div>
+                        <pre className="overflow-x-auto text-xs font-mono text-emerald-300">{aiYaml}</pre>
+                      </div>
+                    )}
                   </div>
                 )}
               </section>

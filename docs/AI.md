@@ -36,16 +36,34 @@ clé API de l'endpoint. La liste est mise en cache et proposée dans l'onglet IA
 
 ## Onglet Agent IA Ops
 
-L'onglet **Agent IA Ops** permet de :
+L'onglet **Agent IA Ops** contient deux vues :
 
-- voir l'état du worker et le nombre d'endpoints ;
-- choisir l'endpoint et le modèle pour chaque génération ;
-- utiliser un modèle proposé par l'endpoint ou en saisir un manuellement ;
-- utiliser des exemples de prompts ;
-- copier le `docker-compose.yml` généré.
+- **Console** : harnais conversationnel pour interroger et modifier Guard ;
+- **Générateur Compose** : génération de `docker-compose.yml` et de labels
+  `guard.*`.
 
-Les endpoints désactivés restent configurables mais ne sont pas proposés comme
-endpoint par défaut.
+Les deux vues utilisent l'endpoint et le modèle sélectionnés.
+
+### Console Guard
+
+La console est réservée aux administrateurs OIDC. Elle peut appeler des outils
+pour :
+
+- lire un résumé de l'infrastructure ;
+- lister les nœuds et conteneurs ;
+- démarrer, arrêter, redémarrer, suspendre ou reprendre un conteneur ;
+- lister les clusters Proxmox ;
+- lister et modifier les profils WARP (include/exclude, fallback DNS) ;
+- lister et gérer les appareils Tailscale (routes, autorisation, expiration) ;
+- lister les hôtes SSH ;
+- lister, créer, modifier, supprimer et définir les endpoints IA.
+
+Les **outils d'écriture ne sont jamais exécutés directement** : Guard affiche
+une carte d'approbation avec le résumé de l'action et les arguments masqués. Il
+faut cliquer sur **Approuver** ou **Refuser**.
+
+Les secrets (`api_key`, `token`, `password`, `secret`) sont masqués dans la
+carte d'approbation.
 
 ## Diagnostic de régression
 
