@@ -6,20 +6,20 @@
 
 ## ✨ Core Features
 
-* **🐳 Containers (Docker / Podman / Swarm)**: Multi-host container lifecycle, stacks/compose editor, live logs, **interactive `exec` terminal** (local and remote agents), network/volume inspection, and label-driven automated image updates.
+* **🐳 Containers (Docker / Podman / Swarm)**: Multi-host container lifecycle, stacks/compose editor, live logs, **interactive `exec` terminal** (local and remote agents), network/volume inspection, instant container search, and label-driven automated image updates.
 * **🖥️ Multi-node fleet view**: Aggregate containers from the local engine and every registered agent in one sortable table, with actions routed to the right node. Rename agents and see their connection state at a glance.
 * **🖥️ Proxmox VE Integration**: Cluster-wide resource monitoring (CPU, RAM, ZFS/LVM storage), VM & LXC lifecycle management (start, stop, reboot, snapshots, Cloud-Init cloning) via scoped API tokens.
 * **🔐 WebUI SSH Bastion & Key Vault**: Browser-based terminal (`xterm.js`) backed by an encrypted Ed25519 key vault—zero passwords, zero private keys exposed to the client browser. Admin-only public-key re-display with SHA256 fingerprint and `.pub` export.
 * **🛡 Critical Service Guard**: User-defined critical types (DNS, auth, proxy, tunnel…) detected by image/name. Protected containers require explicit confirmation and never update automatically; `guard.critical` labels are injected into composes.
 * **🌍 Bilingual UI (FR / EN)**: Built-in language switcher, browser-language detection, and persisted preference.
-* **🤖 Autonomous AI Ops Agent**: OpenAI-compatible agent (supports local **Ollama / LiteLLM**, OpenRouter, OpenAI) capable of generating `docker-compose.yml` stacks, managing `guard.*` labels, and running isolated non-regression tests before promoting container updates.
+* **🤖 Autonomous AI Ops Agent**: Multi-endpoint OpenAI-compatible console and Compose generator (local **Ollama / LiteLLM**, OpenRouter, Open WebUI, OpenAI), with Guard management tools, mandatory approval for write actions, model discovery, and isolated non-regression tests before promoting container updates.
 
 ## 📚 Documentation
 
 | Sujet | Fichier |
 |---|---|
 | **Services requis** : Docker, Authentik, NPM, Cloudflare/WARP, AdGuard, Tailscale, Proxmox, SSH, IA | [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) |
-| **Agent IA Ops** : endpoints OpenAI-compatibles, modèles, endpoint par défaut | [`docs/AI.md`](docs/AI.md) |
+| **Agent IA Ops** : console Guard, outils, approbations, endpoints OpenAI-compatibles et modèles | [`docs/AI.md`](docs/AI.md) |
 | **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
 | **OIDC et rôles** : groupes admin/user, configuration Authentik | [`docs/OIDC.md`](docs/OIDC.md) |
 | **Bastion SSH** : architecture, accès hors LAN, clé publique admin | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |
