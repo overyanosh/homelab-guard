@@ -43,6 +43,7 @@ type ContainerSummary struct {
 	Runtime  string             `json:"runtime"`
 	Networks []string           `json:"networks"`
 	Ports    []string           `json:"ports"`
+	Stack    string             `json:"stack,omitempty"`
 	Guard    labels.GuardConfig `json:"guard"`
 }
 
@@ -476,6 +477,7 @@ func main() {
 				Runtime:  runtimeName,
 				Networks: networks,
 				Ports:    ports,
+				Stack:    stackNameOfLabels(c.Labels),
 				Guard:    criticalCfg.Apply(labels.ParseDockerLabels(c.Labels), c.Image, c.Names...),
 			})
 		}
@@ -784,14 +786,24 @@ func main() {
 			return
 		}
 		localDigests := []string{}
+		sourceURL := ""
 		if inspect, _, err := dockerCli.ImageInspectWithRaw(r.Context(), req.ImageName); err == nil {
 			for _, repoDigest := range inspect.RepoDigests {
 				if _, digest, ok := strings.Cut(repoDigest, "@"); ok && digest != "" {
 					localDigests = append(localDigests, digest)
 				}
 			}
+			if inspect.Config != nil {
+				for _, key := range []string{"org.opencontainers.image.source", "org.opencontainers.image.url"} {
+					value := strings.TrimSpace(inspect.Config.Labels[key])
+					if strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") {
+						sourceURL = strings.TrimSuffix(value, ".git")
+						break
+					}
+				}
+			}
 		}
-		result := imageUpdateChecker.Check(r.Context(), req.ImageName, localDigests, force)
+		result := imageUpdateChecker.Check(r.Context(), req.ImageName, localDigests, sourceURL, force)
 		writeJSON(w, http.StatusOK, result)
 	})
 

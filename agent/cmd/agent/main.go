@@ -634,6 +634,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			Runtime  string             `json:"runtime"`
 			Networks []string           `json:"networks"`
 			Ports    []string           `json:"ports"`
+			Stack    string             `json:"stack,omitempty"`
 			Guard    labels.GuardConfig `json:"guard"`
 		}
 		runtimeName := ctrinfo.RuntimeName(dockerCli)
@@ -646,6 +647,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 				State:   c.State,
 				Status:  c.Status,
 				Runtime: runtimeName,
+				Stack:   stackNameOf(c.Labels),
 				Guard:   labels.ParseDockerLabels(c.Labels),
 			}
 			if insp, err := dockerCli.ContainerInspect(ctx, c.ID); err == nil {

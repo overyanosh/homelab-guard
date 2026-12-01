@@ -88,6 +88,11 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   (Docker Hub, GHCR, Quay, GCR, MCR, GitLab, lscr, k8s), cache 24 h, bouton de
   vérification forcée et affichage du tag disponible dans la colonne **Mise à
   jour**. Documentation : [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md).
+- Lien du badge de mise à jour vers les notes de version ou le registre, bouton
+  **Voir la stack** pour ouvrir l’onglet Stacks, et bouton **Mettre à jour** par
+  stack (pull + recréation, confirmation des services critiques).
+- Recherche étendue à **tous les onglets** Containers : conteneurs, stacks,
+  réseaux, images et volumes.
 - Documentation réseau des agents : Guard doit être joignable sur l’IP de
   l’hôte (`:9015`) ; le réseau Docker `proxy` reste optionnel et spécifique aux
   installations NPM/cloudflared. Redémarrer Guard après un `network connect`.

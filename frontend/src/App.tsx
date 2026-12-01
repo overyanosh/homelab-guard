@@ -38,6 +38,7 @@ import {
   Tags,
   Copy,
   Search,
+  ExternalLink,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -97,6 +98,7 @@ interface ContainerItem {
   runtime: string;
   networks?: string[];
   ports?: string[];
+  stack?: string;
   newer_version_available?: boolean;
 }
 
@@ -218,6 +220,18 @@ function pveTagStyle(tag: string): PveTagStyle {
     hash = (hash * 31 + tag.charCodeAt(i)) >>> 0;
   }
   return PVE_TAG_PALETTE[hash % PVE_TAG_PALETTE.length];
+}
+
+function updateReleaseURL(info?: { source_url?: string; reference_url?: string }) {
+  const source = info?.source_url?.trim();
+  if (source) {
+    const cleaned = source.replace(/\.git$/, '').replace(/\/$/, '');
+    if (cleaned.includes('github.com') && !/\/releases(?:\/|$)/.test(cleaned)) {
+      return `${cleaned}/releases`;
+    }
+    return cleaned;
+  }
+  return info?.reference_url;
 }
 
 function pvePercent(used?: number, total?: number) {
@@ -421,7 +435,7 @@ export default function App() {
   const [execTarget, setExecTarget] = useState<{ node: string; id: string; name: string } | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState<Record<string, boolean>>({});
   const [newerVersions, setNewerVersions] = useState<Set<string>>(new Set());
-  const [updateInfo, setUpdateInfo] = useState<Record<string, { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string }>>({});
+  const [updateInfo, setUpdateInfo] = useState<Record<string, { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string; source_url?: string; reference_url?: string }>>({});
 
   // Compose viewer/editor state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -567,6 +581,7 @@ export default function App() {
         container.status,
         container.runtime,
         container.node_name,
+        container.stack,
         ...(container.networks ?? []),
         ...(container.ports ?? []),
         container.guard?.group,
@@ -691,7 +706,7 @@ export default function App() {
   };
 
   const checkForNewerVersions = async (containersToCheck: ContainerItem[] = containers, force = false) => {
-    const checks: Promise<{ id: string; hasUpdate: boolean; info: { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string } }>[] = [];
+    const checks: Promise<{ id: string; hasUpdate: boolean; info: { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string; source_url?: string; reference_url?: string } }>[] = [];
 
     containersToCheck.forEach((c) => {
       if ((force || c.newer_version_available === undefined) && !checkingUpdates[c.id]) {
@@ -709,6 +724,8 @@ export default function App() {
                 latest_tag?: string;
                 checked_at?: string;
                 error?: string;
+                source_url?: string;
+                reference_url?: string;
               };
               return {
                 id: c.id,
@@ -718,6 +735,8 @@ export default function App() {
                   latest_tag: data.latest_tag,
                   checked_at: data.checked_at,
                   error: data.error,
+                  source_url: data.source_url,
+                  reference_url: data.reference_url,
                 },
               };
             })
@@ -1734,33 +1753,33 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-                  {dockerTab === 'containers' && (
-                    <div className="ml-auto flex items-center gap-2 pb-1.5">
-                      <div className="relative">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-500" />
-                        <input
-                          type="search"
-                          value={containerSearch}
-                          onChange={(e) => setContainerSearch(e.target.value)}
-                          placeholder={t('Rechercher un conteneur…', 'Search containers…')}
-                          className="w-56 rounded-md border border-[#2E2A27] bg-[#121110] py-1.5 pl-8 pr-8 text-xs text-stone-200 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
-                        />
-                        {containerSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setContainerSearch('')}
-                            title={t('Effacer la recherche', 'Clear search')}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
+                  <div className="ml-auto flex items-center gap-2 pb-1.5">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-500" />
+                      <input
+                        type="search"
+                        value={containerSearch}
+                        onChange={(e) => setContainerSearch(e.target.value)}
+                        placeholder={t('Rechercher…', 'Search…')}
+                        className="w-56 rounded-md border border-[#2E2A27] bg-[#121110] py-1.5 pl-8 pr-8 text-xs text-stone-200 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+                      />
+                      {containerSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setContainerSearch('')}
+                          title={t('Effacer la recherche', 'Clear search')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    {dockerTab === 'containers' && (
                       <span className="whitespace-nowrap text-[11px] text-stone-500">
                         {displayedContainers.length}/{sortedContainers.length}
                       </span>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </nav>
 
                 {(dockerTab === 'images' || dockerTab === 'volumes') && !isAll && (
@@ -1771,6 +1790,7 @@ export default function App() {
                   <StacksPanel
                     base={nodeBase}
                     refreshKey={resourceRefresh}
+                    search={containerSearch}
                     onEdit={(stackName) => {
                       setStackEditing(stackName);
                       setStackEditorOpen(true);
@@ -1778,13 +1798,13 @@ export default function App() {
                   />
                 )}
                 {dockerTab === 'networks' && !isAll && (
-                  <NetworksPanel base={nodeBase} onChanged={() => setResourceRefresh((v) => v + 1)} />
+                  <NetworksPanel base={nodeBase} search={containerSearch} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
                 {dockerTab === 'images' && !isAll && (
-                  <ImagesPanel base={nodeBase} onChanged={() => setResourceRefresh((v) => v + 1)} />
+                  <ImagesPanel base={nodeBase} search={containerSearch} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
                 {dockerTab === 'volumes' && !isAll && (
-                  <VolumesPanel base={nodeBase} onChanged={() => setResourceRefresh((v) => v + 1)} />
+                  <VolumesPanel base={nodeBase} search={containerSearch} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
 
                 {dockerTab === 'containers' && isAll && (
@@ -1924,38 +1944,70 @@ export default function App() {
                             </button>
                           </td>
                           <td className="p-3">
-                            {c.newer_version_available || newerVersions.has(c.id) ? (
-                              (() => {
-                                const info = updateInfo[c.id];
-                                const sameTag = Boolean(info?.latest_tag && info?.current_tag === info.latest_tag);
-                                const checked = info?.checked_at
-                                  ? ` — ${new Date(info.checked_at).toLocaleString()}`
-                                  : '';
-                                const title = sameTag
-                                  ? t(
-                                      `Le tag ${info?.current_tag} a été mis à jour dans le registre.${checked}`,
-                                      `The ${info?.current_tag} tag was updated in the registry.${checked}`
-                                    )
-                                  : info?.latest_tag
-                                    ? `${t('Version disponible', 'Available version')} : ${info.latest_tag}${checked}`
-                                    : t('Une nouvelle version est disponible.', 'A new version is available.');
-                                return (
-                                  <span
-                                    title={title}
-                                    className="inline-flex max-w-[190px] items-center gap-1 truncate rounded-full bg-orange-500/15 px-2 py-0.5 text-xs text-orange-500"
-                                  >
-                                    <PackageCheck className="w-3 h-3 shrink-0" />{' '}
-                                    <span className="truncate">
-                                      {sameTag ? t('Nouvelle version', 'New version') : info?.latest_tag || t('Nouvelle version', 'New version')}
+                            <div className="flex flex-col items-start gap-1.5">
+                              {c.newer_version_available || newerVersions.has(c.id) ? (
+                                (() => {
+                                  const info = updateInfo[c.id];
+                                  const sameTag = Boolean(info?.latest_tag && info?.current_tag === info.latest_tag);
+                                  const checked = info?.checked_at
+                                    ? ` — ${new Date(info.checked_at).toLocaleString()}`
+                                    : '';
+                                  const title = sameTag
+                                    ? t(
+                                        `Le tag ${info?.current_tag} a été mis à jour dans le registre.${checked}`,
+                                        `The ${info?.current_tag} tag was updated in the registry.${checked}`
+                                      )
+                                    : info?.latest_tag
+                                      ? `${t('Version disponible', 'Available version')} : ${info.latest_tag}${checked}`
+                                      : t('Une nouvelle version est disponible.', 'A new version is available.');
+                                  const href = updateReleaseURL(info);
+                                  const badge = (
+                                    <span
+                                      title={title}
+                                      className="inline-flex max-w-[190px] items-center gap-1 truncate rounded-full bg-orange-500/15 px-2 py-0.5 text-xs text-orange-500"
+                                    >
+                                      <PackageCheck className="w-3 h-3 shrink-0" />{' '}
+                                      <span className="truncate">
+                                        {sameTag ? t('Nouvelle version', 'New version') : info?.latest_tag || t('Nouvelle version', 'New version')}
+                                      </span>
                                     </span>
-                                  </span>
-                                );
-                              })()
-                            ) : (
-                              <span className="text-xs text-stone-500" title={updateInfo[c.id]?.error || undefined}>
-                                —
-                              </span>
-                            )}
+                                  );
+                                  return (
+                                    <>
+                                      {href ? (
+                                        <a
+                                          href={href}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          title={t('Ouvrir la page de la nouvelle version', 'Open the new version page')}
+                                          className="inline-flex items-center gap-1 hover:opacity-80"
+                                        >
+                                          {badge}
+                                          <ExternalLink className="w-3 h-3 text-orange-400" />
+                                        </a>
+                                      ) : badge}
+                                      {c.stack && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setContainerSearch(c.stack || '');
+                                            setDockerTab('stacks');
+                                          }}
+                                          className="inline-flex items-center gap-1 text-[10px] text-stone-400 hover:text-orange-300"
+                                          title={t('Mettre à jour la stack', 'Update the stack')}
+                                        >
+                                          <Layers className="w-3 h-3" /> {t('Voir la stack', 'View stack')}
+                                        </button>
+                                      )}
+                                    </>
+                                  );
+                                })()
+                              ) : (
+                                <span className="text-xs text-stone-500" title={updateInfo[c.id]?.error || undefined}>
+                                  —
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="p-3">
                             <div className="inline-flex items-center gap-1.5">

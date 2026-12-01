@@ -21,9 +21,10 @@ Le sélecteur de nœud affiche une pastille de connexion :
 L’option **🌐 Tous les nœuds** agrège dans un seul tableau les conteneurs du NAS
 et de tous les agents enregistrés.
 
-- un champ de recherche, à droite des onglets Containers, filtre les lignes sur
-  le nom, l’image, l’état, le moteur, les réseaux, les ports, le nœud et les
-  labels Guard ;
+- un champ de recherche, à droite des onglets Containers, filtre les lignes de
+  **tous les onglets** : conteneurs, stacks, réseaux, images et volumes. Pour les
+  conteneurs, il couvre le nom, l’image, l’état, le moteur, les réseaux, les
+  ports, le nœud, la stack et les labels Guard ;
 - une colonne **Nœud** apparaît et peut être utilisée pour trier ;
 - chaque action est routée vers le bon nœud : démarrer/arrêter, logs, compose,
   Test & Update, suppression ;

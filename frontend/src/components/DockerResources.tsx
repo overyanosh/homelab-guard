@@ -262,7 +262,7 @@ interface NetworkItem {
   virtual?: boolean;
 }
 
-export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base: string }) {
+export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () => void; base: string; search?: string }) {
   const [networks, setNetworks] = useState<NetworkItem[]>([]);
   const [form, setForm] = useState({ name: '', driver: 'bridge', internal: false, subnet: '' });
   const [loading, setLoading] = useState(false);
@@ -341,6 +341,22 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
     await load();
     onChanged();
   };
+
+  const networkQuery = search.trim().toLowerCase();
+  const shownNetworks = networkQuery
+    ? networks.filter((network) =>
+        [
+          network.id,
+          network.name,
+          network.driver,
+          network.scope,
+          ...(network.container_names ?? []),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(networkQuery)
+      )
+    : networks;
 
   return (
     <div className="space-y-6">
@@ -431,14 +447,14 @@ export function NetworksPanel({ onChanged, base }: { onChanged: () => void; base
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
-              {networks.length === 0 && (
+              {shownNetworks.length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
-                    {t('Aucun réseau.', 'No network.')}
+                    {networkQuery ? t('Aucun réseau ne correspond à la recherche.', 'No network matches the search.') : t('Aucun réseau.', 'No network.')}
                   </td>
                 </tr>
               )}
-              {networks.map((n) => (
+              {shownNetworks.map((n) => (
                 <tr key={n.id} className="hover:bg-[#1C1A18]/70">
                   <td className="p-3 font-medium">
                     {n.name}
@@ -519,7 +535,7 @@ interface ImageItem {
   containers: number;
 }
 
-export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: string }) {
+export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () => void; base: string; search?: string }) {
   const [images, setImages] = useState<ImageItem[]>([]);
   const [onlyUnused, setOnlyUnused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -599,7 +615,16 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
 
   const unused = images.filter((i) => !i.in_use);
   const unusedSize = unused.reduce((sum, i) => sum + i.size, 0);
-  const shown = onlyUnused ? unused : images;
+  const imageQuery = search.trim().toLowerCase();
+  const imageBase = onlyUnused ? unused : images;
+  const shown = imageQuery
+    ? imageBase.filter((image) =>
+        [image.id, image.short_id, ...(image.tags ?? [])]
+          .join(' ')
+          .toLowerCase()
+          .includes(imageQuery)
+      )
+    : imageBase;
 
   return (
     <div className={cardCls}>
@@ -656,12 +681,14 @@ export function ImagesPanel({ onChanged, base }: { onChanged: () => void; base: 
             {shown.length === 0 && (
               <tr>
                 <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
-                  {onlyUnused && images.length > 0
-                    ? t(
-                        `Aucune image inutilisée — ${images.length} image(s) active(s) conservée(s).`,
-                        `No unused image — ${images.length} active image(s) kept.`
-                      )
-                    : t('Aucune image.', 'No image.')}
+                  {imageQuery
+                    ? t('Aucune image ne correspond à la recherche.', 'No image matches the search.')
+                    : onlyUnused && images.length > 0
+                      ? t(
+                          `Aucune image inutilisée — ${images.length} image(s) active(s) conservée(s).`,
+                          `No unused image — ${images.length} active image(s) kept.`
+                        )
+                      : t('Aucune image.', 'No image.')}
                 </td>
               </tr>
             )}
@@ -737,7 +764,7 @@ interface VolumeItem {
   scope: string;
 }
 
-export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base: string }) {
+export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () => void; base: string; search?: string }) {
   const [volumes, setVolumes] = useState<VolumeItem[]>([]);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -843,6 +870,16 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
   const unused = volumes.filter((v) => !v.in_use);
   const unusedSize = unused.reduce((sum, v) => sum + v.size, 0);
 
+  const volumeQuery = search.trim().toLowerCase();
+  const shownVolumes = volumeQuery
+    ? volumes.filter((volume) =>
+        [volume.name, volume.driver, volume.mountpoint, volume.scope]
+          .join(' ')
+          .toLowerCase()
+          .includes(volumeQuery)
+      )
+    : volumes;
+
   return (
     <div className="space-y-6">
       <div className={cardCls}>
@@ -907,14 +944,14 @@ export function VolumesPanel({ onChanged, base }: { onChanged: () => void; base:
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2E2A27]/60">
-              {volumes.length === 0 && (
+              {shownVolumes.length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
-                    {t('Aucun volume.', 'No volume.')}
+                    {volumeQuery ? t('Aucun volume ne correspond à la recherche.', 'No volume matches the search.') : t('Aucun volume.', 'No volume.')}
                   </td>
                 </tr>
               )}
-              {volumes.map((v) => (
+              {shownVolumes.map((v) => (
                 <tr key={v.name} className="hover:bg-[#1C1A18]/70">
                   <td className="p-3 font-medium font-mono text-xs">{v.name}</td>
                   <td className="p-3 font-mono text-xs text-stone-400">{v.driver}</td>

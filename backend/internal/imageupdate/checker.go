@@ -51,6 +51,8 @@ type Result struct {
 	LatestTag     string    `json:"latest_tag,omitempty"`
 	CurrentDigest string    `json:"current_digest,omitempty"`
 	RemoteDigest  string    `json:"remote_digest,omitempty"`
+	ReferenceURL  string    `json:"reference_url,omitempty"`
+	SourceURL     string    `json:"source_url,omitempty"`
 	CheckedAt     time.Time `json:"checked_at"`
 	Error         string    `json:"error,omitempty"`
 }
@@ -133,13 +135,13 @@ func (c *Checker) Cached(imageRef string) (Result, bool) {
 	return entry.result, true
 }
 
-func (c *Checker) Check(ctx context.Context, imageRef string, localDigests []string, force bool) Result {
+func (c *Checker) Check(ctx context.Context, imageRef string, localDigests []string, sourceURL string, force bool) Result {
 	if !force {
 		if result, ok := c.Cached(imageRef); ok {
 			return result
 		}
 	}
-	result := c.check(ctx, imageRef, localDigests)
+	result := c.check(ctx, imageRef, localDigests, sourceURL)
 	ttl := c.ttl
 	if result.Error != "" {
 		ttl = time.Hour
@@ -150,8 +152,8 @@ func (c *Checker) Check(ctx context.Context, imageRef string, localDigests []str
 	return result
 }
 
-func (c *Checker) check(ctx context.Context, imageRef string, localDigests []string) Result {
-	result := Result{CheckedAt: time.Now().UTC()}
+func (c *Checker) check(ctx context.Context, imageRef string, localDigests []string, sourceURL string) Result {
+	result := Result{CheckedAt: time.Now().UTC(), SourceURL: sourceURL}
 	ref, err := Parse(imageRef)
 	if err != nil {
 		result.Error = err.Error()
@@ -172,6 +174,10 @@ func (c *Checker) check(ctx context.Context, imageRef string, localDigests []str
 		}
 		result.CurrentDigest = localDigests[0]
 		result.HasUpdate = result.CurrentDigest != remoteDigest
+		if result.HasUpdate {
+			result.LatestTag = ref.Tag
+			result.ReferenceURL = referenceURL(ref, ref.Tag)
+		}
 		return result
 	}
 
@@ -180,6 +186,7 @@ func (c *Checker) check(ctx context.Context, imageRef string, localDigests []str
 		result.CurrentDigest = localDigests[0]
 		result.HasUpdate = true
 		result.LatestTag = ref.Tag
+		result.ReferenceURL = referenceURL(ref, ref.Tag)
 		return result
 	}
 
@@ -209,6 +216,7 @@ func (c *Checker) check(ctx context.Context, imageRef string, localDigests []str
 	if best != "" {
 		result.HasUpdate = true
 		result.LatestTag = best
+		result.ReferenceURL = referenceURL(ref, best)
 		return result
 	}
 
@@ -430,4 +438,31 @@ func nextLink(header string) string {
 		}
 	}
 	return ""
+}
+
+func referenceURL(ref Reference, tag string) string {
+	switch ref.Registry {
+	case "registry-1.docker.io":
+		if strings.HasPrefix(ref.Repository, "library/") {
+			return "https://hub.docker.com/_/" + strings.TrimPrefix(ref.Repository, "library/") + "/tags?name=" + url.QueryEscape(tag)
+		}
+		return "https://hub.docker.com/r/" + ref.Repository + "/tags?name=" + url.QueryEscape(tag)
+	case "ghcr.io":
+		parts := strings.Split(ref.Repository, "/")
+		if len(parts) >= 2 {
+			return fmt.Sprintf("https://github.com/%s/%s/pkgs/container/%s", parts[0], parts[1], parts[len(parts)-1])
+		}
+		return "https://github.com/" + ref.Repository
+	case "quay.io":
+		return "https://quay.io/repository/" + ref.Repository + "?tab=tags"
+	case "lscr.io":
+		if strings.HasPrefix(ref.Repository, "linuxserver/") {
+			return "https://github.com/linuxserver/docker-" + strings.TrimPrefix(ref.Repository, "linuxserver/") + "/releases"
+		}
+		return "https://docs.linuxserver.io/"
+	case "mcr.microsoft.com":
+		return "https://mcr.microsoft.com/en-us/artifact/" + ref.Repository
+	default:
+		return "https://" + ref.Registry + "/" + ref.Repository
+	}
 }

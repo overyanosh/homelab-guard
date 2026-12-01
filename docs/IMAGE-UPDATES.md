@@ -37,6 +37,30 @@ Une différence de digest sur un tag versionné est également signalée.
 Les registres privés, les images locales (`localhost/…`) et les références par
 digest ne sont pas vérifiés. La colonne affiche `—` avec l'erreur en infobulle.
 
+## Lien vers la nouvelle version
+
+Le badge **Nouvelle version** est un lien :
+
+- vers la page de releases du projet lorsque l’image expose
+  `org.opencontainers.image.source` ou `org.opencontainers.image.url` ;
+- sinon vers la page des tags du registre (Docker Hub, Quay, etc.).
+
+Cela permet de consulter les notes de version et les éventuels breaking changes
+avant de décider d’une mise à jour.
+
+## Mise à jour d’une stack
+
+Lorsqu’un conteneur appartient à une stack, la colonne **Mise à jour** affiche
+aussi **Voir la stack**. Ce lien ouvre l’onglet **Stacks** avec la recherche
+préremplie sur le nom de la stack.
+
+Dans l’onglet **Stacks**, le bouton **Mettre à jour** :
+
+1. relit le compose et le `.env` stockés ;
+2. pull les images ;
+3. recrée les services de la stack ;
+4. demande une confirmation si la stack contient des services critiques.
+
 ## Services critiques
 
 La détection est **informative uniquement** :

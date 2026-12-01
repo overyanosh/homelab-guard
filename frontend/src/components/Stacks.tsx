@@ -59,10 +59,12 @@ export function StacksPanel({
   refreshKey,
   onEdit,
   base,
+  search = '',
 }: {
   refreshKey: number;
   onEdit: (name: string) => void;
   base: string;
+  search?: string;
 }) {
   const [stacks, setStacks] = useState<StackItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -173,6 +175,104 @@ export function StacksPanel({
     }
   };
 
+  const update = async (name: string) => {
+    setBusy(`update:${name}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const infoRes = await fetch(`${base}/stacks/${encodeURIComponent(name)}`, { cache: 'no-store' });
+      if (!infoRes.ok) {
+        setError(await infoRes.text());
+        return;
+      }
+      const info = await infoRes.json();
+      const body = JSON.stringify({
+        name,
+        yaml: info.yaml || '',
+        env: info.env || '',
+      });
+      let res = await fetch(`${base}/stacks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null);
+        const critical: string[] = Array.isArray(data?.critical) ? data.critical : [];
+        const ok =
+          critical.length > 0 &&
+          confirm(
+            t(
+              `⚠ SERVICE(S) CRITIQUE(S)\n\nLa stack « ${name} » contient : ${critical.join(', ')}.\n` +
+                `La mise à jour va recréer ces conteneurs.\n\nConfirmer la mise à jour ?`,
+              `⚠ CRITICAL SERVICE(S)\n\nThe stack “${name}” contains: ${critical.join(', ')}.\n` +
+                `The update will recreate these containers.\n\nConfirm the update?`
+            )
+          );
+        if (!ok) {
+          setError(
+            t(
+              `Mise à jour annulée : service(s) critique(s) protégé(s) — ${critical.join(', ') || 'confirmation requise'}.`,
+              `Update cancelled: protected critical service(s) — ${critical.join(', ') || 'confirmation required'}.`
+            )
+          );
+          return;
+        }
+        res = await fetch(`${base}/stacks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Guard-Critical-Confirm': 'true' },
+          body,
+        });
+      }
+      const text = await res.text();
+      if (!res.ok) {
+        setError(text);
+        return;
+      }
+      let services: { service: string; status: string; message?: string }[] = [];
+      try {
+        const data = JSON.parse(text);
+        services = Array.isArray(data.services) ? data.services : [];
+      } catch {
+        /* empty body */
+      }
+      const failed = services.filter((service) => service.status === 'failed');
+      if (failed.length > 0) {
+        setError(
+          t(
+            `${failed.length} service(s) en échec : ${failed.map((s) => s.service).join(', ')}`,
+            `${failed.length} service(s) failed: ${failed.map((s) => s.service).join(', ')}`
+          )
+        );
+      } else {
+        setNotice(
+          t(
+            `Stack « ${name} » mise à jour — ${services.length} service(s) recréé(s).`,
+            `Stack “${name}” updated — ${services.length} service(s) recreated.`
+          )
+        );
+      }
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const query = search.trim().toLowerCase();
+  const shownStacks = query
+    ? stacks.filter((stack) =>
+        [
+          stack.name,
+          ...stack.services.flatMap((service) => [service.service, service.container_name, service.state]),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(query)
+      )
+    : stacks;
+
   return (
     <div className={cardCls}>
       <div className="flex items-center justify-between mb-4">
@@ -187,16 +287,18 @@ export function StacksPanel({
         </button>
       </div>
 
-      {stacks.length === 0 ? (
+      {shownStacks.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[#2E2A27] p-8 text-center text-xs text-stone-500">
-          {t(
-            'Aucune stack déployée. Utilisez le bouton « Stacks » pour déployer un compose multi-services.',
-            'No deployed stack. Use the “Stacks” button to deploy a multi-service compose.'
-          )}
+          {query
+            ? t('Aucune stack ne correspond à la recherche.', 'No stack matches the search.')
+            : t(
+                'Aucune stack déployée. Utilisez le bouton « Stacks » pour déployer un compose multi-services.',
+                'No deployed stack. Use the “Stacks” button to deploy a multi-service compose.'
+              )}
         </div>
       ) : (
         <div className="space-y-3">
-          {stacks.map((s) => (
+          {shownStacks.map((s) => (
             <div key={s.name} className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -214,13 +316,23 @@ export function StacksPanel({
                     })}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => update(s.name)}
+                    disabled={busy === `update:${s.name}` || busy === s.name}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-orange-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                    type="button"
+                    title={t('Puller les images et recréer la stack', 'Pull images and recreate the stack')}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${busy === `update:${s.name}` ? 'animate-spin' : ''}`} />
+                    {busy === `update:${s.name}` ? t('Mise à jour…', 'Updating…') : t('Mettre à jour', 'Update')}
+                  </button>
                   <button onClick={() => onEdit(s.name)} className={ghostBtn} type="button">
                     <FileCode className="w-4 h-4" /> {t('Modifier / Redéployer', 'Edit / Redeploy')}
                   </button>
                   <button
                     onClick={() => down(s.name)}
-                    disabled={busy === s.name}
+                    disabled={busy === s.name || busy === `update:${s.name}`}
                     className={dangerBtn}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
