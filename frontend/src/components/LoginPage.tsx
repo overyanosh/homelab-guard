@@ -52,6 +52,16 @@ export function LoginPage({ error }: { error?: string | null }) {
         <div className="mt-5 flex justify-center">
           <LanguageSwitcher />
         </div>
+
+        <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-stone-600">
+          <a href="/privacy" className="hover:text-stone-300">
+            {t('Confidentialité', 'Privacy')}
+          </a>
+          <span>·</span>
+          <a href="/terms" className="hover:text-stone-300">
+            {t('Conditions', 'Terms')}
+          </a>
+        </div>
       </div>
     </div>
   );

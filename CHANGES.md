@@ -1,3 +1,20 @@
+## Version 0.9.56 (2026-12-01) — Pages publiques de publication
+
+### 🌐 Accueil, confidentialité et conditions accessibles sans session
+
+Ajout des trois pages demandées par les plateformes de publication
+d’applications :
+
+- `https://guard.lebas.me/` — page d’accueil publique (présentation, bouton de
+  connexion, liens légaux) servie quand aucune session valide n’est présente ;
+- `https://guard.lebas.me/privacy` — politique de confidentialité ;
+- `https://guard.lebas.me/terms` — conditions d’utilisation.
+
+Les pages sont en HTML statique (sans JavaScript), en français avec un résumé
+anglais. Elles restent accessibles aux robots de vérification et n’exposent
+aucune donnée. La console privée reste protégée par OIDC. Documentation :
+[`docs/PUBLICATION.md`](docs/PUBLICATION.md).
+
 ## Version 0.9.55 (2026-12-01) — Déploiements longs sans 504
 
 ### ⏱️ Les opérations longues ne dépendent plus du proxy

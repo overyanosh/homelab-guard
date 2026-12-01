@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.55"
+const appVersion = "0.9.56"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -110,6 +110,7 @@ func main() {
 	mux := http.NewServeMux()
 	jobs := newJobStore()
 	registerJobRoutes(mux, jobs)
+	spa := web.SPAHandler()
 
 	agentBinaryDir := os.Getenv("AGENT_BINARY_DIR")
 	if agentBinaryDir == "" {
@@ -157,6 +158,7 @@ func main() {
 	})
 
 	registerAuthRoutes(mux, authProvider)
+	registerPublicPages(mux, authProvider, spa)
 	registerCriticalSettingsRoutes(mux, criticalCfg, authProvider)
 	if authProvider.Enabled() {
 		log.Printf("OIDC authentication enabled (issuer: %s)", os.Getenv("OIDC_ISSUER"))
@@ -1258,7 +1260,7 @@ func main() {
 		writeJSON(w, http.StatusAccepted, map[string]string{"snapshot": snapName, "task_upid": upid})
 	})
 
-	mux.Handle("/", web.SPAHandler())
+	mux.Handle("/", spa)
 
 	addr := ":9015"
 	log.Printf("Homelab Guard Core listening on %s", addr)
