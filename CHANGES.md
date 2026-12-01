@@ -1,3 +1,33 @@
+## Version 0.9.58 (2026-12-01) — Conformité pour la validation de marque
+
+### 🏠 Page d’accueil publique
+
+La validation de marque exige une page d’accueil accessible **sans connexion**
+et qui explique l’objectif de l’application. `/` affiche donc de nouveau une
+page publique :
+
+- objectif de l’application et public visé ;
+- fonctionnalités principales ;
+- conditions d’accès (privé, OIDC, pas d’inscription publique) ;
+- résumé des données traitées et liens légaux ;
+- bouton **Se connecter** ;
+- version anglaise détaillée pour les relecteurs.
+
+Avec une session valide, `/` sert la console comme avant.
+
+### 🔒 Politique de confidentialité étoffée
+
+La page `/privacy` détaille désormais les catégories de données, les exemples,
+les finalités, les bases légales, les durées de conservation, les destinataires,
+les cookies, les transferts, la sécurité et les droits RGPD, avec un tableau
+récapitulatif et une synthèse anglaise.
+
+### 🤖 Vérification de propriété
+
+- `robots.txt` et `sitemap.xml` publics ;
+- prise en charge de `GOOGLE_SITE_VERIFICATION` pour injecter la balise meta de
+  Google Search Console sur les pages publiques.
+
 ## Version 0.9.57 (2026-12-01) — Retour à la page de connexion
 
 ### 🔐 Page de connexion restaurée
