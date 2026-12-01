@@ -1,3 +1,16 @@
+## Version 0.9.54 (2026-12-01) — Fidélité des stacks
+
+### 🧩 Entrypoint, healthcheck et options compose conservés
+
+Le déploiement d’une stack recréait les conteneurs à partir d’un sous-ensemble du
+compose : `entrypoint`, `healthcheck`, `user`, `working_dir`, `cap_add`,
+`cap_drop`, `security_opt`, `extra_hosts`, `dns`, `tmpfs`, `init`, `privileged`
+et `stop_grace_period` étaient perdus.
+
+Ils sont désormais repris dans le conteneur créé. Concrètement, un service
+`nextcloud-cron` avec `entrypoint: /cron.sh` redémarre bien en mode cron, et les
+healthchecks compose sont réutilisés par le pipeline de vérification.
+
 ## Version 0.9.53 (2026-12-01) — Réseaux des stacks préservés
 
 ### 🔌 Les stacks respectent leurs réseaux compose

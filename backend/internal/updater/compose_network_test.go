@@ -108,3 +108,62 @@ networks:
 		t.Fatalf("network_mode should suppress networks, got %+v", svc.Networks)
 	}
 }
+
+func TestParseComposeServiceRuntimeFields(t *testing.T) {
+	doc := `services:
+  cron:
+    image: nextcloud:latest
+    entrypoint: /cron.sh
+    user: "33:33"
+    working_dir: /var/www/html
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    cap_add:
+      - NET_ADMIN
+    stop_grace_period: 30s
+`
+	svc, err := ParseComposeService(doc, "cron", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !svc.EntrypointSet || len(svc.Entrypoint) != 1 || svc.Entrypoint[0] != "/cron.sh" {
+		t.Fatalf("unexpected entrypoint %+v (set=%v)", svc.Entrypoint, svc.EntrypointSet)
+	}
+	if svc.User != "33:33" || svc.WorkingDir != "/var/www/html" {
+		t.Fatalf("unexpected user/working dir: %q %q", svc.User, svc.WorkingDir)
+	}
+	if svc.Healthcheck == nil {
+		t.Fatal("expected healthcheck")
+	}
+	if len(svc.Healthcheck.Test) != 4 || svc.Healthcheck.Test[0] != "CMD" {
+		t.Fatalf("unexpected healthcheck test %+v", svc.Healthcheck.Test)
+	}
+	if svc.Healthcheck.Interval.Seconds() != 30 || svc.Healthcheck.Retries != 5 {
+		t.Fatalf("unexpected healthcheck config %+v", svc.Healthcheck)
+	}
+	if len(svc.CapAdd) != 1 || svc.CapAdd[0] != "NET_ADMIN" {
+		t.Fatalf("unexpected cap add %+v", svc.CapAdd)
+	}
+	if svc.StopTimeout == nil || *svc.StopTimeout != 30 {
+		t.Fatalf("unexpected stop timeout %+v", svc.StopTimeout)
+	}
+}
+
+func TestParseComposeServiceExplicitEmptyEntrypoint(t *testing.T) {
+	doc := `services:
+  web:
+    image: nginx:1.31-alpine
+    entrypoint: []
+`
+	svc, err := ParseComposeService(doc, "web", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !svc.EntrypointSet || len(svc.Entrypoint) != 0 {
+		t.Fatalf("expected an explicit empty entrypoint, got set=%v %+v", svc.EntrypointSet, svc.Entrypoint)
+	}
+}

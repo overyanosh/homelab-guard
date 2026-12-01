@@ -31,6 +31,20 @@ type ComposeService struct {
 	Environment   map[string]string
 	Volumes       []string
 	Command       []string
+	Entrypoint    []string
+	EntrypointSet bool
+	User          string
+	WorkingDir    string
+	Privileged    bool
+	Init          *bool
+	CapAdd        []string
+	CapDrop       []string
+	SecurityOpt   []string
+	ExtraHosts    []string
+	DNS           []string
+	Tmpfs         []string
+	StopTimeout   *int
+	Healthcheck   *container.HealthConfig
 	NetworkMode   string
 	Networks      []ServiceNetwork
 	Labels        map[string]string
@@ -195,7 +209,105 @@ func ParseComposeServiceProject(doc, service string, vars map[string]string, pro
 		}
 	}
 
+	if raw, ok := rawSvc["entrypoint"]; ok {
+		svc.EntrypointSet = true
+		svc.Entrypoint = stringOrList(raw, vars)
+	}
+	svc.User = substituteEnv(strVal(rawSvc["user"]), vars)
+	svc.WorkingDir = substituteEnv(strVal(rawSvc["working_dir"]), vars)
+	svc.Privileged, _ = rawSvc["privileged"].(bool)
+	if raw, ok := rawSvc["init"].(bool); ok {
+		svc.Init = &raw
+	}
+	svc.CapAdd = stringOrList(rawSvc["cap_add"], vars)
+	svc.CapDrop = stringOrList(rawSvc["cap_drop"], vars)
+	svc.SecurityOpt = stringOrList(rawSvc["security_opt"], vars)
+	svc.ExtraHosts = parseExtraHosts(rawSvc["extra_hosts"], vars)
+	svc.DNS = stringOrList(rawSvc["dns"], vars)
+	svc.Tmpfs = stringOrList(rawSvc["tmpfs"], vars)
+	if raw := strings.TrimSpace(strVal(rawSvc["stop_grace_period"])); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			seconds := int(d.Seconds())
+			svc.StopTimeout = &seconds
+		}
+	}
+	svc.Healthcheck = parseHealthcheck(rawSvc["healthcheck"])
+
 	return svc, nil
+}
+
+// stringOrList normalises compose values that accept either a scalar or a list.
+func stringOrList(v any, vars map[string]string) []string {
+	switch value := v.(type) {
+	case string:
+		value = substituteEnv(value, vars)
+		if strings.TrimSpace(value) == "" {
+			return nil
+		}
+		return []string{value}
+	case []any:
+		out := make([]string, 0, len(value))
+		for _, item := range value {
+			out = append(out, substituteEnv(strVal(item), vars))
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// parseExtraHosts accepts both ["name:ip"] and the map form.
+func parseExtraHosts(v any, vars map[string]string) []string {
+	switch value := v.(type) {
+	case []any:
+		out := make([]string, 0, len(value))
+		for _, item := range value {
+			out = append(out, substituteEnv(strVal(item), vars))
+		}
+		return out
+	case map[string]any:
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		out := make([]string, 0, len(keys))
+		for _, key := range keys {
+			out = append(out, key+":"+substituteEnv(strVal(value[key]), vars))
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// parseHealthcheck converts the compose healthcheck block to Docker's config.
+func parseHealthcheck(v any) *container.HealthConfig {
+	m, ok := v.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil
+	}
+	if disabled, _ := m["disable"].(bool); disabled {
+		return &container.HealthConfig{Test: []string{"NONE"}}
+	}
+	test := listVal(m["test"])
+	if len(test) == 0 {
+		return nil
+	}
+	hc := &container.HealthConfig{Test: test}
+	if d, err := time.ParseDuration(strVal(m["interval"])); err == nil {
+		hc.Interval = d
+	}
+	if d, err := time.ParseDuration(strVal(m["timeout"])); err == nil {
+		hc.Timeout = d
+	}
+	if d, err := time.ParseDuration(strVal(m["start_period"])); err == nil {
+		hc.StartPeriod = d
+	}
+	if retries, err := strconv.Atoi(strVal(m["retries"])); err == nil {
+		hc.Retries = retries
+	}
+	return hc
 }
 
 // parseNetworkDefs normalises the top-level networks block.
@@ -872,6 +984,50 @@ func buildConfig(insp dockerTypes.ContainerJSON, svc *ComposeService, imageRef s
 	}
 	if svc.Command != nil {
 		cfg.Cmd = svc.Command
+	}
+	if svc.EntrypointSet {
+		cfg.Entrypoint = svc.Entrypoint
+	}
+	if svc.User != "" {
+		cfg.User = svc.User
+	}
+	if svc.WorkingDir != "" {
+		cfg.WorkingDir = svc.WorkingDir
+	}
+	if svc.Healthcheck != nil {
+		cfg.Healthcheck = svc.Healthcheck
+	}
+	if svc.Privileged {
+		hc.Privileged = true
+	}
+	if svc.Init != nil {
+		hc.Init = svc.Init
+	}
+	if len(svc.CapAdd) > 0 {
+		hc.CapAdd = svc.CapAdd
+	}
+	if len(svc.CapDrop) > 0 {
+		hc.CapDrop = svc.CapDrop
+	}
+	if len(svc.SecurityOpt) > 0 {
+		hc.SecurityOpt = svc.SecurityOpt
+	}
+	if len(svc.ExtraHosts) > 0 {
+		hc.ExtraHosts = svc.ExtraHosts
+	}
+	if len(svc.DNS) > 0 {
+		hc.DNS = svc.DNS
+	}
+	if len(svc.Tmpfs) > 0 {
+		tm := make(map[string]string, len(svc.Tmpfs))
+		for _, item := range svc.Tmpfs {
+			path, opts, _ := strings.Cut(item, ":")
+			tm[path] = opts
+		}
+		hc.Tmpfs = tm
+	}
+	if svc.StopTimeout != nil {
+		cfg.StopTimeout = svc.StopTimeout
 	}
 
 	// Ports
