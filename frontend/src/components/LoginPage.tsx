@@ -1,4 +1,4 @@
-import { Shield, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
@@ -12,8 +12,14 @@ export function LoginPage({ error }: { error?: string | null }) {
   return (
     <div className="min-h-screen bg-[#121110] text-stone-100 flex items-center justify-center p-6">
       <div className="w-full max-w-sm rounded-2xl border border-[#2E2A27] bg-[#1C1A18] p-8 shadow-2xl">
-        <div className="flex items-center justify-center gap-2.5 mb-6">
-          <Shield className="w-8 h-8 text-orange-500" />
+        <div className="mb-6 flex flex-col items-center gap-3">
+          <img
+            src="/logo-robot.png"
+            alt="Homelab Guard"
+            width={96}
+            height={96}
+            className="h-24 w-24 drop-shadow-[0_0_18px_rgba(249,115,22,0.35)]"
+          />
           <span className="font-bold tracking-tight text-xl">
             HOMELAB<span className="text-orange-500"> GUARD</span>
           </span>

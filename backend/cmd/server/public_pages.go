@@ -28,8 +28,9 @@ var publicLayout = template.Must(template.New("public").Parse(`<!doctype html>
   header { border-bottom:1px solid var(--line); background:rgba(28,26,24,.7); }
   .wrap { max-width:900px; margin:0 auto; padding:0 24px; }
   .nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; min-height:68px; }
-  .brand { font-weight:800; letter-spacing:.02em; color:var(--text); font-size:18px; }
-  .brand span { color:var(--accent); }
+  .brand { display:inline-flex; align-items:center; gap:10px; font-weight:800; letter-spacing:.02em; color:var(--text); font-size:18px; }
+  .brand img { width:38px; height:38px; object-fit:contain; }
+  .brand em { color:var(--accent); font-style:normal; }
   nav { display:flex; flex-wrap:wrap; align-items:center; gap:18px; font-size:14px; }
   nav a { color:var(--muted); }
   nav a:hover { color:var(--text); }
@@ -62,7 +63,7 @@ var publicLayout = template.Must(template.New("public").Parse(`<!doctype html>
 </head>
 <body>
 <header><div class="wrap nav">
-  <a class="brand" href="/">HOMELAB <span>GUARD</span></a>
+  <a class="brand" href="/"><img src="/logo-robot.png" alt="" width="38" height="38"><span>HOMELAB <em>GUARD</em></span></a>
   <nav>
     <a href="/">Accueil</a>
     <a href="/privacy">Confidentialité</a>
@@ -104,7 +105,7 @@ func servePublicPage(w http.ResponseWriter, status int, title string, content te
 // registerPublicPages exposes the three URLs required by application publishers:
 // the home page, the privacy policy and the terms of use. They do not require a
 // session; the private console stays behind OIDC.
-func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider, spa http.Handler) {
+func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider) {
 	mux.HandleFunc("GET /privacy", func(w http.ResponseWriter, r *http.Request) {
 		servePublicPage(w, http.StatusOK, "Politique de confidentialité — Homelab Guard", privacyContent, provider.Enabled(), "public, max-age=3600")
 	})
@@ -112,64 +113,7 @@ func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider, spa http.H
 		servePublicPage(w, http.StatusOK, "Conditions d’utilisation — Homelab Guard", termsContent, provider.Enabled(), "public, max-age=3600")
 	})
 
-	// Exact root only: /assets/* and unknown paths must keep falling through to
-	// the SPA handler.
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		if !provider.Enabled() {
-			spa.ServeHTTP(w, r)
-			return
-		}
-		if _, ok := provider.SessionFromRequest(r); ok {
-			spa.ServeHTTP(w, r)
-			return
-		}
-		// Never cache the root: the same URL serves the landing or the console
-		// depending on the session cookie.
-		servePublicPage(w, http.StatusOK, "Homelab Guard — console d’administration homelab", homeContent, true, "no-store")
-	})
 }
-
-const homeContent = template.HTML(`
-<h1>Homelab Guard</h1>
-<p class="lede">Console d’administration auto-hébergée pour piloter un homelab Docker et Proxmox : conteneurs, stacks, mises à jour testées, sauvegardes, nœuds distants, réseau et assistants IA.</p>
-
-<div class="actions">
-  <a class="btn primary" href="/auth/login">Se connecter</a>
-  <a class="btn" href="/privacy">Politique de confidentialité</a>
-  <a class="btn" href="/terms">Conditions d’utilisation</a>
-</div>
-
-<h2>À quoi sert Homelab Guard ?</h2>
-<div class="grid">
-  <div class="card">
-    <h3>Conteneurs &amp; stacks</h3>
-    <p>Liste des conteneurs locaux et distants, édition des composes, déploiement de stacks multi-services et gestion des réseaux, images et volumes.</p>
-  </div>
-  <div class="card">
-    <h3>Mises à jour testées</h3>
-    <p>Détection des nouvelles versions d’images, test dans une sandbox puis promotion ou rollback. Les services critiques demandent toujours une confirmation explicite.</p>
-  </div>
-  <div class="card">
-    <h3>Infrastructure</h3>
-    <p>Agents multi-nœuds, Proxmox VE, Cloudflare, Tailscale, sauvegardes et espace disque, réunis dans une seule interface.</p>
-  </div>
-  <div class="card">
-    <h3>Assistant IA</h3>
-    <p>Console d’opérations assistée, avec approbation des actions d’écriture et masquage des secrets.</p>
-  </div>
-</div>
-
-<h2>Accès</h2>
-<p>Homelab Guard est une application <strong>personnelle et auto-hébergée</strong>. Il n’existe pas d’inscription publique : l’accès est réservé aux comptes autorisés par l’exploitant de l’instance, via un fournisseur d’identité OpenID Connect (SSO). Sans session valide, seules cette page d’accueil et les pages légales sont accessibles.</p>
-
-<h2>Données &amp; vie privée</h2>
-<p>Les données restent sur l’infrastructure de l’exploitant. Aucune donnée n’est revendue et aucun outil de suivi publicitaire n’est utilisé. Le détail figure dans la <a href="/privacy">politique de confidentialité</a>.</p>
-
-<div class="en">
-  <h2>English summary</h2>
-  <p>Homelab Guard is a self-hosted administration console for a personal Docker/Proxmox homelab. Access is restricted to accounts authorized by the instance operator through OpenID Connect (SSO); there is no public sign-up. Data stays on the operator’s infrastructure and is never sold. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms of use</a>.</p>
-</div>
-`)
 
 const privacyContent = template.HTML(`
 <h1>Politique de confidentialité</h1>

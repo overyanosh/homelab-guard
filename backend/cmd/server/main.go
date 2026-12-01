@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.56"
+const appVersion = "0.9.57"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -158,7 +158,7 @@ func main() {
 	})
 
 	registerAuthRoutes(mux, authProvider)
-	registerPublicPages(mux, authProvider, spa)
+	registerPublicPages(mux, authProvider)
 	registerCriticalSettingsRoutes(mux, criticalCfg, authProvider)
 	if authProvider.Enabled() {
 		log.Printf("OIDC authentication enabled (issuer: %s)", os.Getenv("OIDC_ISSUER"))

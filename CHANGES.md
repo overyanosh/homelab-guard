@@ -1,3 +1,20 @@
+## Version 0.9.57 (2026-12-01) — Retour à la page de connexion
+
+### 🔐 Page de connexion restaurée
+
+La page d’accueil statique de la 0.9.56 est retirée : `/` sert de nouveau la
+page de connexion habituelle (SPA), avec en pied de carte les liens
+**Confidentialité** et **Conditions**.
+
+Les pages `/privacy` et `/terms` restent disponibles sans session pour la
+publication de l’application.
+
+### 🤖 Logo
+
+La page de connexion et l’en-tête des pages légales utilisent désormais le logo
+`frontend/public/logo-robot.png` (emblème robotique au halo orange, fond
+transparent). Il sert aussi de favicon.
+
 ## Version 0.9.56 (2026-12-01) — Pages publiques de publication
 
 ### 🌐 Accueil, confidentialité et conditions accessibles sans session

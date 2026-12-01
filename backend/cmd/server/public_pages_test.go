@@ -15,7 +15,7 @@ func TestPublicPagesAreAnonymous(t *testing.T) {
 	spa := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("SPA"))
 	})
-	registerPublicPages(mux, provider, spa)
+	registerPublicPages(mux, provider)
 	mux.Handle("/", spa)
 
 	for _, tc := range []struct {
@@ -35,7 +35,7 @@ func TestPublicPagesAreAnonymous(t *testing.T) {
 		}
 	}
 
-	// With OIDC disabled the root keeps serving the console.
+	// The root always serves the SPA (login page when unauthenticated).
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Body.String() != "SPA" {
