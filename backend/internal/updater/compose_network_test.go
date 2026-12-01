@@ -1,6 +1,11 @@
 package updater
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	dockerTypes "github.com/docker/docker/api/types"
+)
 
 func TestParseComposeServiceNetworksExternal(t *testing.T) {
 	doc := `services:
@@ -165,5 +170,28 @@ func TestParseComposeServiceExplicitEmptyEntrypoint(t *testing.T) {
 	}
 	if !svc.EntrypointSet || len(svc.Entrypoint) != 0 {
 		t.Fatalf("expected an explicit empty entrypoint, got set=%v %+v", svc.EntrypointSet, svc.Entrypoint)
+	}
+}
+
+func TestBuildConfigAddsServiceAlias(t *testing.T) {
+	svc := &ComposeService{
+		Service: "db",
+		Image:   "postgres:16-alpine",
+		Networks: []ServiceNetwork{
+			{Name: "app_default"},
+			{Name: "proxy", External: true, Aliases: []string{"database.local"}},
+		},
+	}
+	_, _, netCfg, err := buildConfig(dockerTypes.ContainerJSON{}, svc, svc.Image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	internal := netCfg.EndpointsConfig["app_default"]
+	if internal == nil || !slices.Contains(internal.Aliases, "db") {
+		t.Fatalf("service alias missing on app_default: %+v", internal)
+	}
+	external := netCfg.EndpointsConfig["proxy"]
+	if external == nil || !slices.Contains(external.Aliases, "database.local") || !slices.Contains(external.Aliases, "db") {
+		t.Fatalf("service/custom alias missing on proxy: %+v", external)
 	}
 }

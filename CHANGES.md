@@ -1,3 +1,18 @@
+## Version 0.9.61 (2026-12-01) — Réseaux compose et santé des stacks
+
+### 🔗 Alias de service sur les réseaux compose
+
+Lorsqu’un compose déclare `networks`, chaque conteneur reçoit désormais le nom
+de son service comme **alias réseau** (`db`, `backend`, …), comme le fait
+`docker compose`. Sans cet alias, les services ne pouvaient pas se joindre par
+leur nom de service (cas de la stack CISO Assistant).
+
+### ⏳ Attente de santé portée à 3 minutes
+
+`DeployStack` et `ApplyCompose` attendaient au maximum 40 s. Un healthcheck avec
+`start_period: 60s`, ou un service qui attend sa base de données, était donc
+déclaré en échec trop tôt. La limite passe à **3 minutes**.
+
 ## Version 0.9.60 (2026-12-01) — Retour à la mire de connexion
 
 La page d’accueil publique est remplacée par la **mire de connexion** : logo

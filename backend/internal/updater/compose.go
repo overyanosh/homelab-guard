@@ -1099,7 +1099,15 @@ func buildConfig(insp dockerTypes.ContainerJSON, svc *ComposeService, imageRef s
 	case len(svc.Networks) > 0:
 		endpoints := make(map[string]*network.EndpointSettings, len(svc.Networks))
 		for _, sn := range svc.Networks {
-			ep := &network.EndpointSettings{Aliases: sn.Aliases}
+			// Compose publishes the service name as a network alias, which is
+			// how services reach each other (`db`, `backend`, ...). Without it
+			// only the container name resolves and depends_on-style hostnames
+			// break.
+			aliases := append([]string{}, sn.Aliases...)
+			if svc.Service != "" {
+				aliases = append(aliases, svc.Service)
+			}
+			ep := &network.EndpointSettings{Aliases: aliases}
 			if sn.IPv4 != "" || sn.IPv6 != "" {
 				ep.IPAMConfig = &network.EndpointIPAMConfig{
 					IPv4Address: sn.IPv4,
@@ -1121,7 +1129,10 @@ func buildConfig(insp dockerTypes.ContainerJSON, svc *ComposeService, imageRef s
 // waitUntilHealthy polls the new container for a short window and returns a
 // failure reason, or "" when it is running (and healthy if applicable).
 func (e *Engine) waitUntilHealthy(ctx context.Context, id string, env map[string]string) string {
-	deadline := time.Now().Add(40 * time.Second)
+	// Compose healthchecks commonly use `start_period: 60s`, and a stack
+	// service may also need to wait for its database. Three minutes is long
+	// enough for those cases without blocking a deploy forever.
+	deadline := time.Now().Add(3 * time.Minute)
 	for {
 		select {
 		case <-ctx.Done():
