@@ -27,6 +27,7 @@
 | **Proxmox via agent** : binaire + service systemd sur le nœud Proxmox, sans port entrant | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |
 | **Cloudflare / WARP** : publications NPM → tunnel, access lists et profils WARP | [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md) |
 | **Tailscale** : VPN de secours multi-nœuds (NAS + node-b), appareils, routes et clés | [`docs/TAILSCALE.md`](docs/TAILSCALE.md) |
+| **Mises à jour d’images** : vérification quotidienne, tags, digests et colonne Mise à jour | [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |

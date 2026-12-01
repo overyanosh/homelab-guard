@@ -421,6 +421,7 @@ export default function App() {
   const [execTarget, setExecTarget] = useState<{ node: string; id: string; name: string } | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState<Record<string, boolean>>({});
   const [newerVersions, setNewerVersions] = useState<Set<string>>(new Set());
+  const [updateInfo, setUpdateInfo] = useState<Record<string, { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string }>>({});
 
   // Compose viewer/editor state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -689,21 +690,42 @@ export default function App() {
     }
   };
 
-  const checkForNewerVersions = async (containersToCheck: ContainerItem[] = containers) => {
-    const checks: Promise<{ id: string; hasUpdate: boolean }>[] = [];
+  const checkForNewerVersions = async (containersToCheck: ContainerItem[] = containers, force = false) => {
+    const checks: Promise<{ id: string; hasUpdate: boolean; info: { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string } }>[] = [];
 
     containersToCheck.forEach((c) => {
-      if (c.newer_version_available === undefined && !checkingUpdates[c.id]) {
+      if ((force || c.newer_version_available === undefined) && !checkingUpdates[c.id]) {
         setCheckingUpdates((prev) => ({ ...prev, [c.id]: true }));
         checks.push(
-          fetch('/api/docker/images/check-update', {
+          fetch(`/api/docker/images/check-update${force ? '?force=true' : ''}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image_name: c.image }),
+            body: JSON.stringify({ image_name: c.image, force }),
           })
-            .then((res) => res.json())
-            .then((data: { has_update: boolean }) => ({ id: c.id, hasUpdate: data.has_update }))
-            .catch(() => ({ id: c.id, hasUpdate: false }))
+            .then(async (res) => {
+              const data = (await res.json()) as {
+                has_update?: boolean;
+                current_tag?: string;
+                latest_tag?: string;
+                checked_at?: string;
+                error?: string;
+              };
+              return {
+                id: c.id,
+                hasUpdate: Boolean(data.has_update),
+                info: {
+                  current_tag: data.current_tag,
+                  latest_tag: data.latest_tag,
+                  checked_at: data.checked_at,
+                  error: data.error,
+                },
+              };
+            })
+            .catch((err) => ({
+              id: c.id,
+              hasUpdate: false,
+              info: { error: String(err) },
+            }))
             .finally(() => setCheckingUpdates((prev) => ({ ...prev, [c.id]: false })))
         );
       }
@@ -711,15 +733,24 @@ export default function App() {
 
     if (checks.length > 0) {
       const results = await Promise.all(checks);
-      const updatedSet = new Set(newerVersions);
-      results.forEach((r) => {
-        if (r.hasUpdate) {
-          updatedSet.add(r.id);
-        } else {
-          updatedSet.delete(r.id);
-        }
+      setNewerVersions((prev) => {
+        const updated = new Set(prev);
+        results.forEach((r) => {
+          if (r.hasUpdate) {
+            updated.add(r.id);
+          } else {
+            updated.delete(r.id);
+          }
+        });
+        return updated;
       });
-      setNewerVersions(updatedSet);
+      setUpdateInfo((prev) => {
+        const updated = { ...prev };
+        results.forEach((r) => {
+          updated[r.id] = r.info;
+        });
+        return updated;
+      });
     }
   };
 
@@ -1643,6 +1674,17 @@ export default function App() {
                       <Plus className="w-4 h-4" /> {t('Nouveau', 'New')}
                     </button>
                     <button
+                      onClick={() => checkForNewerVersions(undefined, true)}
+                      disabled={loading}
+                      title={t(
+                        'Vérifier les nouvelles versions d’images (mise en cache 24 h)',
+                        'Check for new image versions (cached for 24 h)'
+                      )}
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-sm transition-colors disabled:opacity-50"
+                    >
+                      <PackageCheck className="w-4 h-4" /> {t('Vérifier les MAJ', 'Check updates')}
+                    </button>
+                    <button
                       onClick={() => {
                         reloadCurrent();
                         setResourceRefresh((v) => v + 1);
@@ -1883,11 +1925,36 @@ export default function App() {
                           </td>
                           <td className="p-3">
                             {c.newer_version_available || newerVersions.has(c.id) ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-orange-500/15 text-orange-500">
-                                <PackageCheck className="w-3 h-3" /> {t('Nouvelle version', 'New version')}
-                              </span>
+                              (() => {
+                                const info = updateInfo[c.id];
+                                const sameTag = Boolean(info?.latest_tag && info?.current_tag === info.latest_tag);
+                                const checked = info?.checked_at
+                                  ? ` — ${new Date(info.checked_at).toLocaleString()}`
+                                  : '';
+                                const title = sameTag
+                                  ? t(
+                                      `Le tag ${info?.current_tag} a été mis à jour dans le registre.${checked}`,
+                                      `The ${info?.current_tag} tag was updated in the registry.${checked}`
+                                    )
+                                  : info?.latest_tag
+                                    ? `${t('Version disponible', 'Available version')} : ${info.latest_tag}${checked}`
+                                    : t('Une nouvelle version est disponible.', 'A new version is available.');
+                                return (
+                                  <span
+                                    title={title}
+                                    className="inline-flex max-w-[190px] items-center gap-1 truncate rounded-full bg-orange-500/15 px-2 py-0.5 text-xs text-orange-500"
+                                  >
+                                    <PackageCheck className="w-3 h-3 shrink-0" />{' '}
+                                    <span className="truncate">
+                                      {sameTag ? t('Nouvelle version', 'New version') : info?.latest_tag || t('Nouvelle version', 'New version')}
+                                    </span>
+                                  </span>
+                                );
+                              })()
                             ) : (
-                              <span className="text-xs text-stone-500">—</span>
+                              <span className="text-xs text-stone-500" title={updateInfo[c.id]?.error || undefined}>
+                                —
+                              </span>
                             )}
                           </td>
                           <td className="p-3">

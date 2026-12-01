@@ -1,0 +1,66 @@
+# Détection des mises à jour d'images
+
+La colonne **Mise à jour** de la page Containers indique si une image plus
+récente est disponible. Elle ne déclenche aucune mise à jour : elle sert à
+décider, notamment pour les services critiques.
+
+## Fonctionnement
+
+- Chaque image est vérifiée via son registre OCI.
+- Le résultat est mis en cache **24 heures**.
+- Un bouton **Vérifier les MAJ** permet de forcer une vérification immédiate.
+- Le badge affiche le tag détecté, avec le détail et l'heure du contrôle en
+  infobulle.
+
+Deux cas sont couverts :
+
+1. **Tag versionné** (`2026.8.7`, `1.27.3`, `16-alpine`…) :
+   - comparaison avec les tags versionnés du même suffixe ;
+   - un tag plus récent affiche une mise à jour même si le tag courant est figé
+     dans un `.env` ou un compose.
+2. **Tag mobile** (`latest`, `stable`, `alpine`…) :
+   - comparaison du digest local avec le digest distant du même tag.
+
+Une différence de digest sur un tag versionné est également signalée.
+
+## Registres pris en charge
+
+- Docker Hub (`docker.io`, `library/…`) ;
+- GHCR (`ghcr.io`) ;
+- Quay (`quay.io`) ;
+- Google Container Registry (`gcr.io`) ;
+- Microsoft Container Registry (`mcr.microsoft.com`) ;
+- GitLab (`registry.gitlab.com`) ;
+- LinuxServer (`lscr.io`) ;
+- Kubernetes (`registry.k8s.io`).
+
+Les registres privés, les images locales (`localhost/…`) et les références par
+digest ne sont pas vérifiés. La colonne affiche `—` avec l'erreur en infobulle.
+
+## Services critiques
+
+La détection est **informative uniquement** :
+
+- aucun conteneur n'est mis à jour automatiquement ;
+- les services `guard.critical` restent protégés ;
+- l'opérateur décide de lancer ou non **Test & Update** ;
+- le badge permet de repérer les mises à jour disponibles avant une fenêtre de
+  maintenance.
+
+## Limitations
+
+- Le calcul de version est heuristique : il compare les composants numériques
+  et conserve le suffixe (`-alpine`, `-slim`, etc.).
+- Les tags de pré-release (`-rc`, `-beta`…) ne sont pas comparés à un tag stable
+  sans suffixe.
+- Les listes de tags sont paginées et limitées pour éviter les abus.
+- Les limites de taux des registres publics peuvent retarder une vérification.
+- Les registres nécessitant une authentification ne sont pas encore gérés.
+
+## Dépannage
+
+- **Aucun badge** : le tag courant est déjà le plus récent, ou le registre n'a
+  pas pu être interrogé.
+- **Infobulle avec erreur** : registre non supporté, image locale, référence par
+  digest ou limite de taux.
+- **Vérification forcée** : bouton **Vérifier les MAJ** dans la page Containers.

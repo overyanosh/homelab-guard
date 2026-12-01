@@ -23,6 +23,7 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
+	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/proxmox"
@@ -100,6 +101,7 @@ func main() {
 	updateEngine.SetAIConfigProvider(func() updater.AIRequestConfig {
 		return loadAIRequestConfig(dbStore)
 	})
+	imageUpdateChecker := imageupdate.New(24 * time.Hour)
 	hub := agenthub.NewHub()
 	pveHist := newPVEHistory(pveHistoryMaxSample)
 	go pveHist.run(dbStore, hub)
@@ -770,30 +772,27 @@ func main() {
 	mux.HandleFunc("POST /api/docker/images/check-update", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ImageName string `json:"image_name"`
+			Force     bool   `json:"force"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ImageName == "" {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
-		client := &http.Client{Timeout: 5 * time.Second}
-		parts := strings.Split(req.ImageName, "/")
-		repo := parts[0]
-		tag := "latest"
-		if len(parts) > 1 && !strings.Contains(parts[1], ":") {
-			repo = parts[1]
-		} else if len(parts) > 1 && strings.Contains(parts[1], ":") {
-			split := strings.Split(parts[1], ":")
-			repo = split[0]
-			tag = split[len(split)-1]
-		}
-		checkURL := fmt.Sprintf("https://hub.docker.com/v2/repositories/%s/tags/%s", repo, tag)
-		resp, err := client.Get(checkURL)
-		if err != nil || resp.StatusCode != http.StatusOK {
-			writeJSON(w, http.StatusOK, map[string]bool{"has_update": false})
+		force := req.Force || r.URL.Query().Get("force") == "true"
+		if cached, ok := imageUpdateChecker.Cached(req.ImageName); ok && !force {
+			writeJSON(w, http.StatusOK, cached)
 			return
 		}
-		defer resp.Body.Close()
-		writeJSON(w, http.StatusOK, map[string]bool{"has_update": true})
+		localDigests := []string{}
+		if inspect, _, err := dockerCli.ImageInspectWithRaw(r.Context(), req.ImageName); err == nil {
+			for _, repoDigest := range inspect.RepoDigests {
+				if _, digest, ok := strings.Cut(repoDigest, "@"); ok && digest != "" {
+					localDigests = append(localDigests, digest)
+				}
+			}
+		}
+		result := imageUpdateChecker.Check(r.Context(), req.ImageName, localDigests, force)
+		writeJSON(w, http.StatusOK, result)
 	})
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/upgrade", func(w http.ResponseWriter, r *http.Request) {
