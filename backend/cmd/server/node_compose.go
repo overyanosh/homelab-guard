@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 // registerNodeComposeRoutes exposes compose editing, container creation and
 // stacks for REMOTE agents. Definitions are stored server-side (keyed by node)
 // while the Docker operations are executed by the agent.
-func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
+func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings, jobs *jobStore) {
 	key := func(nodeID int64, suffix string) string {
 		return fmt.Sprintf("node%d/%s", nodeID, suffix)
 	}
@@ -171,27 +172,28 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				}
 			}
 		}
-		raw, err := hub.SendCommand(nodeID, "compose_apply", map[string]any{
-			"container_id":     r.PathValue("cid"),
-			"service":          req.Service,
-			"yaml":             req.YAML,
-			"env":              req.Env,
-			"confirm_critical": criticalConfirmed(r),
-		}, 5*time.Minute)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		if msg := commandError(raw); msg != "" {
-			http.Error(w, msg, http.StatusBadGateway)
-			return
-		}
-		if req.Service != "" {
-			_ = dbStore.SaveCompose(key(nodeID, req.Service), req.YAML)
-			_ = dbStore.SaveComposeEnv(key(nodeID, req.Service), req.Env)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		cid := r.PathValue("cid")
+		confirmCritical := criticalConfirmed(r)
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
+			raw, err := hub.SendCommand(nodeID, "compose_apply", map[string]any{
+				"container_id":     cid,
+				"service":          req.Service,
+				"yaml":             req.YAML,
+				"env":              req.Env,
+				"confirm_critical": confirmCritical,
+			}, 5*time.Minute)
+			if err != nil {
+				return nil, err
+			}
+			if msg := commandError(raw); msg != "" {
+				return nil, fmt.Errorf("%s", msg)
+			}
+			if req.Service != "" {
+				_ = dbStore.SaveCompose(key(nodeID, req.Service), req.YAML)
+				_ = dbStore.SaveComposeEnv(key(nodeID, req.Service), req.Env)
+			}
+			return rawJSON(raw), nil
+		})
 	})
 
 	// POST creates a new container on a remote agent (single service).
@@ -219,30 +221,29 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			http.Error(w, "la création simple n'accepte qu'un seul service — utilisez « Stacks »", http.StatusBadRequest)
 			return
 		}
-		raw, err := hub.SendCommand(nodeID, "container_create", map[string]any{
-			"name":    req.Name,
-			"service": req.Service,
-			"yaml":    req.YAML,
-			"env":     req.Env,
-		}, 5*time.Minute)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		if msg := commandError(raw); msg != "" {
-			http.Error(w, msg, http.StatusBadGateway)
-			return
-		}
-		var res struct {
-			ContainerName string `json:"container_name"`
-		}
-		_ = json.Unmarshal(raw, &res)
-		if res.ContainerName != "" {
-			_ = dbStore.SaveCompose(key(nodeID, res.ContainerName), req.YAML)
-			_ = dbStore.SaveComposeEnv(key(nodeID, res.ContainerName), req.Env)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
+			raw, err := hub.SendCommand(nodeID, "container_create", map[string]any{
+				"name":    req.Name,
+				"service": req.Service,
+				"yaml":    req.YAML,
+				"env":     req.Env,
+			}, 5*time.Minute)
+			if err != nil {
+				return nil, err
+			}
+			if msg := commandError(raw); msg != "" {
+				return nil, fmt.Errorf("%s", msg)
+			}
+			var res struct {
+				ContainerName string `json:"container_name"`
+			}
+			_ = json.Unmarshal(raw, &res)
+			if res.ContainerName != "" {
+				_ = dbStore.SaveCompose(key(nodeID, res.ContainerName), req.YAML)
+				_ = dbStore.SaveComposeEnv(key(nodeID, res.ContainerName), req.Env)
+			}
+			return rawJSON(raw), nil
+		})
 	})
 
 	// Stacks ---------------------------------------------------------------
@@ -292,24 +293,24 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				return
 			}
 		}
-		raw, err := hub.SendCommand(nodeID, "stack_deploy", map[string]any{
-			"name":             req.Name,
-			"yaml":             req.YAML,
-			"env":              req.Env,
-			"confirm_critical": criticalConfirmed(r),
-		}, 10*time.Minute)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		if msg := commandError(raw); msg != "" {
-			http.Error(w, msg, http.StatusBadGateway)
-			return
-		}
-		_ = dbStore.SaveCompose(key(nodeID, "stack/"+req.Name), req.YAML)
-		_ = dbStore.SaveComposeEnv(key(nodeID, "stack/"+req.Name), req.Env)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		confirmCritical := criticalConfirmed(r)
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
+			raw, err := hub.SendCommand(nodeID, "stack_deploy", map[string]any{
+				"name":             req.Name,
+				"yaml":             req.YAML,
+				"env":              req.Env,
+				"confirm_critical": confirmCritical,
+			}, 10*time.Minute)
+			if err != nil {
+				return nil, err
+			}
+			if msg := commandError(raw); msg != "" {
+				return nil, fmt.Errorf("%s", msg)
+			}
+			_ = dbStore.SaveCompose(key(nodeID, "stack/"+req.Name), req.YAML)
+			_ = dbStore.SaveComposeEnv(key(nodeID, "stack/"+req.Name), req.Env)
+			return rawJSON(raw), nil
+		})
 	})
 
 	// PUT saves a remote stack definition server-side without deploying it.
@@ -406,21 +407,21 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				return
 			}
 		}
-		raw, err := hub.SendCommand(nodeID, "stack_remove", map[string]any{
-			"name":             name,
-			"confirm_critical": criticalConfirmed(r),
-		}, 3*time.Minute)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		if msg := commandError(raw); msg != "" {
-			http.Error(w, msg, http.StatusBadGateway)
-			return
-		}
-		_ = dbStore.DeleteCompose(key(nodeID, "stack/"+name))
-		_ = dbStore.DeleteComposeEnv(key(nodeID, "stack/"+name))
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		confirmCritical := criticalConfirmed(r)
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
+			raw, err := hub.SendCommand(nodeID, "stack_remove", map[string]any{
+				"name":             name,
+				"confirm_critical": confirmCritical,
+			}, 3*time.Minute)
+			if err != nil {
+				return nil, err
+			}
+			if msg := commandError(raw); msg != "" {
+				return nil, fmt.Errorf("%s", msg)
+			}
+			_ = dbStore.DeleteCompose(key(nodeID, "stack/"+name))
+			_ = dbStore.DeleteComposeEnv(key(nodeID, "stack/"+name))
+			return rawJSON(raw), nil
+		})
 	})
 }

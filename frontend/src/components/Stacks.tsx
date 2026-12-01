@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CodeEditor } from './CodeEditor';
 import { useI18n } from '../i18n';
+import { isJobAccepted, waitForJob, withAsync } from '../jobs';
 import {
   ComposeValidationPanel,
   EnvGapBadge,
@@ -49,6 +50,19 @@ interface StackItem {
   services: StackService[];
   total: number;
   running: number;
+}
+
+interface DeployServiceResult {
+  service: string;
+  container_name: string;
+  status: string;
+  message?: string;
+  logs?: string;
+}
+
+interface DeployResult {
+  stack?: string;
+  services?: DeployServiceResult[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -104,7 +118,7 @@ export function StacksPanel({
     setError(null);
     setNotice(null);
     try {
-      const url = `${base}/stacks/${encodeURIComponent(name)}`;
+      const url = withAsync(`${base}/stacks/${encodeURIComponent(name)}`);
       let res = await fetch(url, { method: 'DELETE' });
       // Critical services in the stack are protected server-side: 409 lists
       // them, and we only retry with the confirmation header after an explicit
@@ -142,20 +156,16 @@ export function StacksPanel({
           headers: { 'X-Guard-Critical-Confirm': 'true' },
         });
       }
-      const text = await res.text();
       if (!res.ok) {
-        setError(text);
+        setError(await res.text());
         return;
       }
-      let removed: string[] = [];
-      let failed: string[] = [];
-      try {
-        const data = JSON.parse(text);
-        removed = data.removed ?? [];
-        failed = data.failed ?? [];
-      } catch {
-        /* empty body */
-      }
+      const data = await res.json();
+      const result: { removed?: string[]; failed?: string[] } = isJobAccepted(data)
+        ? await waitForJob<{ removed?: string[]; failed?: string[] }>(data.job_id)
+        : data;
+      const removed = result.removed ?? [];
+      const failed = result.failed ?? [];
       if (failed.length > 0) {
         setError(
           t(
@@ -195,7 +205,8 @@ export function StacksPanel({
         yaml: info.yaml || '',
         env: info.env || '',
       });
-      let res = await fetch(`${base}/stacks`, {
+      const deployUrl = withAsync(`${base}/stacks`);
+      let res = await fetch(deployUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
@@ -222,24 +233,21 @@ export function StacksPanel({
           );
           return;
         }
-        res = await fetch(`${base}/stacks`, {
+        res = await fetch(deployUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Guard-Critical-Confirm': 'true' },
           body,
         });
       }
-      const text = await res.text();
       if (!res.ok) {
-        setError(text);
+        setError(await res.text());
         return;
       }
-      let services: { service: string; status: string; message?: string }[] = [];
-      try {
-        const data = JSON.parse(text);
-        services = Array.isArray(data.services) ? data.services : [];
-      } catch {
-        /* empty body */
-      }
+      const data = await res.json();
+      const result: DeployResult = isJobAccepted(data)
+        ? await waitForJob<DeployResult>(data.job_id)
+        : data;
+      const services = Array.isArray(result.services) ? result.services : [];
       const failed = services.filter((service) => service.status === 'failed');
       if (failed.length > 0) {
         setError(
@@ -568,7 +576,7 @@ export function StackEditor({
     setNotice(null);
     setResults(null);
     try {
-      const url = `${base}/stacks`;
+      const url = withAsync(`${base}/stacks`);
       const body = JSON.stringify({ name: name.trim(), yaml: yamlDoc, env: envExists ? env : '' });
       let res = await fetch(url, {
         method: 'POST',
@@ -615,7 +623,10 @@ export function StackEditor({
       }
       if (res.ok) {
         const data = await res.json();
-        setResults(data.services || []);
+        const result: DeployResult = isJobAccepted(data)
+          ? await waitForJob<DeployResult>(data.job_id)
+          : data;
+        setResults(result.services || []);
         onDeployed();
       } else {
         const text = await res.text();

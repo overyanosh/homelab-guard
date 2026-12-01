@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.54"
+const appVersion = "0.9.55"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -108,6 +108,8 @@ func main() {
 	go pveHist.run(dbStore, hub)
 
 	mux := http.NewServeMux()
+	jobs := newJobStore()
+	registerJobRoutes(mux, jobs)
 
 	agentBinaryDir := os.Getenv("AGENT_BINARY_DIR")
 	if agentBinaryDir == "" {
@@ -172,8 +174,8 @@ func main() {
 	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub), authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
-	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg)
-	registerNodeComposeRoutes(mux, hub, dbStore, authProvider, criticalCfg)
+	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs)
+	registerNodeComposeRoutes(mux, hub, dbStore, authProvider, criticalCfg, jobs)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{
@@ -449,21 +451,21 @@ func main() {
 			"force":            r.URL.Query().Get("force") == "true",
 			"confirm_critical": criticalConfirmed(r),
 		}
-		raw, err := hub.SendCommand(nodeID, "upgrade_container", payload, 2*time.Minute)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		var result updater.UpdateResult
-		if json.Unmarshal(raw, &result) == nil {
-			// The registry check may have been a stale digest false positive:
-			// always drop the cache entry so the next check reflects the image
-			// that is actually running now.
-			imageUpdateChecker.Forget(result.Image)
-			imageUpdateChecker.Forget(req.TargetImage)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(raw)
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
+			raw, err := hub.SendCommand(nodeID, "upgrade_container", payload, 2*time.Minute)
+			if err != nil {
+				return nil, err
+			}
+			var result updater.UpdateResult
+			if json.Unmarshal(raw, &result) == nil {
+				// The registry check may have been a stale digest false positive:
+				// always drop the cache entry so the next check reflects the image
+				// that is actually running now.
+				imageUpdateChecker.Forget(result.Image)
+				imageUpdateChecker.Forget(req.TargetImage)
+			}
+			return rawJSON(raw), nil
+		})
 	})
 
 	// --- Local Docker ---
@@ -717,16 +719,17 @@ func main() {
 			return
 		}
 
-		result, err := updateEngine.CreateFromCompose(r.Context(), name, "", req.YAML, req.Env)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		// Keep the definition for the new container's compose tab.
-		service := result.ContainerName
-		_ = dbStore.SaveCompose(service, req.YAML)
-		_ = dbStore.SaveComposeEnv(service, req.Env)
-		writeJSON(w, http.StatusOK, result)
+		runLongOperation(w, r, jobs, http.StatusBadRequest, func(ctx context.Context) (any, error) {
+			result, err := updateEngine.CreateFromCompose(ctx, name, "", req.YAML, req.Env)
+			if err != nil {
+				return nil, err
+			}
+			// Keep the definition for the new container's compose tab.
+			service := result.ContainerName
+			_ = dbStore.SaveCompose(service, req.YAML)
+			_ = dbStore.SaveComposeEnv(service, req.Env)
+			return result, nil
+		})
 	})
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/compose/apply", func(w http.ResponseWriter, r *http.Request) {
@@ -775,12 +778,9 @@ func main() {
 			return
 		}
 
-		result, err := updateEngine.ApplyCompose(r.Context(), id, service, req.YAML, req.Env)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, result)
+		runLongOperation(w, r, jobs, http.StatusBadRequest, func(ctx context.Context) (any, error) {
+			return updateEngine.ApplyCompose(ctx, id, service, req.YAML, req.Env)
+		})
 	})
 
 	// --- Image Version Check ---
@@ -848,16 +848,17 @@ func main() {
 			}
 		}
 		force := r.URL.Query().Get("force") == "true"
-		result, err := updateEngine.EvaluateAndUpgradeTo(r.Context(), id, targetImage, force)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		// Always invalidate the check cache: after a pull the same tag may now
-		// resolve to the running image, and the UI must stop showing an update.
-		imageUpdateChecker.Forget(insp.Config.Image)
-		imageUpdateChecker.Forget(targetImage)
-		writeJSON(w, http.StatusOK, result)
+		runLongOperation(w, r, jobs, http.StatusInternalServerError, func(ctx context.Context) (any, error) {
+			result, err := updateEngine.EvaluateAndUpgradeTo(ctx, id, targetImage, force)
+			if err != nil {
+				return nil, err
+			}
+			// Always invalidate the check cache: after a pull the same tag may now
+			// resolve to the running image, and the UI must stop showing an update.
+			imageUpdateChecker.Forget(insp.Config.Image)
+			imageUpdateChecker.Forget(targetImage)
+			return result, nil
+		})
 	})
 
 	mux.HandleFunc("POST /api/docker/fleet/reconcile", func(w http.ResponseWriter, r *http.Request) {

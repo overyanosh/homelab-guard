@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -70,7 +71,7 @@ func serviceNameOfInspect(c dockerTypes.ContainerJSON) string {
 
 // registerStackRoutes wires stack management: deploy a multi-service compose,
 // list deployed stacks and tear them down.
-func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
+func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider, criticalCfg *criticalSettings, jobs *jobStore) {
 	mux.HandleFunc("GET /api/docker/stacks", func(w http.ResponseWriter, r *http.Request) {
 		stacks := map[string]*StackInfo{}
 
@@ -145,13 +146,14 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			}
 		}
 
-		results, err := engine.DeployStack(r.Context(), name, req.YAML, req.Env)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		_ = dbStore.SaveStack(name, req.YAML, req.Env)
-		writeJSON(w, http.StatusOK, map[string]any{"stack": name, "services": results})
+		runLongOperation(w, r, jobs, http.StatusBadRequest, func(ctx context.Context) (any, error) {
+			results, err := engine.DeployStack(ctx, name, req.YAML, req.Env)
+			if err != nil {
+				return nil, err
+			}
+			_ = dbStore.SaveStack(name, req.YAML, req.Env)
+			return map[string]any{"stack": name, "services": results}, nil
+		})
 	})
 
 	// Save the definition without touching the running containers. Deploying
@@ -247,8 +249,10 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 				return
 			}
 		}
-		removed, failed := engine.RemoveStack(r.Context(), name)
-		writeJSON(w, http.StatusOK, map[string]any{"removed": removed, "failed": failed})
+		runLongOperation(w, r, jobs, http.StatusInternalServerError, func(ctx context.Context) (any, error) {
+			removed, failed := engine.RemoveStack(ctx, name)
+			return map[string]any{"removed": removed, "failed": failed}, nil
+		})
 	})
 
 	mux.HandleFunc("DELETE /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -258,14 +262,16 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 				return
 			}
 		}
-		removed, failed := engine.RemoveStack(r.Context(), name)
-		if len(failed) == 0 {
-			_ = dbStore.DeleteStack(name)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"stack":   name,
-			"removed": removed,
-			"failed":  failed,
+		runLongOperation(w, r, jobs, http.StatusInternalServerError, func(ctx context.Context) (any, error) {
+			removed, failed := engine.RemoveStack(ctx, name)
+			if len(failed) == 0 {
+				_ = dbStore.DeleteStack(name)
+			}
+			return map[string]any{
+				"stack":   name,
+				"removed": removed,
+				"failed":  failed,
+			}, nil
 		})
 	})
 }

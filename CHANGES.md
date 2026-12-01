@@ -1,3 +1,22 @@
+## Version 0.9.55 (2026-12-01) — Déploiements longs sans 504
+
+### ⏱️ Les opérations longues ne dépendent plus du proxy
+
+Un déploiement de stack ou de conteneur pouvait dépasser les 60 s du timeout
+NPM et renvoyer une page **504 Gateway Time-out** (openresty). Pire, la coupure
+de la connexion annulait le contexte Go et pouvait interrompre le déploiement
+au milieu.
+
+Les opérations longues (déploiement de stack, création/application de compose,
+**Test & Update**) s’exécutent désormais dans un **job en arrière-plan** :
+
+- `POST …?async=true` renvoie `202 {job_id}` immédiatement ;
+- l’UI interroge `GET /api/jobs/{id}` jusqu’au résultat ;
+- le job utilise un contexte détaché, donc un timeout NPM/Cloudflare ne
+  l’annule plus ;
+- les appels synchrones restent supportés pour compatibilité, mais avec le même
+  contexte détaché.
+
 ## Version 0.9.54 (2026-12-01) — Fidélité des stacks
 
 ### 🧩 Entrypoint, healthcheck et options compose conservés

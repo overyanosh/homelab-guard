@@ -65,6 +65,7 @@ import { CodeEditor } from './components/CodeEditor';
 import { LoginPage } from './components/LoginPage';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { useI18n } from './i18n';
+import { isJobAccepted, waitForJob, withAsync } from './jobs';
 
 type Tab = 'docker' | 'proxmox' | 'cloudflare' | 'tailscale' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
@@ -869,7 +870,7 @@ export default function App() {
     setCreateMsg(null);
     setCreateResult(null);
     try {
-      const res = await fetch(`${nodeBase}/containers/compose`, {
+      const res = await fetch(withAsync(`${nodeBase}/containers/compose`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -880,7 +881,16 @@ export default function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        setCreateResult(data);
+        const result = isJobAccepted(data)
+          ? await waitForJob<{
+              status: string;
+              container_name?: string;
+              message?: string;
+              logs?: string;
+              ai_diagnosis?: string;
+            }>(data.job_id)
+          : data;
+        setCreateResult(result);
         reloadCurrent();
       } else {
         const text = await res.text();
@@ -1073,20 +1083,31 @@ export default function App() {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (critical) headers['X-Guard-Critical-Confirm'] = 'true';
-      const res = await fetch(`${baseFor(composeNode)}/containers/${composeContainerId}/compose/apply`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          service: applyService,
-          yaml: composeYaml,
-          env: composeEnvExists ? composeEnv : '',
-        }),
-      });
+      const res = await fetch(
+        withAsync(`${baseFor(composeNode)}/containers/${composeContainerId}/compose/apply`),
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            service: applyService,
+            yaml: composeYaml,
+            env: composeEnvExists ? composeEnv : '',
+          }),
+        }
+      );
       if (res.ok) {
         const data = await res.json();
-        setComposeApplyResult(data);
+        const result = isJobAccepted(data)
+          ? await waitForJob<{
+              status: string;
+              message?: string;
+              logs?: string;
+              ai_diagnosis?: string;
+            }>(data.job_id)
+          : data;
+        setComposeApplyResult(result);
         setComposeSource('stored');
-        if (data.status === 'applied') setComposeMsg(t('Appliqué avec succès.', 'Applied successfully.'));
+        if (result.status === 'applied') setComposeMsg(t('Appliqué avec succès.', 'Applied successfully.'));
         reloadCurrent(composeNode);
       } else {
         const text = await res.text();
@@ -1418,8 +1439,8 @@ export default function App() {
   }> => {
     const url =
       node === 'local'
-        ? `/api/docker/containers/${id}/upgrade?force=true`
-        : `/api/nodes/${node}/containers/${id}/upgrade?force=true`;
+        ? `/api/docker/containers/${id}/upgrade?force=true&async=true`
+        : `/api/nodes/${node}/containers/${id}/upgrade?force=true&async=true`;
     const send = (confirmed: boolean) =>
       fetch(url, {
         method: 'POST',
@@ -1456,7 +1477,22 @@ export default function App() {
     if (!res.ok) {
       return { error: (await res.text()).trim() || `HTTP ${res.status}` };
     }
-    return res.json();
+    const data = await res.json();
+    if (isJobAccepted(data)) {
+      try {
+        return await waitForJob<{
+          container_name?: string;
+          container_id?: string;
+          image?: string;
+          status?: string;
+          updated?: boolean;
+          ai_diagnosis?: string;
+        }>(data.job_id);
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    return data;
   };
 
   // After a promotion the container is recreated with a new ID. Re-check the
