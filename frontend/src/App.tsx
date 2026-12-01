@@ -225,11 +225,16 @@ function pveTagStyle(tag: string): PveTagStyle {
 function updateReleaseURL(info?: { source_url?: string; reference_url?: string }) {
   const source = info?.source_url?.trim();
   if (source) {
-    const cleaned = source.replace(/\.git$/, '').replace(/\/$/, '');
-    if (cleaned.includes('github.com') && !/\/releases(?:\/|$)/.test(cleaned)) {
-      return `${cleaned}/releases`;
+    try {
+      const parsed = new URL(source.replace(/\.git$/, ''));
+      if (parsed.hostname === 'github.com' && !/\/releases(?:\/|$)/.test(parsed.pathname)) {
+        parsed.pathname = `${parsed.pathname.replace(/\/$/, '')}/releases`;
+        return parsed.toString();
+      }
+      return parsed.toString();
+    } catch {
+      return source;
     }
-    return cleaned;
   }
   return info?.reference_url;
 }
