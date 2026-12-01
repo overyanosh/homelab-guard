@@ -1,3 +1,15 @@
+## Documentation (2026-12-02) — Sécurité et sauvegarde
+
+- **`docs/SECURITY.md`** : modèle de menace, durcissement de l’hôte et de
+  Docker, OIDC, secrets, `MASTER_KEY`, exposition Internet, images, supervision,
+  réponse à incident et checklist.
+- **`docs/BACKUP-RESTORE.md`** : contenu exact de la base Guard, ce qu’il faut
+  sauvegarder (volume, `MASTER_KEY`, données, NPM/Authentik/Cloudflare/
+  Tailscale, agents), sauvegarde à froid et à chaud (SQLite `.backup`), volumes,
+  snapshots, règle 3-2-1, ordre de restauration et vérifications.
+- Liens ajoutés dans le README, `COMPOSE-FILES.md`, `REMOTE-DEPLOY.md` et
+  `OIDC.md`.
+
 ## Version 0.9.61 (2026-12-01) — Réseaux compose et santé des stacks
 
 ### 🔗 Alias de service sur les réseaux compose

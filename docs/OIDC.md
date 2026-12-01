@@ -16,6 +16,11 @@ Hors de ces deux groupes → **connexion refusée (403)**.
 > fichiers est donc désactivé** et le compose est reconstruit. C'est volontaire —
 > la sécurité avant tout.
 
+> Les secrets stockés par Guard (clés SSH, endpoints IA, jetons Cloudflare/
+> Tailscale) sont chiffrés avec `MASTER_KEY`. Sauvegardez-la séparément de la
+> base et ne la commitez jamais. Voir [`SECURITY.md`](SECURITY.md) et
+> [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+
 ---
 
 ## 1. Variables d'environnement

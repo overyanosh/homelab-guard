@@ -227,6 +227,14 @@ sont alors traduits en `/host/srv/stacks/hermes/…`. La modale affiche
 
 Agent distant : ajoutez les mêmes options au conteneur agent.
 
+## Sauvegarde des agents
+
+Le token d'enrollment et l'URL du serveur sont des secrets d'exploitation.
+Sauvegardez l'environnement du conteneur agent (`GUARD_SERVER_URL`,
+`GUARD_ENROLL_TOKEN`, montages) et la base Guard, qui connaît les nœuds
+enregistrés. La procédure complète est décrite dans
+[`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+
 ## Notes d'exploitation
 
 - Le conteneur tourne avec `--user 0:0` : le socket Docker du NAS est

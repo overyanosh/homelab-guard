@@ -1,0 +1,274 @@
+# Sécuriser l’infrastructure
+
+Ce guide rassemble les mesures de sécurité recommandées pour une instance
+Homelab Guard et l’infrastructure qu’elle administre : hôte Docker, conteneurs,
+réseaux, secrets, exposition Internet, mises à jour et réponse à incident.
+
+Il complète :
+
+- [`COMPOSE-FILES.md`](COMPOSE-FILES.md) — lecture des composes/.env et montage
+  en lecture seule ;
+- [`OIDC.md`](OIDC.md) — authentification, rôles admin/user ;
+- [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md) — agents distants ;
+- [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) — sauvegarde et restauration.
+
+> **Principe directeur.** Le socket Docker donne un pouvoir équivalent à
+> `root` sur l’hôte. Toute personne qui accède à l’interface Guard, à un agent
+> ou au socket Docker peut administrer l’infrastructure. La sécurité de Guard
+> commence donc par la protection de son accès et de son socket.
+
+---
+
+## 1. Surface d’attaque
+
+| Élément | Risque | Mesure prioritaire |
+|---|---|---|
+| Interface web Guard (`:9015`) | Prise de contrôle de l’infra | OIDC + admin restreint + pas d’exposition directe |
+| Socket Docker monté dans Guard | Root sur l’hôte | Protéger l’accès Guard, idéalement socket proxy |
+| Agents distants | Exécution Docker sur les nœuds | Token d’enrollment, réseau privé, TLS |
+| Reverse proxy / tunnel | Exposition publique | 443 uniquement, Access/WARP, rate limit |
+| `.env` et secrets | Fuite de mots de passe | `chmod 600`, hors Git, coffre |
+| `MASTER_KEY` | Déchiffrement des secrets Guard | Sauvegarde séparée, coffre |
+| Images non épinglées | Compromission de build | Digests, registres de confiance, mises à jour testées |
+| Sauvegardes | Perte ou fuite totale | Chiffrement, hors site, test de restauration |
+
+---
+
+## 2. Hôte et NAS
+
+- Appliquer les mises à jour de l’OS/NAS et de Docker (ADM, DSM, paquets).
+- Comptes :
+  - un compte administrateur nominatif, mot de passe long, 2FA si disponible ;
+  - pas de compte partagé ; désactiver les comptes inutilisés.
+- SSH :
+  - clés uniquement (`PasswordAuthentication no`, `PermitRootLogin no`) ;
+  - `fail2ban` ou équivalent ;
+  - accès SSH restreint au LAN ou au VPN (Tailscale/WARP).
+- Pare-feu :
+  - n’exposer que **443** vers l’extérieur (et éventuellement 80 pour ACME) ;
+  - l’admin NPM (port 81), Guard (9015) et les interfaces d’administration
+    restent sur le LAN/VPN ;
+  - filtrer par source quand c’est possible.
+- Stockage :
+  - snapshots BTRFS/ZFS ou sauvegardes régulières avant mise à jour ;
+  - surveiller l’espace disque (les volumes Docker grossissent vite).
+- Comptes et ACL :
+  - les répertoires de données ne doivent pas être accessibles en écriture à des
+    utilisateurs non concernés ;
+  - ne pas exposer `/volume1/Docker` ou les `.env` via Samba/NFS.
+
+---
+
+## 3. Docker et les conteneurs
+
+### 3.1 Le socket Docker
+
+Guard a besoin du socket pour administrer les conteneurs. Ce socket est
+équivalent à `root`.
+
+- ne jamais publier le socket sur le réseau (`tcp://`) ;
+- ne jamais le monter dans un conteneur non fiable ;
+- si l’on veut durcir, utiliser un **socket proxy** qui n’expose que les
+  endpoints nécessaires (attention : Guard utilise de nombreuses routes Docker,
+  il faut les autoriser explicitement) ;
+- vérifier les permissions : sur le NAS, le socket est souvent
+  `root:docker (0660)`. Guard peut tourner avec `--group-add <gid docker>` et
+  `--user 10001:10001` si le volume `/data` est chowné à `10001:10001`.
+
+> Le déploiement NAS actuel utilise `--user 0:0` pour accéder au socket. C’est
+> un compromis : il faut alors protéger l’accès à Guard avec autant de soin
+> qu’un accès root.
+
+### 3.2 Durcissement des conteneurs
+
+Pour les services qui n’ont pas besoin de privilèges :
+
+```yaml
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+```
+
+Ajouter uniquement les capacités nécessaires (`cap_add`). Exemple PostgreSQL :
+`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`.
+
+Autres mesures :
+
+- `read_only: true` + `tmpfs` pour les services sans écriture ;
+- éviter `privileged: true` ;
+- éviter `network_mode: host` sauf besoin réel ;
+- définir `user:` ou `PUID`/`PGID` pour les images qui le supportent ;
+- limiter les ports publiés au strict nécessaire, et les binder sur l’IP LAN
+  plutôt que `0.0.0.0` quand c’est possible ;
+- ne pas monter `/var/run/docker.sock` dans les applications métier.
+
+### 3.3 Réseaux
+
+- un réseau **externe** dédié à l’exposition (`proxy`) ;
+- des réseaux **internes** (`internal: true`) pour les bases et les services qui
+  ne doivent pas sortir ;
+- ne pas attacher les bases de données au réseau `proxy` ;
+- un conteneur ne doit exposer que ce qui est nécessaire.
+
+Exemple : la base CISO reste sur `ciso_internal`, seul le frontend rejoint
+`proxy`.
+
+---
+
+## 4. Homelab Guard
+
+### 4.1 Authentification
+
+- activer **OIDC** (`OIDC_ISSUER`, `OIDC_CLIENT_ID`) ;
+- restreindre le groupe admin (`OIDC_ADMIN_GROUP`) à quelques personnes ;
+- exiger la 2FA côté fournisseur d’identité ;
+- définir `OIDC_SESSION_SECRET` (32+ caractères aléatoires) ;
+- sans OIDC, l’accès est ouvert : à réserver à un réseau de confiance.
+
+Voir [`OIDC.md`](OIDC.md).
+
+### 4.2 `MASTER_KEY`
+
+`MASTER_KEY` chiffre les secrets stockés par Guard (clés SSH, endpoints IA,
+jetons Cloudflare/Tailscale, etc.). Elle **n’est pas dans la base**.
+
+- valeur aléatoire longue (32+ octets), générée une fois ;
+- stockée dans un gestionnaire de mots de passe ;
+- sauvegardée séparément de la base ;
+- ne jamais la committer, ni la mettre dans un `.env` versionné ;
+- la changer rend les secrets existants indéchiffrables : il faut les ressaisir.
+
+### 4.3 Lecture des composes
+
+- monter le répertoire des composes en **lecture seule** :
+  `-v /volume1/Docker:/host/volume1/Docker:ro` + `GUARD_HOST_ROOT=/host` ;
+- ne jamais monter `/`, `/volume1` en entier, ni les répertoires de données
+  sensibles (`/volume4/Media`, bases, uploads) ;
+- la lecture des fichiers réels est réservée aux administrateurs OIDC ;
+- sans OIDC, le compose est reconstruit et les secrets sont masqués.
+
+Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
+
+### 4.4 Services critiques et mises à jour
+
+- marquer les services vitaux (`guard.critical` ou types critiques) : ils ne
+  sont jamais mis à jour automatiquement et demandent une confirmation ;
+- utiliser **Test & Update** (sandbox → test → promotion/rollback) plutôt qu’un
+  `pull` aveugle ;
+- sauvegarder avant toute mise à jour ;
+- épingler les images critiques par digest quand c’est possible.
+
+### 4.5 Agents distants
+
+- le token d’enrollment est un secret : ne pas le committer ;
+- faire communiquer l’agent vers Guard par un réseau privé (LAN, Tailscale,
+  tunnel) ;
+- exécuter l’agent avec le minimum de privilèges (utilisateur dédié, groupe
+  Docker, `cap_drop: ALL` si possible) ;
+- restreindre l’accès au socket Docker du nœud ;
+- en cas de perte d’un nœud, révoquer/renouveler son token.
+
+Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
+
+---
+
+## 5. Secrets et fichiers sensibles
+
+- `.env` : `chmod 600`, propriétaire dédié, **jamais dans Git** ;
+- éviter de mettre les `.env` dans un répertoire monté en lecture seule dans
+  Guard si ce n’est pas nécessaire ;
+- privilégier Docker secrets, SOPS/age ou un coffre pour les secrets critiques ;
+- ne pas laisser de secrets dans l’historique shell, les tickets, les captures ;
+- vérifier régulièrement `docker inspect` : les variables d’environnement y sont
+  visibles en clair ;
+- rotation :
+  - mots de passe des bases et services ;
+  - jetons Cloudflare/Tailscale ;
+  - clés API IA ;
+  - tokens d’agents ;
+  - secrets OIDC ;
+- après rotation, mettre à jour le `.env`/la configuration et redéployer.
+
+---
+
+## 6. Exposition Internet
+
+- passer par **NPM** (ou équivalent) et **Cloudflare Tunnel** ;
+- n’exposer que 443 ; le reste passe par le LAN, Tailscale ou WARP ;
+- activer Cloudflare Access / WARP pour les interfaces d’administration ;
+- limiter l’accès par IP/géo si nécessaire ;
+- activer le rate limiting sur les endpoints d’authentification ;
+- ne pas exposer l’admin NPM (81), Portainer, Proxmox, SSH ou le socket Docker ;
+- vérifier les en-têtes (`HSTS`, `X-Content-Type-Options`) et les certificats.
+
+Voir [`CLOUDFLARE.md`](CLOUDFLARE.md) et [`TAILSCALE.md`](TAILSCALE.md).
+
+---
+
+## 7. Images et chaîne d’approvisionnement
+
+- utiliser des registres de confiance (Docker Hub officiel, GHCR, Quay, etc.) ;
+- épingler les images critiques par **digest** (`image@sha256:…`) ;
+- surveiller les CVE (Dependabot/CodeQL, veille éditeur) ;
+- tester les mises à jour dans la sandbox Guard ;
+- sauvegarder avant promotion ;
+- ne pas déployer d’image `latest` sur un service critique sans validation.
+
+---
+
+## 8. Journalisation et supervision
+
+- conserver les logs Docker (`docker logs`, rotation) ;
+- conserver les logs NPM, Authentik, Cloudflare et Tailscale ;
+- surveiller :
+  - l’état des conteneurs et les healthchecks ;
+  - l’espace disque ;
+  - les échecs d’authentification ;
+  - les redémarrages en boucle ;
+- envoyer les alertes vers un canal fiable (mail, webhook) ;
+- ne pas exposer les logs publiquement.
+
+---
+
+## 9. Sauvegarde
+
+La base de Guard contient les définitions des stacks gérées : composes, `.env`,
+réglages, nœuds, hôtes SSH. Sauvegarder `homelab-guard-data` sauvegarde donc la
+configuration déployée — mais pas les volumes de données ni `MASTER_KEY`.
+
+Procédure complète, commandes et ordre de restauration :
+[`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+
+---
+
+## 10. Réponse à incident
+
+1. **Isoler** : couper l’exposition (NPM/Cloudflare), bloquer l’accès réseau.
+2. **Révoquer** : sessions OIDC, tokens d’agents, clés API, jetons Cloudflare/
+   Tailscale.
+3. **Préserver** : logs, conteneurs, images, base (copie pour analyse).
+4. **Restaurer** depuis une sauvegarde saine (voir `BACKUP-RESTORE.md`).
+5. **Tourner** les secrets : `MASTER_KEY`, OIDC, bases, agents.
+6. **Vérifier** : comptes, conteneurs inconnus, images, règles réseau.
+7. **Documenter** l’incident et corriger la cause.
+
+---
+
+## 11. Checklist rapide
+
+- [ ] OIDC activé, admin restreint, 2FA côté IdP
+- [ ] `OIDC_SESSION_SECRET` et `MASTER_KEY` aléatoires et sauvegardés
+- [ ] `MASTER_KEY` dans un coffre, hors Git et hors base
+- [ ] Guard non exposé directement sur Internet (NPM/Cloudflare/VPN)
+- [ ] `/volume1/Docker` monté en lecture seule uniquement
+- [ ] Répertoires de données et médias non montés dans Guard
+- [ ] Bases sur réseaux `internal`, seul le frontend sur `proxy`
+- [ ] `cap_drop: ALL` + `no-new-privileges` sur les services
+- [ ] Services critiques marqués `guard.critical`
+- [ ] Images critiques épinglées/testées, sauvegarde avant mise à jour
+- [ ] `.env` en `0600`, hors Git
+- [ ] Agents : tokens protégés, réseau privé, moindre privilège
+- [ ] Sauvegarde Guard + volumes + `MASTER_KEY`, test de restauration
+- [ ] Logs et alertes surveillés
+- [ ] Procédure d’incident connue

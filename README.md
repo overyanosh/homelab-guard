@@ -29,6 +29,8 @@
 | **Tailscale** : VPN de secours multi-nœuds (NAS + node-b), appareils, routes et clés | [`docs/TAILSCALE.md`](docs/TAILSCALE.md) |
 | **Mises à jour d’images** : vérification quotidienne, tags, digests et colonne Mise à jour | [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md) |
 | **Pages publiques** : accueil, confidentialité et conditions pour la publication | [`docs/PUBLICATION.md`](docs/PUBLICATION.md) |
+| **Sécurité** : durcissement hôte/Docker, OIDC, secrets, exposition, réponse à incident | [`docs/SECURITY.md`](docs/SECURITY.md) |
+| **Sauvegarde / restauration** : base Guard, volumes, `MASTER_KEY`, procédure complète | [`docs/BACKUP-RESTORE.md`](docs/BACKUP-RESTORE.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
@@ -52,6 +54,11 @@ secrets en clair : activez **OIDC** si l'instance est accessible hors de votre
 réseau de confiance, et ne montez **jamais** le répertoire des données.
 Détails : [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) et
 [`docs/OIDC.md`](docs/OIDC.md).
+
+Pour le durcissement complet (hôte, Docker, OIDC, secrets, exposition,
+réponse à incident) et la sauvegarde/restauration de la configuration déployée,
+voir [`docs/SECURITY.md`](docs/SECURITY.md) et
+[`docs/BACKUP-RESTORE.md`](docs/BACKUP-RESTORE.md).
 
 ## 🚀 Quickstart
 

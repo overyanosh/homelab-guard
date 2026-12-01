@@ -199,6 +199,11 @@ volumes:
 - Exposer l'instance sur Internet sans OIDC alors qu'un répertoire de composes
   est monté.
 
+> Les composes et `.env` des stacks gérées par Guard sont stockés dans sa base
+> SQLite. Pour les sauvegarder et les restaurer, voir
+> [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md). Pour le durcissement général, voir
+> [`SECURITY.md`](SECURITY.md).
+
 ---
 
 ## 4. Résumé décisionnel
