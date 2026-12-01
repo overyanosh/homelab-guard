@@ -14,7 +14,7 @@ func newPublicTestMux(provider *oidc.Provider) *http.ServeMux {
 	spa := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("SPA"))
 	})
-	registerPublicPages(mux, provider, spa)
+	registerPublicPages(mux, provider)
 	mux.Handle("/", spa)
 	return mux
 }
@@ -41,11 +41,11 @@ func TestPublicPagesAreAnonymous(t *testing.T) {
 		}
 	}
 
-	// With OIDC disabled the root keeps serving the console.
+	// The root always serves the SPA (the login gate when OIDC is enabled).
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Body.String() != "SPA" {
-		t.Fatalf("root should serve the SPA when OIDC is disabled, got %q", rec.Body.String())
+		t.Fatalf("root should serve the SPA, got %q", rec.Body.String())
 	}
 
 	// Non-root paths must still fall through to the SPA handler.
@@ -65,7 +65,7 @@ func TestPublicPagesAreAnonymous(t *testing.T) {
 	}
 }
 
-func TestPublicHomeWithoutSession(t *testing.T) {
+func TestPublicPagesWithOIDCEnabled(t *testing.T) {
 	t.Setenv("OIDC_ISSUER", "https://issuer.example.test")
 	t.Setenv("OIDC_CLIENT_ID", "guard-client")
 	provider := oidc.NewFromEnv("test-master-key")
@@ -74,32 +74,16 @@ func TestPublicHomeWithoutSession(t *testing.T) {
 	}
 	mux := newPublicTestMux(provider)
 
+	// The root is the login gate (SPA), not a server-rendered landing.
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	body := rec.Body.String()
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d", rec.Code)
-	}
-	for _, want := range []string{"À quoi sert Homelab Guard ?", "Se connecter", "/privacy", "/terms"} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("home page missing %q", want)
-		}
+	if rec.Body.String() != "SPA" {
+		t.Fatalf("root should serve the SPA login gate, got %q", rec.Body.String())
 	}
 
-	// A valid session gets the console, not the public landing.
-	issue := httptest.NewRecorder()
-	provider.IssueSession(issue, httptest.NewRequest(http.MethodGet, "/", nil), &oidc.Claims{
-		Sub:   "user-1",
-		Email: "user@example.test",
-		Name:  "User",
-	})
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	for _, cookie := range issue.Result().Cookies() {
-		req.AddCookie(cookie)
-	}
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Body.String() != "SPA" {
-		t.Fatalf("authenticated root should serve the SPA, got %q", rec.Body.String())
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/privacy", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/auth/login") {
+		t.Fatalf("privacy page should be public and offer a login link")
 	}
 }

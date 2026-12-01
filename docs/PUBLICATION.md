@@ -1,38 +1,37 @@
 # Pages publiques (publication d’application)
 
-Trois URLs sont exposées **sans authentification** pour satisfaire les
-plateformes de publication (écran de consentement OAuth, annuaires
-d’applications, vérification de marque) :
+## URLs
 
 | Page | URL | Contenu |
 |------|-----|---------|
-| Accueil | `https://guard.lebas.me/` | Page publique : objectif, fonctionnalités, accès, résumé des données, bouton **Se connecter** |
+| Accueil | `https://guard.lebas.me/` | Mire de connexion (logo + bouton **Se connecter avec OIDC**), avec liens légaux en pied de carte |
 | Confidentialité | `https://guard.lebas.me/privacy` | Politique de confidentialité détaillée (RGPD) |
 | Conditions | `https://guard.lebas.me/terms` | Conditions d’utilisation |
 
 ## Comportement
 
-- `/` affiche la **page publique** tant qu’aucune session valide n’est présente.
-  Elle explique l’objectif de l’application et propose le bouton **Se connecter**
-  (`/auth/login`).
-- Avec une session valide, `/` sert la console habituelle.
-- Si OIDC est désactivé, `/` sert directement la console.
+- `/` sert le SPA habituel. Sans session, l’utilisateur voit la **page de
+  connexion** ; avec une session valide, il accède à la console.
+- La page de connexion affiche le logo `logo-robot.png`, le bouton OIDC et, en
+  pied de carte, les liens **Confidentialité** et **Conditions**.
 - `/privacy` et `/terms` sont servies en HTML statique, sans JavaScript et sans
   session, donc accessibles aux robots de vérification.
-- La page de connexion (SPA) contient aussi les liens **Confidentialité** et
-  **Conditions** en pied de carte.
-- `robots.txt` et `sitemap.xml` sont publics et référencent les trois pages.
-- `Cache-Control: no-store` sur `/` (landing ou console selon le cookie),
-  `public, max-age=3600` sur les pages légales, `robots.txt` et `sitemap.xml`.
+- Les pages légales sont en français avec un résumé anglais en bas de page.
+- `robots.txt` et `sitemap.xml` sont publics et référencent les pages.
+- `Cache-Control`: `no-cache` sur le SPA ; `public, max-age=3600` sur les pages
+  légales, `robots.txt` et `sitemap.xml`.
+
+> Certaines plateformes de publication exigent une page d’accueil informative
+> accessible sans connexion. Ici, l’accueil est volontairement la mire de
+> connexion ; si un validateur le refuse, il faut soit rétablir une page
+> publique, soit accepter que la validation échoue.
 
 ## Vérification de propriété (Google Search Console)
 
-La plateforme de publication exige que le domaine de la page d’accueil soit
-vérifié au nom du compte qui publie. C’est une opération à faire dans **Google
-Search Console**, pas dans Guard :
+La vérification du domaine se fait dans **Google Search Console**, avec le
+compte Google utilisé pour la publication :
 
-1. ouvrir [Google Search Console](https://search.google.com/search-console) avec
-   le compte Google utilisé pour la publication ;
+1. ouvrir [Google Search Console](https://search.google.com/search-console) ;
 2. ajouter une propriété **Domaine** `lebas.me` (recommandé) et copier
    l’enregistrement **TXT** fourni dans Cloudflare → DNS ;
 3. ou ajouter une propriété **Préfixe d’URL** `https://guard.lebas.me/` et
@@ -40,38 +39,36 @@ Search Console**, pas dans Guard :
 4. attendre la validation, puis jusqu’à **24 h** avant de relancer la
    vérification de marque.
 
-### Balise meta Google
+### Vérification par fichier HTML
 
-Guard sait injecter automatiquement la balise de vérification sur la page
-d’accueil. Il suffit de définir la variable d’environnement :
+Déposer le fichier fourni par Google dans `frontend/public/` : il sera servi à la
+racine après rebuild (`https://guard.lebas.me/googleXXXX.html`).
+
+### Vérification par balise meta
+
+La balise est injectée sur les pages légales via la variable :
 
 ```bash
 GOOGLE_SITE_VERIFICATION=<contenu-de-la-balise-meta>
 ```
 
-sur le conteneur `homelab-guard`, puis de le recréer. La balise
-`<meta name="google-site-verification" ...>` est alors ajoutée dans le `<head>`
-des pages publiques.
-
-Pour la vérification par fichier HTML, déposer le fichier fourni dans
-`frontend/public/` (il sera servi à la racine après rebuild) ou utiliser la
-vérification DNS, plus simple.
+Pour la page d’accueil (SPA), préférer la vérification **DNS** ou par **fichier
+HTML** : la balise n’est pas injectée dans `index.html`.
 
 ## Logo
 
-Le logo affiché sur la page publique, la page de connexion et l’en-tête des pages
-légales est `frontend/public/logo-robot.png` (emblème robotique au halo orange,
-fond transparent). Il sert aussi de favicon.
+`frontend/public/logo-robot.png` (emblème robotique au halo orange, fond
+transparent) est utilisé sur la page de connexion, dans l’en-tête des pages
+légales et comme favicon.
 
 ## Modifier le contenu
 
-Le contenu se trouve dans
-[`backend/cmd/server/public_pages.go`](../backend/cmd/server/public_pages.go).
-Les constantes `homeContent`, `privacyContent` et `termsContent` sont des
-gabarits HTML. Le layout commun est `publicLayout`.
+Le contenu des pages légales se trouve dans
+[`backend/cmd/server/public_pages.go`](../backend/cmd/server/public_pages.go)
+(constantes `privacyContent`, `termsContent`, layout `publicLayout`).
 
-Après modification : rebuild de l’image et redéploiement. Aucun réglage NPM
-n’est nécessaire, `guard.lebas.me` route déjà vers Guard.
+La page de connexion est dans
+[`frontend/src/components/LoginPage.tsx`](../frontend/src/components/LoginPage.tsx).
 
 ## Vérification
 

@@ -1,3 +1,19 @@
+## Version 0.9.60 (2026-12-01) — Retour à la mire de connexion
+
+La page d’accueil publique est remplacée par la **mire de connexion** : logo
+robotique, bouton **Se connecter avec OIDC** et liens légaux en pied de carte.
+
+- `/` sert le SPA ; sans session, la mire de connexion s’affiche ;
+- avec une session, la console s’affiche ;
+- le pied de page conserve :
+
+```
+© 2026 Homelab Guard — logiciel auto-hébergé distribué sous licence Apache-2.0.
+Politique de confidentialité · Conditions d’utilisation · Code source
+```
+
+- `/privacy`, `/terms`, `robots.txt` et `sitemap.xml` restent publics.
+
 ## Version 0.9.59 (2026-12-01) — Accueil public simplifié
 
 Retour au contenu précédent de la page d’accueil publique : présentation
