@@ -81,6 +81,62 @@ Le **jeton d'enrôlement doit être créé sur l'instance cible** (celle qui doi
 recevoir l'agent) : un jeton généré sur une autre instance est refusé
 (`401 unauthorized agent token`).
 
+## Connectivité réseau de Guard vers les agents
+
+Le serveur Guard doit être joignable depuis chaque agent sur l'**adresse IP de
+l'hôte**, et pas seulement depuis `127.0.0.1` :
+
+```text
+http://192.0.2.10:9015
+```
+
+L'installation par défaut utilise simplement le port publié :
+
+```bash
+docker run -d --name homelab-guard --restart unless-stopped   -p 9015:9015   ...
+```
+
+Aucun réseau Docker supplémentaire n'est requis. Le réseau `proxy` n'existe que
+sur les installations qui hébergent NPM/cloudflared : il ne faut pas le
+considérer comme obligatoire dans les scripts ou la documentation.
+
+Pour un reverse proxy sur le même hôte, deux approches sont valables :
+
+| Approche | Exemple |
+|---|---|
+| **Adresse IP de l'hôte** (par défaut, sans réseau partagé) | `http://192.0.2.10:9015` |
+| Réseau Docker partagé avec NPM/cloudflared | `http://homelab-guard:9015` |
+
+Si Guard est attaché à un réseau Docker **après** sa création :
+
+```bash
+docker network connect proxy homelab-guard
+```
+
+il faut redémarrer Guard pour que Docker recrée correctement le proxy de port :
+
+```bash
+docker restart homelab-guard
+```
+
+Symptôme sans ce redémarrage : `127.0.0.1:9015` répond, mais
+`<ip-hôte>:9015` renvoie `connection refused` et les agents restent hors ligne.
+
+### Vérification
+
+Depuis la machine qui héberge l'agent :
+
+```bash
+curl -s http://<ip-hôte>:9015/api/health
+```
+
+Depuis le serveur, sur son **IP LAN** et non `127.0.0.1` :
+
+```bash
+curl -s http://<ip-hôte>:9015/api/health
+docker port homelab-guard
+```
+
 ## L'agent se connecte mais l'UI affiche « Cannot connect to the Docker daemon »
 
 L'agent joint bien le serveur (`Connected to control plane`) mais **ne voit pas le

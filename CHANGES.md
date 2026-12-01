@@ -84,6 +84,9 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Onglet **Containers** : champ de recherche à droite des onglets, filtrage
   instantané des conteneurs sur le nom, l’image, l’état, le moteur, les réseaux,
   les ports, le nœud et les labels Guard.
+- Documentation réseau des agents : Guard doit être joignable sur l’IP de
+  l’hôte (`:9015`) ; le réseau Docker `proxy` reste optionnel et spécifique aux
+  installations NPM/cloudflared. Redémarrer Guard après un `network connect`.
 - Onglet **Podman, Docker & Swarm** renommé **Containers**.
 - Colonne **Logs & exec** : nouveau terminal interactif (`xterm.js`) dans le
   conteneur, équivalent à `docker exec -it`, pour l'hôte local et les agents

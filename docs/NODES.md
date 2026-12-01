@@ -35,6 +35,32 @@ et de tous les agents enregistrés.
 Les agents hors ligne ne contribuent pas à la liste tant qu’ils ne sont pas
 reconnectés ; leur pastille reste orange dans le sélecteur.
 
+### Agent hors ligne : vérifier l’accès au port 9015
+
+Si l’agent tourne mais apparaît hors ligne :
+
+1. vérifier que le conteneur agent est `Up` :
+   `docker ps --filter name=homelab-guard-agent` ;
+2. lire ses logs :
+   `docker logs --tail 50 homelab-guard-agent` ;
+3. si les logs indiquent `connect: connection refused` vers
+   `http://<serveur>:9015`, tester depuis la machine de l’agent :
+   `curl -s http://<ip-serveur>:9015/api/health`.
+
+Le serveur doit répondre sur son **adresse IP LAN**, pas uniquement sur
+`127.0.0.1`. L’adresse IP de l’hôte est la configuration par défaut ; le réseau
+Docker `proxy` est spécifique aux installations NPM/cloudflared et ne doit pas
+être supposé présent.
+
+Si `127.0.0.1:9015` fonctionne mais pas `<ip-lan>:9015`, redémarrer Guard :
+
+```bash
+docker restart homelab-guard
+```
+
+C’est notamment nécessaire après un `docker network connect` effectué après la
+création du conteneur.
+
 ## Renommer un agent
 
 Dans **Réglages → Docker / Podman / Swarm → Agents enregistrés** :
