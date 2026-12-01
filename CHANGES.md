@@ -1,3 +1,23 @@
+## Version 0.9.53 (2026-12-01) — Réseaux des stacks préservés
+
+### 🔌 Les stacks respectent leurs réseaux compose
+
+Le déploiement et le redéploiement d'une stack utilisaient le réseau Docker par
+défaut (`bridge`) et ignoraient la section `networks` du compose. Une mise à
+jour pouvait donc sortir les conteneurs de leurs réseaux applicatifs.
+
+- prise en charge de `networks` en forme courte et longue (alias, IPv4/IPv6) ;
+- résolution des réseaux externes (`external: true`) et des réseaux propres à
+  la stack (`<stack>_<réseau>`) ;
+- création automatique des réseaux non externes manquants, vérification des
+  réseaux externes avant de toucher aux conteneurs ;
+- le premier réseau du service redevient le réseau principal du conteneur ;
+- préparation (pull + réseaux) avant suppression de l'ancien conteneur.
+
+Le pipeline **Test & Update** individuel conservait déjà les attachements ; le
+redéploiement de stack et l'application d'un compose les conservent désormais
+aussi.
+
 ## Version 0.9.52 (2026-12-01) — Test & Update fiabilisé
 
 ### 🔄 Test & Update applique réellement la nouvelle version

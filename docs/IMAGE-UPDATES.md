@@ -59,12 +59,22 @@ Lorsqu’un conteneur appartient à une stack, la colonne **Mise à jour** affic
 aussi **Voir la stack**. Ce lien ouvre l’onglet **Stacks** avec la recherche
 préremplie sur le nom de la stack.
 
-Dans l’onglet **Stacks**, le bouton **Mettre à jour** :
+Dans l’onglet **Stacks**, le bouton **Mettre à jour** exécute le même pipeline
+que la colonne Containers, service par service :
 
-1. relit le compose et le `.env` stockés ;
-2. pull les images ;
-3. recrée les services de la stack ;
-4. demande une confirmation si la stack contient des services critiques.
+1. vérification fraîche de chaque image de la stack ;
+2. pull de la version cible ;
+3. test sandbox et non-régression ;
+4. promotion ou rollback ;
+5. réécriture du compose stocké pour conserver les nouveaux tags ;
+6. confirmation unique si la stack contient des services critiques.
+
+Les services déjà à jour sont ignorés ; les échecs et rollbacks sont listés dans
+le panneau.
+
+Le redéploiement d’une stack respecte sa section `networks` : réseaux externes
+(`external: true`), réseaux propres à la stack (`<stack>_<réseau>`) et alias de
+réseau. Le premier réseau déclaré reste le réseau principal du conteneur.
 
 ## Services critiques
 

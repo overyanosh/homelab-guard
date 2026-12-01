@@ -32,7 +32,26 @@ type ComposeService struct {
 	Volumes       []string
 	Command       []string
 	NetworkMode   string
+	Networks      []ServiceNetwork
 	Labels        map[string]string
+}
+
+// ComposeNetworkDef is a top-level network declaration.
+type ComposeNetworkDef struct {
+	Key      string
+	Name     string
+	External bool
+	Driver   string
+}
+
+// ServiceNetwork is one resolved network attachment of a service.
+type ServiceNetwork struct {
+	Name     string
+	External bool
+	Driver   string
+	Aliases  []string
+	IPv4     string
+	IPv6     string
 }
 
 // ApplyResult reports the outcome of applying a compose definition.
@@ -93,8 +112,16 @@ func substituteEnv(s string, vars map[string]string) string {
 // document, expanding ${VAR} references using vars. The service is resolved by:
 // exact key, then a matching container_name, then the only declared service.
 func ParseComposeService(doc, service string, vars map[string]string) (*ComposeService, error) {
+	return ParseComposeServiceProject(doc, service, vars, "")
+}
+
+// ParseComposeServiceProject is ParseComposeService with a compose project name.
+// Non-external networks are then resolved as <project>_<key>, matching what
+// docker compose does.
+func ParseComposeServiceProject(doc, service string, vars map[string]string, project string) (*ComposeService, error) {
 	var parsed struct {
 		Services map[string]map[string]any `yaml:"services"`
+		Networks map[string]any            `yaml:"networks"`
 	}
 	if err := yaml.Unmarshal([]byte(doc), &parsed); err != nil {
 		return nil, fmt.Errorf("invalid compose YAML: %w", err)
@@ -142,6 +169,10 @@ func ParseComposeService(doc, service string, vars map[string]string) (*ComposeS
 	svc.ContainerName = substituteEnv(strVal(rawSvc["container_name"]), vars)
 	svc.Restart = strVal(rawSvc["restart"])
 	svc.NetworkMode = strVal(rawSvc["network_mode"])
+	netDefs := parseNetworkDefs(parsed.Networks)
+	if svc.NetworkMode == "" {
+		svc.Networks = parseServiceNetworks(rawSvc["networks"], netDefs, project)
+	}
 
 	for _, p := range listVal(rawSvc["ports"]) {
 		svc.Ports = append(svc.Ports, substituteEnv(p, vars))
@@ -165,6 +196,87 @@ func ParseComposeService(doc, service string, vars map[string]string) (*ComposeS
 	}
 
 	return svc, nil
+}
+
+// parseNetworkDefs normalises the top-level networks block.
+func parseNetworkDefs(raw map[string]any) map[string]ComposeNetworkDef {
+	out := make(map[string]ComposeNetworkDef, len(raw))
+	for key, value := range raw {
+		def := ComposeNetworkDef{Key: key}
+		switch v := value.(type) {
+		case string:
+			def.Name = strings.TrimSpace(v)
+		case map[string]any:
+			def.Name = strings.TrimSpace(strVal(v["name"]))
+			def.Driver = strings.TrimSpace(strVal(v["driver"]))
+			def.External, _ = v["external"].(bool)
+		}
+		out[key] = def
+	}
+	return out
+}
+
+// resolveNetworkDef computes the runtime network name. External networks keep
+// their key (unless an explicit name is set); internal ones are prefixed with
+// the compose project name.
+func resolveNetworkDef(key string, defs map[string]ComposeNetworkDef, project string) ComposeNetworkDef {
+	def, ok := defs[key]
+	if !ok {
+		def = ComposeNetworkDef{Key: key}
+	}
+	if def.Name != "" {
+		return def
+	}
+	switch {
+	case def.External:
+		def.Name = key
+	case project != "":
+		def.Name = project + "_" + key
+	default:
+		def.Name = key
+	}
+	return def
+}
+
+// parseServiceNetworks accepts both the short list form and the long map form.
+func parseServiceNetworks(raw any, defs map[string]ComposeNetworkDef, project string) []ServiceNetwork {
+	var out []ServiceNetwork
+	switch value := raw.(type) {
+	case []any:
+		for _, item := range value {
+			key := strings.TrimSpace(strVal(item))
+			if key == "" {
+				continue
+			}
+			def := resolveNetworkDef(key, defs, project)
+			out = append(out, ServiceNetwork{
+				Name:     def.Name,
+				External: def.External,
+				Driver:   def.Driver,
+			})
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			def := resolveNetworkDef(key, defs, project)
+			sn := ServiceNetwork{
+				Name:     def.Name,
+				External: def.External,
+				Driver:   def.Driver,
+			}
+			if m, ok := value[key].(map[string]any); ok {
+				sn.Aliases = listVal(m["aliases"])
+				sn.IPv4 = strings.TrimSpace(strVal(m["ipv4_address"]))
+				sn.IPv6 = strings.TrimSpace(strVal(m["ipv6_address"]))
+			}
+			out = append(out, sn)
+		}
+	}
+	return out
 }
 
 func strVal(v any) string {
@@ -276,16 +388,21 @@ func parsePort(spec string) (nat.Port, nat.PortBinding, error) {
 // (and healthy, when a healthcheck exists); otherwise it is restored.
 func (e *Engine) ApplyCompose(ctx context.Context, containerID, service, composeDoc, dotEnv string) (*ApplyResult, error) {
 	vars := ParseDotEnv(dotEnv)
-	svc, err := ParseComposeService(composeDoc, service, vars)
-	if err != nil {
-		return nil, err
-	}
-
 	insp, err := e.docker.ContainerInspect(ctx, containerID)
 	if err != nil {
 		return nil, fmt.Errorf("inspect failed: %w", err)
 	}
 	name := strings.TrimPrefix(insp.Name, "/")
+
+	// Resolve non-external networks against the container's compose project.
+	project := ""
+	if insp.Config != nil {
+		project = strings.TrimSpace(insp.Config.Labels["com.docker.compose.project"])
+	}
+	svc, err := ParseComposeServiceProject(composeDoc, service, vars, project)
+	if err != nil {
+		return nil, err
+	}
 
 	// Never recreate the container that is serving this very request.
 	if self, err := os.Hostname(); err == nil && self != "" && strings.HasPrefix(insp.ID, self) {
@@ -308,6 +425,10 @@ func (e *Engine) ApplyCompose(ctx context.Context, containerID, service, compose
 		_ = rc.Close()
 	}
 	cancel()
+
+	if err := e.ensureServiceNetworks(ctx, svc.Networks, project); err != nil {
+		return nil, err
+	}
 
 	newCfg, newHC, netCfg, err := buildConfig(insp, svc, imageRef)
 	if err != nil {
@@ -476,6 +597,12 @@ type StackServiceResult struct {
 
 // ParseComposeServices parses every service of a compose document.
 func ParseComposeServices(doc string, vars map[string]string) ([]*ComposeService, error) {
+	return ParseComposeServicesProject(doc, vars, "")
+}
+
+// ParseComposeServicesProject parses every service and resolves non-external
+// networks against the compose project name.
+func ParseComposeServicesProject(doc string, vars map[string]string, project string) ([]*ComposeService, error) {
 	var parsed struct {
 		Services map[string]map[string]any `yaml:"services"`
 	}
@@ -493,13 +620,42 @@ func ParseComposeServices(doc string, vars map[string]string) ([]*ComposeService
 
 	out := make([]*ComposeService, 0, len(names))
 	for _, name := range names {
-		svc, err := ParseComposeService(doc, name, vars)
+		svc, err := ParseComposeServiceProject(doc, name, vars, project)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, svc)
 	}
 	return out, nil
+}
+
+// ensureServiceNetworks creates the non-external networks declared by a service
+// and verifies that external ones exist. Without this, containers created from a
+// compose document silently fall back to the default bridge network.
+func (e *Engine) ensureServiceNetworks(ctx context.Context, networks []ServiceNetwork, project string) error {
+	for _, n := range networks {
+		if _, err := e.docker.NetworkInspect(ctx, n.Name, network.InspectOptions{}); err == nil {
+			continue
+		}
+		if n.External {
+			return fmt.Errorf("external network %q not found", n.Name)
+		}
+		opts := network.CreateOptions{
+			Driver: n.Driver,
+			Labels: map[string]string{
+				"com.docker.compose.project": project,
+				"com.docker.compose.network": n.Name,
+			},
+		}
+		if _, err := e.docker.NetworkCreate(ctx, n.Name, opts); err != nil {
+			// A concurrent creation may have won the race.
+			if _, inspectErr := e.docker.NetworkInspect(ctx, n.Name, network.InspectOptions{}); inspectErr == nil {
+				continue
+			}
+			return fmt.Errorf("create network %q: %w", n.Name, err)
+		}
+	}
+	return nil
 }
 
 // DeployStack creates (or recreates) one container per service of a compose
@@ -511,7 +667,7 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 		return nil, fmt.Errorf("invalid stack name %q (allowed: letters, digits, '_', '.', '-')", stackName)
 	}
 	vars := ParseDotEnv(dotEnv)
-	services, err := ParseComposeServices(composeDoc, vars)
+	services, err := ParseComposeServicesProject(composeDoc, vars, stackName)
 	if err != nil {
 		return nil, err
 	}
@@ -547,6 +703,22 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 			continue
 		}
 
+		// Prepare the replacement before touching the running container: a pull
+		// or a missing external network must not leave the stack half-removed.
+		pullCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		if rc, err := e.docker.ImagePull(pullCtx, svc.Image, image.PullOptions{}); err == nil {
+			_, _ = io.Copy(io.Discard, rc)
+			_ = rc.Close()
+		}
+		cancel()
+
+		if err := e.ensureServiceNetworks(ctx, svc.Networks, stackName); err != nil {
+			res.Status = "failed"
+			res.Message = err.Error()
+			results = append(results, res)
+			continue
+		}
+
 		// Recreate only containers owned by this stack. Stacks deployed outside
 		// Homelab Guard only carry the native compose project label, accepted here
 		// through stackOf.
@@ -563,13 +735,6 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 		} else {
 			res.Status = "created"
 		}
-
-		pullCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-		if rc, err := e.docker.ImagePull(pullCtx, svc.Image, image.PullOptions{}); err == nil {
-			_, _ = io.Copy(io.Discard, rc)
-			_ = rc.Close()
-		}
-		cancel()
 
 		if svc.Labels == nil {
 			svc.Labels = map[string]string{}
@@ -772,7 +937,26 @@ func buildConfig(insp dockerTypes.ContainerJSON, svc *ComposeService, imageRef s
 	}
 
 	netCfg := &network.NetworkingConfig{}
-	if insp.NetworkSettings != nil && len(insp.NetworkSettings.Networks) > 0 {
+	switch {
+	case svc.NetworkMode != "":
+		// host / none / container:<id> / bridge: Docker resolves it directly.
+	case len(svc.Networks) > 0:
+		endpoints := make(map[string]*network.EndpointSettings, len(svc.Networks))
+		for _, sn := range svc.Networks {
+			ep := &network.EndpointSettings{Aliases: sn.Aliases}
+			if sn.IPv4 != "" || sn.IPv6 != "" {
+				ep.IPAMConfig = &network.EndpointIPAMConfig{
+					IPv4Address: sn.IPv4,
+					IPv6Address: sn.IPv6,
+				}
+			}
+			endpoints[sn.Name] = ep
+		}
+		hc.NetworkMode = container.NetworkMode(svc.Networks[0].Name)
+		netCfg.EndpointsConfig = endpoints
+	case insp.NetworkSettings != nil && len(insp.NetworkSettings.Networks) > 0:
+		// Recreating an existing container without an explicit networks block:
+		// keep every attachment it already had.
 		netCfg.EndpointsConfig = insp.NetworkSettings.Networks
 	}
 	return &cfg, &hc, netCfg, nil
