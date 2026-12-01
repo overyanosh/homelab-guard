@@ -22,6 +22,7 @@ import (
 
 type UpdateResult struct {
 	ContainerName string `json:"container_name"`
+	ContainerID   string `json:"container_id,omitempty"`
 	Image         string `json:"image"`
 	Updated       bool   `json:"updated"`
 	Status        string `json:"status"`
@@ -58,6 +59,13 @@ func (e *Engine) SetAIConfigProvider(provider AIConfigProvider) {
 }
 
 func (e *Engine) EvaluateAndUpgrade(ctx context.Context, containerID string, force bool) (*UpdateResult, error) {
+	return e.EvaluateAndUpgradeTo(ctx, containerID, "", force)
+}
+
+// EvaluateAndUpgradeTo can switch the container to a newer image tag before
+// running the sandbox test and promotion. An empty targetImage keeps the
+// container's current image reference.
+func (e *Engine) EvaluateAndUpgradeTo(ctx context.Context, containerID, targetImage string, force bool) (*UpdateResult, error) {
 	inspect, err := e.docker.ContainerInspect(ctx, containerID)
 	if err != nil {
 		return nil, fmt.Errorf("inspect failed: %w", err)
@@ -65,7 +73,11 @@ func (e *Engine) EvaluateAndUpgrade(ctx context.Context, containerID string, for
 
 	cfg := labels.ParseDockerLabels(inspect.Config.Labels)
 	name := strings.TrimPrefix(inspect.Name, "/")
-	imgRef := inspect.Config.Image
+	currentImage := inspect.Config.Image
+	imgRef := currentImage
+	if strings.TrimSpace(targetImage) != "" {
+		imgRef = strings.TrimSpace(targetImage)
+	}
 
 	if !cfg.Enabled && !force {
 		return &UpdateResult{ContainerName: name, Image: imgRef, Status: "ignored"}, nil
@@ -89,13 +101,16 @@ func (e *Engine) EvaluateAndUpgrade(ctx context.Context, containerID string, for
 		return nil, fmt.Errorf("new image inspect failed: %w", err)
 	}
 
-	if newImg.ID == inspect.Image && !force {
+	if newImg.ID == inspect.Image && imgRef == currentImage {
 		return &UpdateResult{ContainerName: name, Image: imgRef, Updated: false, Status: "up-to-date"}, nil
 	}
 
 	if cfg.UpdateMode == "notify" && !force {
 		return &UpdateResult{ContainerName: name, Image: imgRef, Updated: false, Status: "notify-only"}, nil
 	}
+
+	// The sandbox and the promoted container must use the requested image tag.
+	inspect.Config.Image = imgRef
 
 	sandboxName := fmt.Sprintf("%s-guard-sandbox-%d", name, time.Now().Unix())
 	sandboxID, err := e.startSandbox(ctx, inspect, sandboxName)
@@ -119,12 +134,14 @@ func (e *Engine) EvaluateAndUpgrade(ctx context.Context, containerID string, for
 		}, nil
 	}
 
-	if err := e.promoteToProduction(ctx, inspect, name); err != nil {
+	newID, err := e.promoteToProduction(ctx, inspect, name)
+	if err != nil {
 		return nil, fmt.Errorf("promotion failed: %w", err)
 	}
 
 	return &UpdateResult{
 		ContainerName: name,
+		ContainerID:   newID,
 		Image:         imgRef,
 		Updated:       true,
 		Status:        "promoted",
@@ -228,19 +245,19 @@ func (e *Engine) runRegressionTest(ctx context.Context, sandboxID, sandboxName s
 	return fmt.Errorf("regression test (%s) timed out after %s", cfg.TestStrategy, cfg.TestTimeout)
 }
 
-func (e *Engine) promoteToProduction(ctx context.Context, inspect dockerTypes.ContainerJSON, name string) error {
+func (e *Engine) promoteToProduction(ctx context.Context, inspect dockerTypes.ContainerJSON, name string) (string, error) {
 	timeout := 15
 	_ = e.docker.ContainerStop(ctx, inspect.ID, container.StopOptions{Timeout: &timeout})
 	if err := e.docker.ContainerRemove(ctx, inspect.ID, container.RemoveOptions{}); err != nil {
-		return err
+		return "", err
 	}
 
 	netCfg := &network.NetworkingConfig{EndpointsConfig: inspect.NetworkSettings.Networks}
 	created, err := e.docker.ContainerCreate(ctx, inspect.Config, inspect.HostConfig, netCfg, nil, name)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return e.docker.ContainerStart(ctx, created.ID, container.StartOptions{})
+	return created.ID, e.docker.ContainerStart(ctx, created.ID, container.StartOptions{})
 }
 
 func (e *Engine) collectContainerLogs(ctx context.Context, containerID string) string {

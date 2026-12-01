@@ -440,7 +440,8 @@ export default function App() {
   const [execTarget, setExecTarget] = useState<{ node: string; id: string; name: string } | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState<Record<string, boolean>>({});
   const [newerVersions, setNewerVersions] = useState<Set<string>>(new Set());
-  const [updateInfo, setUpdateInfo] = useState<Record<string, { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string; source_url?: string; reference_url?: string }>>({});
+  const [stackUpdating, setStackUpdating] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<Record<string, { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string; source_url?: string; reference_url?: string; target_image?: string }>>({});
 
   // Compose viewer/editor state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -711,7 +712,7 @@ export default function App() {
   };
 
   const checkForNewerVersions = async (containersToCheck: ContainerItem[] = containers, force = false) => {
-    const checks: Promise<{ id: string; hasUpdate: boolean; info: { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string; source_url?: string; reference_url?: string } }>[] = [];
+    const checks: Promise<{ id: string; hasUpdate: boolean; info: { current_tag?: string; latest_tag?: string; checked_at?: string; error?: string; source_url?: string; reference_url?: string; target_image?: string } }>[] = [];
 
     containersToCheck.forEach((c) => {
       if ((force || c.newer_version_available === undefined) && !checkingUpdates[c.id]) {
@@ -731,6 +732,7 @@ export default function App() {
                 error?: string;
                 source_url?: string;
                 reference_url?: string;
+                target_image?: string;
               };
               return {
                 id: c.id,
@@ -742,6 +744,7 @@ export default function App() {
                   error: data.error,
                   source_url: data.source_url,
                   reference_url: data.reference_url,
+                  target_image: data.target_image,
                 },
               };
             })
@@ -778,16 +781,16 @@ export default function App() {
     }
   };
 
-  const reloadCurrent = (node?: string) => {
+  const reloadCurrent = async (node?: string) => {
     if (selectedNode === 'all') {
-      loadAllContainers();
+      await loadAllContainers();
       return;
     }
     if (node && node !== 'local') {
-      loadRemoteContainers(node);
+      await loadRemoteContainers(node);
       return;
     }
-    loadDocker();
+    await loadDocker();
   };
 
   const openLogs = async (id: string, node: string = selectedNode) => {
@@ -1399,7 +1402,95 @@ export default function App() {
     reloadCurrent(node);
   };
 
-  const triggerUpgrade = async (id: string, node: string = selectedNode) => {
+  const runUpgrade = async (
+    id: string,
+    node: string,
+    targetImage?: string,
+    confirmCritical = false
+  ): Promise<{
+    container_name?: string;
+    container_id?: string;
+    image?: string;
+    status?: string;
+    updated?: boolean;
+    ai_diagnosis?: string;
+    error?: string;
+  }> => {
+    const url =
+      node === 'local'
+        ? `/api/docker/containers/${id}/upgrade?force=true`
+        : `/api/nodes/${node}/containers/${id}/upgrade?force=true`;
+    const send = (confirmed: boolean) =>
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(confirmed ? { 'X-Guard-Critical-Confirm': 'true' } : {}),
+        },
+        body: JSON.stringify({ target_image: targetImage || '' }),
+      });
+    let res = await send(confirmCritical);
+    if (res.status === 409) {
+      const payload = await res.json().catch(() => null);
+      const critical: string[] = Array.isArray(payload?.critical) ? payload.critical : [];
+      const ok =
+        critical.length > 0 &&
+        confirm(
+          t(
+            `⚠ SERVICE(S) CRITIQUE(S)\n\n${critical.join(', ')}\n\n` +
+              `Le Test & Update va recréer ces conteneurs.\n\nConfirmer ?`,
+            `⚠ CRITICAL SERVICE(S)\n\n${critical.join(', ')}\n\n` +
+              `Test & Update will recreate these containers.\n\nConfirm?`
+          )
+        );
+      if (!ok) {
+        return {
+          error: t(
+            `service(s) critique(s) protégé(s) : ${critical.join(', ') || 'confirmation requise'}`,
+            `protected critical service(s): ${critical.join(', ') || 'confirmation required'}`
+          ),
+        };
+      }
+      res = await send(true);
+    }
+    if (!res.ok) {
+      return { error: (await res.text()).trim() || `HTTP ${res.status}` };
+    }
+    return res.json();
+  };
+
+  // After a promotion the container is recreated with a new ID. Re-check the
+  // freshly installed image so Guard compares the running version (not the
+  // stale pre-update one) with the registry.
+  const refreshAfterUpgrade = async (
+    node: string,
+    previousID: string,
+    item: ContainerItem | undefined,
+    data: { container_id?: string; image?: string; status?: string; updated?: boolean }
+  ) => {
+    const newID = data.container_id || previousID;
+    setNewerVersions((prev) => {
+      const next = new Set(prev);
+      next.delete(previousID);
+      next.delete(newID);
+      return next;
+    });
+    setUpdateInfo((prev) => {
+      const next = { ...prev };
+      delete next[previousID];
+      delete next[newID];
+      return next;
+    });
+    await reloadCurrent(node);
+    if (item && (data.updated || data.status === 'promoted' || data.status === 'up-to-date')) {
+      await checkForNewerVersions(
+        [{ ...item, id: newID, image: data.image || item.image }],
+        true
+      );
+    }
+  };
+
+  const triggerUpgrade = async (id: string, node: string = selectedNode, targetImage?: string) => {
     const item = findContainer(id, node);
     const name = (item?.names[0] || id).replace(/^\//, '');
     const critical = Boolean(item?.guard?.critical);
@@ -1413,28 +1504,194 @@ export default function App() {
         'Running the Sandbox & Non-Regression pipeline...'
       )
     );
-    const url =
-      node === 'local'
-        ? `/api/docker/containers/${id}/upgrade?force=true`
-        : `/api/nodes/${node}/containers/${id}/upgrade?force=true`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: critical ? { 'X-Guard-Critical-Confirm': 'true' } : undefined,
-    });
-    const data = await res.json();
-    setStatusBanner(
-      data.status === 'rolled-back'
-        ? t(
-            `Rollback effectué sur ${data.container_name} — Diagnostic IA : ${data.ai_diagnosis}`,
-            `Rollback completed on ${data.container_name} — AI diagnosis: ${data.ai_diagnosis}`
+    try {
+      const data = await runUpgrade(id, node, targetImage, critical);
+      if (data.error) {
+        setStatusBanner(t(`Échec (${name}) : ${data.error}`, `Failed (${name}): ${data.error}`));
+        return;
+      }
+      setStatusBanner(
+        data.status === 'rolled-back'
+          ? t(
+              `Rollback effectué sur ${data.container_name} — Diagnostic IA : ${data.ai_diagnosis || ''}`,
+              `Rollback completed on ${data.container_name} — AI diagnosis: ${data.ai_diagnosis || ''}`
+            )
+          : data.status === 'up-to-date'
+            ? t(
+                `${data.container_name} est déjà à jour (${data.image}).`,
+                `${data.container_name} is already up to date (${data.image}).`
+              )
+            : t(
+                `Résultat (${data.container_name}) : ${data.status}`,
+                `Result (${data.container_name}): ${data.status}`
+              )
+      );
+      await refreshAfterUpgrade(node, id, item, data);
+    } catch (err) {
+      setStatusBanner(t(`Échec : ${String(err)}`, `Failed: ${String(err)}`));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Stack update runs the same tested pipeline container by container instead
+  // of a blind `compose up`: pull, sandbox test, promotion, then rewrite the
+  // stored compose so the new tags survive a future redeploy.
+  const updateStack = async (name: string): Promise<{ ok: boolean; message: string }> => {
+    if (stackUpdating) {
+      return { ok: false, message: t('Une mise à jour est déjà en cours.', 'An update is already running.') };
+    }
+    const stackNode = selectedNode === 'local' || isAll ? 'local' : selectedNode;
+    const pool =
+      stackNode === 'local'
+        ? isAll
+          ? allContainers.filter((c) => nodeOf(c) === 'local')
+          : containers
+        : remoteContainers;
+    const members = pool.filter((c) => (c.stack || '') === name);
+    if (members.length === 0) {
+      return { ok: false, message: t('Aucun conteneur trouvé pour cette stack.', 'No container found for this stack.') };
+    }
+    setStackUpdating(name);
+    try {
+      const planned: { item: ContainerItem; target: string }[] = [];
+      const skipped: string[] = [];
+      const problems: string[] = [];
+      const containerLabel = (c: ContainerItem) => (c.names[0] || c.id).replace(/^\//, '');
+
+      await Promise.all(
+        members.map(async (c) => {
+          try {
+            const res = await fetch('/api/docker/images/check-update?force=true', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ image_name: c.image, force: true }),
+            });
+            const data = await res.json();
+            if (data?.has_update && data?.target_image) {
+              planned.push({ item: c, target: data.target_image });
+            } else if (data?.error) {
+              problems.push(`${containerLabel(c)} : ${data.error}`);
+            } else {
+              skipped.push(containerLabel(c));
+            }
+          } catch (err) {
+            problems.push(`${containerLabel(c)} : ${String(err)}`);
+          }
+        })
+      );
+      planned.sort((a, b) => containerLabel(a.item).localeCompare(containerLabel(b.item)));
+
+      if (planned.length === 0) {
+        if (problems.length > 0) {
+          return {
+            ok: false,
+            message: t(
+              `Aucune mise à jour appliquée. ${problems.join(' ; ')}`,
+              `No update applied. ${problems.join('; ')}`
+            ),
+          };
+        }
+        return {
+          ok: true,
+          message: t(
+            `Stack « ${name} » déjà à jour (${skipped.length} conteneur(s) vérifié(s)).`,
+            `Stack “${name}” already up to date (${skipped.length} container(s) checked).`
+          ),
+        };
+      }
+
+      const critical = planned
+        .filter(({ item }) => item.guard?.critical)
+        .map(({ item }) => containerLabel(item));
+      if (critical.length > 0) {
+        const ok = confirm(
+          t(
+            `⚠ SERVICE(S) CRITIQUE(S)\n\nLa stack « ${name} » contient : ${critical.join(', ')}.\n` +
+              `La mise à jour va tester puis recréer ces conteneurs.\n\nConfirmer ?`,
+            `⚠ CRITICAL SERVICE(S)\n\nThe stack “${name}” contains: ${critical.join(', ')}.\n` +
+              `The update will test and recreate these containers.\n\nConfirm?`
           )
-        : t(
-            `Résultat (${data.container_name}) : ${data.status}`,
-            `Result (${data.container_name}): ${data.status}`
-          )
-    );
-    setLoading(false);
-    reloadCurrent(node);
+        );
+        if (!ok) {
+          return {
+            ok: false,
+            message: t(
+              `Mise à jour annulée : service(s) critique(s) protégé(s) — ${critical.join(', ')}.`,
+              `Update cancelled: protected critical service(s) — ${critical.join(', ')}.`
+            ),
+          };
+        }
+      }
+
+      setStatusBanner(
+        t(`Mise à jour de la stack « ${name} »...`, `Updating stack “${name}”...`)
+      );
+      const changed: { from: string; to: string }[] = [];
+      const failedFrom = new Set<string>();
+      for (const { item, target } of planned) {
+        const label = containerLabel(item);
+        try {
+          const data = await runUpgrade(item.id, nodeOf(item), target, critical.includes(label));
+          if (data.error) {
+            failedFrom.add(item.image);
+            problems.push(`${label} : ${data.error}`);
+          } else if (data.updated || data.status === 'promoted') {
+            changed.push({ from: item.image, to: data.image || target });
+            skipped.push(`${label} → ${data.image || target}`);
+          } else if (data.status === 'up-to-date') {
+            skipped.push(label);
+          } else if (data.status === 'rolled-back') {
+            failedFrom.add(item.image);
+            problems.push(`${label} : rollback (${data.ai_diagnosis || 'test échoué'})`);
+          } else {
+            failedFrom.add(item.image);
+            problems.push(`${label} : ${data.status || 'non mis à jour'}`);
+          }
+        } catch (err) {
+          failedFrom.add(item.image);
+          problems.push(`${label} : ${String(err)}`);
+        }
+      }
+
+      if (changed.length > 0) {
+        try {
+          const infoRes = await fetch(`${nodeBase}/stacks/${encodeURIComponent(name)}`, { cache: 'no-store' });
+          if (infoRes.ok) {
+            const info = await infoRes.json();
+            let yamlDoc = String(info.yaml || '');
+            for (const { from, to } of changed) {
+              if (from && to && from !== to) yamlDoc = yamlDoc.split(from).join(to);
+            }
+            if (yamlDoc && yamlDoc !== info.yaml) {
+              await fetch(`${nodeBase}/stacks/${encodeURIComponent(name)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ yaml: yamlDoc, env: info.env || '' }),
+              });
+            }
+          }
+        } catch {
+          problems.push(t('compose stocké non mis à jour', 'stored compose not updated'));
+        }
+      }
+
+      await reloadCurrent(stackNode === 'local' ? undefined : stackNode);
+      const updated = changed.length;
+      const summary = t(
+        `${updated} conteneur(s) mis à jour${problems.length ? `, ${problems.length} échec(s)` : ''}.`,
+        `${updated} container(s) updated${problems.length ? `, ${problems.length} failure(s)` : ''}.`
+      );
+      setStatusBanner(
+        t(`Stack « ${name} » : ${summary}`, `Stack “${name}”: ${summary}`)
+      );
+      return {
+        ok: problems.length === 0,
+        message: problems.length > 0 ? `${summary} ${problems.join(' ; ')}` : summary,
+      };
+    } finally {
+      setStackUpdating(null);
+    }
   };
 
   const generateCompose = async () => {
@@ -1796,6 +2053,8 @@ export default function App() {
                     base={nodeBase}
                     refreshKey={resourceRefresh}
                     search={containerSearch}
+                    onUpdate={updateStack}
+                    updating={stackUpdating}
                     onEdit={(stackName) => {
                       setStackEditing(stackName);
                       setStackEditorOpen(true);
@@ -2078,7 +2337,7 @@ export default function App() {
                               </button>
                               <button
                                 disabled={loading}
-                                onClick={() => triggerUpgrade(c.id, nodeOf(c))}
+                                onClick={() => triggerUpgrade(c.id, nodeOf(c), updateInfo[c.id]?.target_image)}
                                 className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-500 text-xs font-medium disabled:opacity-50 transition-colors"
                               >
                                 Test & Update

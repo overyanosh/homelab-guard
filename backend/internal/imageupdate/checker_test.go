@@ -69,3 +69,36 @@ func TestVersionPartsAndCompare(t *testing.T) {
 		t.Fatal("17 should be newer than 16")
 	}
 }
+
+func TestMatchingDigest(t *testing.T) {
+	local := []string{
+		"sha256:old",
+		"sha256:renewed",
+	}
+	if got := matchingDigest(local, "sha256:renewed"); got != "sha256:renewed" {
+		t.Fatalf("expected renewed digest, got %q", got)
+	}
+	if got := matchingDigest(local, "sha256:missing"); got != "" {
+		t.Fatalf("expected no match, got %q", got)
+	}
+	if got := matchingDigest(nil, "sha256:renewed"); got != "" {
+		t.Fatalf("expected no match on empty list, got %q", got)
+	}
+}
+
+func TestFormatTargetImage(t *testing.T) {
+	ref, err := Parse("postgres:16-alpine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := formatTargetImage(ref, "16.4-alpine"); got != "docker.io/library/postgres:16.4-alpine" {
+		t.Fatalf("unexpected target image %q", got)
+	}
+	ref, err = Parse("ghcr.io/goauthentik/server:2026.8.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := formatTargetImage(ref, "2026.9.0"); got != "ghcr.io/goauthentik/server:2026.9.0" {
+		t.Fatalf("unexpected target image %q", got)
+	}
+}

@@ -1,3 +1,34 @@
+## Version 0.9.52 (2026-12-01) — Test & Update fiabilisé
+
+### 🔄 Test & Update applique réellement la nouvelle version
+
+Le pipeline **Test & Update** teste désormais la version cible dans la sandbox
+avant de recréer le conteneur en production, au lieu de repuller le tag déjà
+installé.
+
+- comparaison des digests corrigée : un tag republié avec le même contenu
+  (plusieurs repo digests sur la même image locale) n'est plus signalé comme
+  une mise à jour ;
+- sélection des versions limitée à la même forme et au même majeur
+  (`postgres:16-alpine` reste en 16.x, pas de saut vers 17) ;
+- après promotion, Guard refait le contrôle sur l'image réellement installée et
+  invalide le cache du registre : le badge disparaît s'il n'y a plus rien à
+  faire.
+
+### 📦 Mise à jour des stacks
+
+Le bouton **Mettre à jour** de l'onglet Stacks exécute maintenant le même test
+de non-régression que la colonne Containers, conteneur par conteneur :
+
+1. contrôle frais de chaque image de la stack ;
+2. pull de la version cible ;
+3. test sandbox, puis promotion ou rollback ;
+4. réécriture du compose stocké pour conserver les nouveaux tags ;
+5. confirmation unique si la stack contient des services critiques.
+
+Le détail des échecs éventuels (rollback, image en erreur) est affiché dans le
+panneau.
+
 ## Version 0.9.51 (2026-11-29) — Proxmox via agent (WSS)
 
 ### 🌐 Connexion Proxmox portée par l'agent

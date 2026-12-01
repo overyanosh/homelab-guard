@@ -30,12 +30,13 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/criticaltypes"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
 	"github.com/overyanosh/homelab-guard/backend/internal/dockerops"
+	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.51"
+const agentVersion = "0.9.52"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -661,6 +662,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 	case "upgrade_container":
 		var req struct {
 			ContainerID     string `json:"container_id"`
+			TargetImage     string `json:"target_image"`
 			Force           bool   `json:"force"`
 			ConfirmCritical bool   `json:"confirm_critical"`
 		}
@@ -669,7 +671,22 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			respPayload = map[string]string{"error": criticalRefusal([]string{name})}
 			break
 		}
-		res, err := engine.EvaluateAndUpgrade(ctx, req.ContainerID, req.Force)
+		if req.TargetImage != "" {
+			insp, err := dockerCli.ContainerInspect(ctx, req.ContainerID)
+			if err != nil {
+				respPayload = map[string]string{"error": err.Error()}
+				break
+			}
+			currentRef, currentErr := imageupdate.Parse(insp.Config.Image)
+			targetRef, targetErr := imageupdate.Parse(req.TargetImage)
+			if currentErr != nil || targetErr != nil ||
+				currentRef.Registry != targetRef.Registry ||
+				currentRef.Repository != targetRef.Repository {
+				respPayload = map[string]string{"error": "target image must use the same repository"}
+				break
+			}
+		}
+		res, err := engine.EvaluateAndUpgradeTo(ctx, req.ContainerID, req.TargetImage, req.Force)
 		if err != nil {
 			respPayload = map[string]string{"error": err.Error()}
 		} else {

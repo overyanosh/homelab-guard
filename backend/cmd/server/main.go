@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.51"
+const appVersion = "0.9.52"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -439,8 +439,13 @@ func main() {
 				}
 			}
 		}
+		var req struct {
+			TargetImage string `json:"target_image"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
 		payload := map[string]any{
 			"container_id":     r.PathValue("cid"),
+			"target_image":     strings.TrimSpace(req.TargetImage),
 			"force":            r.URL.Query().Get("force") == "true",
 			"confirm_critical": criticalConfirmed(r),
 		}
@@ -448,6 +453,14 @@ func main() {
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
+		}
+		var result updater.UpdateResult
+		if json.Unmarshal(raw, &result) == nil {
+			// The registry check may have been a stale digest false positive:
+			// always drop the cache entry so the next check reflects the image
+			// that is actually running now.
+			imageUpdateChecker.Forget(result.Image)
+			imageUpdateChecker.Forget(req.TargetImage)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(raw)
@@ -809,17 +822,41 @@ func main() {
 
 	mux.HandleFunc("POST /api/docker/containers/{id}/upgrade", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if insp, err := dockerCli.ContainerInspect(r.Context(), id); err == nil && criticalCfg.IsCritical(insp) {
+		insp, err := dockerCli.ContainerInspect(r.Context(), id)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		if criticalCfg.IsCritical(insp) {
 			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
 				return
 			}
 		}
+		var req struct {
+			TargetImage string `json:"target_image"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		targetImage := strings.TrimSpace(req.TargetImage)
+		if targetImage != "" {
+			currentRef, currentErr := imageupdate.Parse(insp.Config.Image)
+			targetRef, targetErr := imageupdate.Parse(targetImage)
+			if currentErr != nil || targetErr != nil ||
+				currentRef.Registry != targetRef.Registry ||
+				currentRef.Repository != targetRef.Repository {
+				http.Error(w, "target image must use the same repository", http.StatusBadRequest)
+				return
+			}
+		}
 		force := r.URL.Query().Get("force") == "true"
-		result, err := updateEngine.EvaluateAndUpgrade(r.Context(), id, force)
+		result, err := updateEngine.EvaluateAndUpgradeTo(r.Context(), id, targetImage, force)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		// Always invalidate the check cache: after a pull the same tag may now
+		// resolve to the running image, and the UI must stop showing an update.
+		imageUpdateChecker.Forget(insp.Config.Image)
+		imageUpdateChecker.Forget(targetImage)
 		writeJSON(w, http.StatusOK, result)
 	})
 

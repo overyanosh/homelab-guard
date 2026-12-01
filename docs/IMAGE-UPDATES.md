@@ -15,13 +15,18 @@ décider, notamment pour les services critiques.
 Deux cas sont couverts :
 
 1. **Tag versionné** (`2026.8.7`, `1.27.3`, `16-alpine`…) :
-   - comparaison avec les tags versionnés du même suffixe ;
+   - comparaison avec les tags du même suffixe et de même forme ;
    - un tag plus récent affiche une mise à jour même si le tag courant est figé
-     dans un `.env` ou un compose.
+     dans un `.env` ou un compose ;
+   - le majeur est conservé : `postgres:16-alpine` reste proposé en `16.x`, il
+     ne saute pas vers `17-alpine` (migration manuelle).
 2. **Tag mobile** (`latest`, `stable`, `alpine`…) :
-   - comparaison du digest local avec le digest distant du même tag.
+   - comparaison du digest distant avec **tous** les digests locaux connus pour
+     l'image.
 
-Une différence de digest sur un tag versionné est également signalée.
+Une différence de digest sur un tag versionné est également signalée (tag
+republié). La comparaison porte sur l'ensemble des `RepoDigests` : un tag
+republié avec un contenu identique ne produit pas de faux positif.
 
 ## Registres pris en charge
 
@@ -74,7 +79,8 @@ La détection est **informative uniquement** :
 ## Limitations
 
 - Le calcul de version est heuristique : il compare les composants numériques
-  et conserve le suffixe (`-alpine`, `-slim`, etc.).
+  et conserve le suffixe (`-alpine`, `-slim`, etc.). Seuls les tags de même
+  forme et de même majeur sont proposés.
 - Les tags de pré-release (`-rc`, `-beta`…) ne sont pas comparés à un tag stable
   sans suffixe.
 - Les listes de tags sont paginées et limitées pour éviter les abus.

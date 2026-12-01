@@ -60,11 +60,15 @@ export function StacksPanel({
   onEdit,
   base,
   search = '',
+  onUpdate,
+  updating,
 }: {
   refreshKey: number;
   onEdit: (name: string) => void;
   base: string;
   search?: string;
+  onUpdate?: (name: string) => Promise<{ ok: boolean; message: string }>;
+  updating?: string | null;
 }) {
   const [stacks, setStacks] = useState<StackItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -260,6 +264,29 @@ export function StacksPanel({
     }
   };
 
+  const runUpdate = async (name: string) => {
+    if (!onUpdate) {
+      await update(name);
+      return;
+    }
+    setBusy(`update:${name}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await onUpdate(name);
+      if (result.ok) {
+        setNotice(result.message);
+      } else {
+        setError(result.message);
+      }
+      await load();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const query = search.trim().toLowerCase();
   const shownStacks = query
     ? stacks.filter((stack) =>
@@ -318,14 +345,23 @@ export function StacksPanel({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
-                    onClick={() => update(s.name)}
-                    disabled={busy === `update:${s.name}` || busy === s.name}
+                    onClick={() => runUpdate(s.name)}
+                    disabled={busy === `update:${s.name}` || busy === s.name || updating === s.name}
                     className="inline-flex items-center gap-1.5 rounded-md bg-orange-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed"
                     type="button"
-                    title={t('Puller les images et recréer la stack', 'Pull images and recreate the stack')}
+                    title={t(
+                      'Tester puis mettre à jour chaque conteneur de la stack',
+                      'Test then update each container of the stack'
+                    )}
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${busy === `update:${s.name}` ? 'animate-spin' : ''}`} />
-                    {busy === `update:${s.name}` ? t('Mise à jour…', 'Updating…') : t('Mettre à jour', 'Update')}
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        busy === `update:${s.name}` || updating === s.name ? 'animate-spin' : ''
+                      }`}
+                    />
+                    {busy === `update:${s.name}` || updating === s.name
+                      ? t('Mise à jour…', 'Updating…')
+                      : t('Mettre à jour', 'Update')}
                   </button>
                   <button onClick={() => onEdit(s.name)} className={ghostBtn} type="button">
                     <FileCode className="w-4 h-4" /> {t('Modifier / Redéployer', 'Edit / Redeploy')}

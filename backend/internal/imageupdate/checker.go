@@ -53,6 +53,7 @@ type Result struct {
 	RemoteDigest  string    `json:"remote_digest,omitempty"`
 	ReferenceURL  string    `json:"reference_url,omitempty"`
 	SourceURL     string    `json:"source_url,omitempty"`
+	TargetImage   string    `json:"target_image,omitempty"`
 	CheckedAt     time.Time `json:"checked_at"`
 	Error         string    `json:"error,omitempty"`
 }
@@ -125,6 +126,12 @@ func Parse(imageRef string) (Reference, error) {
 	return Reference{Registry: registry, Repository: repository, Tag: tag}, nil
 }
 
+func (c *Checker) Forget(imageRef string) {
+	c.mu.Lock()
+	delete(c.cache, imageRef)
+	c.mu.Unlock()
+}
+
 func (c *Checker) Cached(imageRef string) (Result, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -172,22 +179,33 @@ func (c *Checker) check(ctx context.Context, imageRef string, localDigests []str
 			result.Error = "local image digest unavailable"
 			return result
 		}
-		result.CurrentDigest = localDigests[0]
-		result.HasUpdate = result.CurrentDigest != remoteDigest
-		if result.HasUpdate {
-			result.LatestTag = ref.Tag
-			result.ReferenceURL = referenceURL(ref, ref.Tag)
+		// A tag can be re-published with the same image content: Docker keeps
+		// every repo digest that already resolved to the local image. Compare
+		// against the whole set, not only the first entry, otherwise the tag
+		// looks permanently outdated.
+		if match := matchingDigest(localDigests, remoteDigest); match != "" {
+			result.CurrentDigest = match
+			result.HasUpdate = false
+			return result
 		}
+		result.CurrentDigest = localDigests[0]
+		result.HasUpdate = true
+		result.LatestTag = ref.Tag
+		result.TargetImage = formatTargetImage(ref, ref.Tag)
+		result.ReferenceURL = referenceURL(ref, ref.Tag)
 		return result
 	}
 
 	currentBase, currentSuffix, _ := versionParts(ref.Tag)
-	if len(localDigests) > 0 && localDigests[0] != remoteDigest {
-		result.CurrentDigest = localDigests[0]
-		result.HasUpdate = true
-		result.LatestTag = ref.Tag
-		result.ReferenceURL = referenceURL(ref, ref.Tag)
-		return result
+	digestKnown := len(localDigests) > 0
+	digestMatch := ""
+	if digestKnown {
+		digestMatch = matchingDigest(localDigests, remoteDigest)
+		if digestMatch != "" {
+			result.CurrentDigest = digestMatch
+		} else {
+			result.CurrentDigest = localDigests[0]
+		}
 	}
 
 	tags, err := c.listTags(ctx, ref)
@@ -205,6 +223,12 @@ func (c *Checker) check(ctx context.Context, imageRef string, localDigests []str
 		if !ok || suffix != currentSuffix {
 			continue
 		}
+		// Only propose tags with the same shape and the same major version.
+		// This keeps a pinned `postgres:16-alpine` on 16.x instead of jumping
+		// to a new major release, which usually requires a manual migration.
+		if len(parts) != len(currentBase) || parts[0] != currentBase[0] {
+			continue
+		}
 		if compareVersions(parts, currentBase) <= 0 {
 			continue
 		}
@@ -216,14 +240,22 @@ func (c *Checker) check(ctx context.Context, imageRef string, localDigests []str
 	if best != "" {
 		result.HasUpdate = true
 		result.LatestTag = best
+		result.TargetImage = formatTargetImage(ref, best)
 		result.ReferenceURL = referenceURL(ref, best)
 		return result
 	}
 
-	result.HasUpdate = false
-	if len(localDigests) > 0 {
-		result.CurrentDigest = localDigests[0]
+	// No newer version tag: the tag itself may have been re-published with new
+	// content (moving tags such as `16-alpine` or a rebuilt release).
+	if digestKnown && digestMatch == "" {
+		result.HasUpdate = true
+		result.LatestTag = ref.Tag
+		result.TargetImage = formatTargetImage(ref, ref.Tag)
+		result.ReferenceURL = referenceURL(ref, ref.Tag)
+		return result
 	}
+
+	result.HasUpdate = false
 	return result
 }
 
@@ -465,4 +497,20 @@ func referenceURL(ref Reference, tag string) string {
 	default:
 		return "https://" + ref.Registry + "/" + ref.Repository
 	}
+}
+
+func matchingDigest(localDigests []string, remoteDigest string) string {
+	for _, digest := range localDigests {
+		if strings.TrimSpace(digest) == remoteDigest {
+			return remoteDigest
+		}
+	}
+	return ""
+}
+
+func formatTargetImage(ref Reference, tag string) string {
+	if ref.Registry == "registry-1.docker.io" {
+		return "docker.io/" + ref.Repository + ":" + tag
+	}
+	return ref.Registry + "/" + ref.Repository + ":" + tag
 }
