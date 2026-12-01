@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Cloud,
+  ExternalLink,
   Lock,
   Plus,
   RefreshCw,
@@ -921,7 +922,23 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   return (
                     <tr key={`${host.id}:${domain}`} className="hover:bg-[#1C1A18]/70 align-top">
                       <td className="p-3">
-                        <div className="font-medium text-stone-100">{domain}</div>
+                        {domain.includes('*') ? (
+                          <div className="font-medium text-stone-100">{domain}</div>
+                        ) : (
+                          <a
+                            href={`https://${domain}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={t(
+                              `Ouvrir https://${domain} dans un nouvel onglet`,
+                              `Open https://${domain} in a new tab`
+                            )}
+                            className="inline-flex items-center gap-1 font-medium text-stone-100 hover:text-orange-300 hover:underline"
+                          >
+                            {domain}
+                            <ExternalLink className="w-3 h-3 shrink-0 text-stone-500" />
+                          </a>
+                        )}
                         <div className="text-[11px] text-stone-500">#{host.id}</div>
                       </td>
                       <td className="p-3 font-mono text-[11px] text-stone-400">{host.forward}</td>

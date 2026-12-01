@@ -1,3 +1,11 @@
+## Version 0.9.62 (2026-12-02) — Liens des services Cloudflare
+
+Dans l’onglet **Tunnel Cloudflare**, le nom de domaine affiché dans la colonne
+**Service** est maintenant un lien vers `https://<domaine>` : il ouvre le site
+dans un nouvel onglet, avec une icône de lien externe.
+
+Les domaines joker (`*.example.com`) restent affichés en texte simple.
+
 ## Documentation (2026-12-02) — Sécurité et sauvegarde
 
 - **`docs/SECURITY.md`** : modèle de menace, durcissement de l’hôte et de
