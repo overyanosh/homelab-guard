@@ -177,7 +177,7 @@ func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider, spa http.H
 
 const homeContent = template.HTML(`
 <h1>Homelab Guard</h1>
-<p class="lede">Application auto-hébergée d’administration pour un homelab Docker et Proxmox : conteneurs, stacks multi-services, mises à jour testées, sauvegardes, nœuds distants et réseau.</p>
+<p class="lede">Console d’administration auto-hébergée pour piloter un homelab Docker et Proxmox : conteneurs, stacks, mises à jour testées, sauvegardes, nœuds distants, réseau et assistants IA.</p>
 
 <div class="actions">
   <a class="btn primary" href="/auth/login">Se connecter</a>
@@ -185,48 +185,35 @@ const homeContent = template.HTML(`
   <a class="btn" href="/terms">Conditions d’utilisation</a>
 </div>
 
-<h2>Objectif de l’application</h2>
-<p>Homelab Guard est une console d’administration destinée aux personnes qui exploitent leur propre infrastructure (serveur NAS, machine dédiée ou nœuds Proxmox). Elle rassemble dans une interface unique les tâches quotidiennes d’un homelab : déployer et suivre des conteneurs, mettre à jour des images sans casser un service, gérer plusieurs machines et surveiller les ressources. L’application ne fournit pas de contenu grand public : c’est un outil d’exploitation pour son propriétaire et les comptes qu’il autorise.</p>
-
-<h2>Fonctionnalités principales</h2>
+<h2>À quoi sert Homelab Guard ?</h2>
 <div class="grid">
   <div class="card">
     <h3>Conteneurs &amp; stacks</h3>
-    <p>Inventaire des conteneurs locaux et distants, journaux, console, édition des composes et déploiement de stacks multi-services avec leurs réseaux, volumes et variables d’environnement.</p>
+    <p>Liste des conteneurs locaux et distants, édition des composes, déploiement de stacks multi-services et gestion des réseaux, images et volumes.</p>
   </div>
   <div class="card">
     <h3>Mises à jour testées</h3>
-    <p>Détection des nouvelles versions d’images OCI, test dans une sandbox, puis promotion ou rollback. Les services critiques exigent toujours une confirmation explicite de l’opérateur.</p>
+    <p>Détection des nouvelles versions d’images, test dans une sandbox puis promotion ou rollback. Les services critiques demandent toujours une confirmation explicite.</p>
   </div>
   <div class="card">
-    <h3>Infrastructure multi-nœuds</h3>
-    <p>Agents pour les machines distantes, intégration Proxmox VE, gestion des réseaux, images, volumes, sauvegardes et espace disque.</p>
-  </div>
-  <div class="card">
-    <h3>Réseau &amp; accès</h3>
-    <p>Intégrations Cloudflare, Tailscale et reverse proxy, avec authentification unique (OIDC) et rôles administrateur/utilisateur.</p>
+    <h3>Infrastructure</h3>
+    <p>Agents multi-nœuds, Proxmox VE, Cloudflare, Tailscale, sauvegardes et espace disque, réunis dans une seule interface.</p>
   </div>
   <div class="card">
     <h3>Assistant IA</h3>
-    <p>Console d’opérations assistée par un modèle configuré par l’exploitant, avec approbation des actions d’écriture et masquage des secrets.</p>
-  </div>
-  <div class="card">
-    <h3>Auto-hébergement</h3>
-    <p>Les données restent sur l’infrastructure de l’exploitant. Aucun service public d’analyse, aucune revente de données, aucun compte tiers obligatoire.</p>
+    <p>Console d’opérations assistée, avec approbation des actions d’écriture et masquage des secrets.</p>
   </div>
 </div>
 
-<h2>Qui peut utiliser l’application ?</h2>
-<p>L’accès est <strong>privé</strong>. Il n’existe pas d’inscription publique : seuls les comptes autorisés par l’exploitant peuvent se connecter, via son fournisseur d’identité OpenID Connect. Sans session valide, un visiteur peut consulter cette page d’accueil, la politique de confidentialité et les conditions d’utilisation ; toutes les fonctions d’administration restent protégées.</p>
+<h2>Accès</h2>
+<p>Homelab Guard est une application <strong>personnelle et auto-hébergée</strong>. Il n’existe pas d’inscription publique : l’accès est réservé aux comptes autorisés par l’exploitant de l’instance, via un fournisseur d’identité OpenID Connect (SSO). Sans session valide, seules cette page d’accueil et les pages légales sont accessibles.</p>
 
-<h2>Données et vie privée</h2>
-<p>Homelab Guard traite l’identité de connexion (fournie par le fournisseur OIDC), un cookie de session, des journaux techniques et les métadonnées d’infrastructure que l’exploitant connecte. Ces données servent exclusivement à l’authentification, à l’exploitation et à la sécurité du service. Le détail des catégories, des finalités, des durées de conservation et de vos droits figure dans la <a href="/privacy">politique de confidentialité</a>.</p>
+<h2>Données &amp; vie privée</h2>
+<p>Les données restent sur l’infrastructure de l’exploitant. Aucune donnée n’est revendue et aucun outil de suivi publicitaire n’est utilisé. Le détail figure dans la <a href="/privacy">politique de confidentialité</a>.</p>
 
 <div class="en">
-  <h2>English — application purpose</h2>
-  <p><strong>Homelab Guard is a self-hosted administration console for a personal Docker and Proxmox homelab.</strong> It lets its owner deploy and monitor containers, manage multi-service stacks, test image updates in a sandbox before promotion, operate several machines and watch infrastructure resources. It is not a public consumer service and does not publish content to end users.</p>
-  <p><strong>Access.</strong> The application is private. There is no public sign-up: only accounts authorized by the instance operator can sign in through OpenID Connect. Without a valid session, visitors can read this home page, the privacy policy and the terms of use; all administrative features remain protected.</p>
-  <p><strong>Data.</strong> Homelab Guard processes the OIDC identity (subject, email, name, groups), a signed session cookie, technical logs and the infrastructure metadata the operator connects. Data is used solely for authentication, operation and security. It stays on the operator’s infrastructure and is never sold. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms of use</a>.</p>
+  <h2>English summary</h2>
+  <p>Homelab Guard is a self-hosted administration console for a personal Docker/Proxmox homelab. Access is restricted to accounts authorized by the instance operator through OpenID Connect (SSO); there is no public sign-up. Data stays on the operator’s infrastructure and is never sold. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms of use</a>.</p>
 </div>
 `)
 

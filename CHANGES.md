@@ -1,3 +1,18 @@
+## Version 0.9.59 (2026-12-01) — Accueil public simplifié
+
+Retour au contenu précédent de la page d’accueil publique : présentation
+courte, fonctionnalités, accès, résumé des données et bouton **Se connecter**.
+
+Le pied de page est conservé :
+
+```
+© 2026 Homelab Guard — logiciel auto-hébergé distribué sous licence Apache-2.0.
+Politique de confidentialité · Conditions d’utilisation · Code source
+```
+
+Les pages `/privacy` et `/terms`, le logo et la page de connexion restent
+inchangés.
+
 ## Version 0.9.58 (2026-12-01) — Conformité pour la validation de marque
 
 ### 🏠 Page d’accueil publique

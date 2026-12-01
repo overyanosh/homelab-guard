@@ -80,7 +80,7 @@ func TestPublicHomeWithoutSession(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, want := range []string{"Objectif de l’application", "Se connecter", "/privacy", "/terms"} {
+	for _, want := range []string{"À quoi sert Homelab Guard ?", "Se connecter", "/privacy", "/terms"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("home page missing %q", want)
 		}
