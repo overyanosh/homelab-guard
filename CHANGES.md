@@ -1,3 +1,18 @@
+## Documentation (2026-12-02) — Décisions d'architecture structurées
+
+- **`docs/ADR.md`** devient un index : statuts, format commun, procédure d'ajout
+  et liens vers chaque décision.
+- **`docs/adr/ADR-001-go-react-python.md`** : serveur Go, interface React et
+  worker IA Python dans un artefact unique.
+- **`docs/adr/ADR-002-ssh-bastion.md`** : bastion SSH web, coffre Ed25519 chiffré
+  et vérification TOFU des clés d'hôte.
+- **`docs/adr/ADR-003-remote-agent.md`** : agents à connexion WebSocket sortante,
+  mTLS optionnel et agent Proxmox sans socket Docker.
+- **`docs/adr/ADR-004-container-update-pipeline.md`** : pipeline de mise à jour en
+  quatre phases (récupération, bac à sable, non-régression, promotion ou retour
+  arrière).
+- README : lien vers l'index des ADR dans le tableau de documentation.
+
 ## Déploiement (2026-12-02) — Compose Docker natif
 
 - `deploy/docker-compose.yml` monte désormais `/var/run/docker.sock` et ne

@@ -70,6 +70,7 @@
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | **Feuille de route** : phases, versions cibles et objectifs (décembre 2026 → décembre 2027) | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | **Stratégie du logiciel libre** : principes, piliers, architecture technique, protocole agent, politiques et gouvernance | [`docs/STRATEGY.md`](docs/STRATEGY.md) |
+| **Décisions d'architecture (ADR)** : contexte, choix, alternatives et compromis des décisions structurantes | [`docs/ADR.md`](docs/ADR.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Étiquettes `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
 | Système de design (Vigilance industrielle) et thèmes jour/nuit/système | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
