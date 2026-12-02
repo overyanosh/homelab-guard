@@ -102,6 +102,7 @@
 
 ## Documents liés
 
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — architecture actuelle et cible.
 - [`STRATEGY.md`](STRATEGY.md) — positionnement et principes fondateurs.
 - [`BRANCHES.md`](BRANCHES.md) — branches, versionnement et publication.
 - [`SECURITY.md`](SECURITY.md) — durcissement et réponse à incident.

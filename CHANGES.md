@@ -1,3 +1,20 @@
+## Documentation (2026-12-02) — Architecture réelle et limites de sécurité
+
+- Nouveau **`docs/ARCHITECTURE.md`** : architecture actuelle vs cible,
+  fonctionnalités livrées vs prévues, et quatre diagrammes Mermaid (vue générale,
+  sécurité et flux réseau, cycle de vie des agents, cycle de mise à jour).
+- **`docs/SECURITY.md`** : niveaux de retour arrière (conteneur, données, stack),
+  risque du premier contact SSH, conditions du pré-épinglage TOFU et quatre
+  niveaux de sauvegarde (cohérente, chiffrée, hors site, restauration testée).
+- **`docs/SSH-BASTION.md`** : scénario de risque du premier contact, conditions
+  d'utilisation de l'empreinte pré-épinglée et procédure en cas de changement
+  de clé d'hôte.
+- **`docs/BACKUP-RESTORE.md`** : quatre niveaux de sauvegarde, chiffrement et
+  copie hors site, restauration selon le mode de déploiement (Docker Compose
+  uid 10001, Docker root hérité, Podman rootless) et distinction explicite entre
+  retour arrière conteneur, données et stack.
+- README et documents liés : lien vers l'architecture.
+
 ## Documentation (2026-12-02) — Décisions d'architecture structurées
 
 - **`docs/ADR.md`** devient un index : statuts, format commun, procédure d'ajout

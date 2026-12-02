@@ -10,7 +10,8 @@ Il complète :
   en lecture seule ;
 - [`OIDC.md`](OIDC.md) — authentification, rôles admin/user ;
 - [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md) — agents distants ;
-- [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) — sauvegarde et restauration.
+- [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) — sauvegarde et restauration ;
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — flux réseau et composants.
 
 > **Principe directeur.** Le socket Docker donne un pouvoir équivalent à
 > `root` sur l’hôte. Toute personne qui accède à l’interface Guard, à un agent
@@ -164,6 +165,21 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
 - sauvegarder avant toute mise à jour ;
 - épingler les images critiques par digest quand c’est possible.
 
+#### Trois niveaux de retour arrière à ne pas confondre
+
+| Niveau | Ce qui est restauré | Ce qui ne l’est pas |
+|---|---|---|
+| **Retour arrière du conteneur** | L’image et la configuration précédentes ; le bac à sable est supprimé si le test échoue. | Les données, les volumes, le schéma de base et les migrations déjà appliquées. |
+| **Retour arrière des données** | Les volumes ou la base applicative restaurés depuis une sauvegarde cohérente. | L’image, le compose et les secrets, qui doivent être cohérents avec ces données. |
+| **Restauration complète de la stack** | Compose, `.env`, images, volumes, réseaux et secrets dans un ordre maîtrisé. | Rien n’est garanti sans sauvegarde testée et version d’image identifiée. |
+
+> **Attention.** Un retour arrière de conteneur ne garantit **pas** la
+> compatibilité des données avec l’ancienne version de l’application. Une
+> migration de schéma ou une écriture déjà effectuée peut rendre l’ancienne image
+> inutilisable. Pour les services avec état, sauvegarder les volumes avant la
+> mise à jour et documenter la procédure de restauration. Voir
+> [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+
 ### 4.5 Agents distants
 
 - le jeton d’enrôlement est un secret : ne pas le committer ;
@@ -175,6 +191,27 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
 - en cas de perte d’un nœud, révoquer/renouveler son jeton.
 
 Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
+
+### 4.6 Bastion SSH et vérification TOFU
+
+Le bastion utilise un modèle **Trust On First Use** : à la première connexion,
+la clé d’hôte présentée est mémorisée après une authentification réussie. Cette
+première connexion est donc **vulnérable à une interception** si un attaquant
+est déjà positionné entre Guard et la cible.
+
+- pour un hôte sensible, **pré-épingler** l’empreinte `SHA256:...` attendue dès
+  la création de l’hôte ;
+- obtenir cette empreinte **hors bande** (console du fournisseur, `ssh-keygen -lf`
+  sur la machine, `known_hosts` existant), jamais via la connexion que l’on
+  cherche à sécuriser ;
+- vérifier l’empreinte **avant** la première connexion ; une fois la clé
+  mémorisée, toute différence est refusée (*fail-closed*) ;
+- en cas de message `host key mismatch`, ne pas réinitialiser à l’aveugle :
+  comparer les deux empreintes, vérifier la cause (réinstallation, rotation,
+  changement d’hôte) puis utiliser « Oublier la clé » seulement après
+  confirmation.
+
+Voir [`SSH-BASTION.md`](SSH-BASTION.md).
 
 ---
 
@@ -239,11 +276,25 @@ Voir [`CLOUDFLARE.md`](CLOUDFLARE.md) et [`TAILSCALE.md`](TAILSCALE.md).
 ## 9. Sauvegarde
 
 La base de Guard contient les définitions des stacks gérées : composes, `.env`,
-réglages, nœuds, hôtes SSH. Sauvegarder `homelab-guard-data` sauvegarde donc la
-configuration déployée — mais pas les volumes de données ni `MASTER_KEY`.
+réglages, nœuds, hôtes SSH. Sauvegarder le volume de données (volume nommé
+`homelab-guard-data` ou bind mount `../data`) sauvegarde donc la configuration
+déployée — mais pas les volumes de données applicatifs ni `MASTER_KEY`.
 
-Procédure complète, commandes et ordre de restauration :
-[`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+Une sauvegarde n’est réellement utile que si elle réunit quatre propriétés
+distinctes :
+
+| Niveau | Définition | Point de contrôle | Limite |
+|---|---|---|---|
+| **Cohérente** | Copie obtenue à froid ou via l’API SQLite `.backup`, WAL/SHM inclus. | `pragma integrity_check` → `ok`. | Une copie du seul `.db` pendant l’écriture peut être incomplète. |
+| **Chiffrée** | Archive protégée par `age`, `gpg` ou `openssl`, clé conservée séparément. | Déchiffrement testé avec la clé d’archive. | La perte de la clé rend l’archive inutilisable. |
+| **Hors site** | Copie sur un autre support et un autre site (règle 3-2-1). | Restauration depuis la copie hors site. | Un instantané local ne protège ni du vol ni de l’incendie. |
+| **Restauration testée** | Procédure rejouée sur une VM ou un hôte de secours. | Base, stacks, agents, SSH et application exposée vérifiés. | Une sauvegarde jamais restaurée n’est qu’une hypothèse. |
+
+> **Sauvegarder n’est pas restaurer.** Tant que la restauration n’a pas été
+> exécutée sur un environnement de test, la sauvegarde reste non validée.
+
+Procédure complète, commandes, propriétaires de fichiers et ordre de
+restauration : [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
 
 ---
 
@@ -272,8 +323,10 @@ Procédure complète, commandes et ordre de restauration :
 - [ ] `cap_drop: ALL` + `no-new-privileges` sur les services
 - [ ] Services critiques marqués `guard.critical`
 - [ ] Images critiques épinglées/testées, sauvegarde avant mise à jour
+- [ ] Retour arrière conteneur, données et stack documenté et testé
+- [ ] Hôtes SSH sensibles pré-épinglés avec une empreinte vérifiée hors bande
 - [ ] `.env` en `0600`, hors Git
 - [ ] Agents : tokens protégés, réseau privé, moindre privilège
-- [ ] Sauvegarde Guard + volumes + `MASTER_KEY`, test de restauration
+- [ ] Sauvegarde cohérente, chiffrée et hors site ; restauration testée
 - [ ] Journaux et alertes surveillés
 - [ ] Procédure d’incident connue

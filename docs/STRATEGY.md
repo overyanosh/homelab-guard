@@ -12,6 +12,10 @@
 
 **Une seule plateforme, quatre responsabilités.**
 
+> Ce document décrit l'**architecture cible** et la direction du projet. L'état
+> réellement implémenté, les diagrammes et les écarts sont décrits dans
+> [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
 ---
 
 ## Positionnement
@@ -409,6 +413,7 @@ Ces références sont citées comme sources d'inspiration, pas comme dépendance
 
 ## Documents liés
 
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — architecture actuelle, cible et diagrammes.
 - [`ROADMAP.md`](ROADMAP.md) — phases et jalons 2026-2027.
 - [`AI.md`](AI.md) — agent IA, points de terminaison et modèles.
 - [`SECURITY.md`](SECURITY.md) — durcissement et réponse à incident.

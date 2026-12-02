@@ -50,6 +50,7 @@ Chaque décision suit la structure suivante :
 
 ## Documents liés
 
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — architecture actuelle, cible et diagrammes.
 - [`STRATEGY.md`](STRATEGY.md) — vision, principes et architecture cible.
 - [`SECURITY.md`](SECURITY.md) — modèle de menace et durcissement.
 - [`SSH-BASTION.md`](SSH-BASTION.md) — fonctionnement du bastion.
