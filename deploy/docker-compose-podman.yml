@@ -1,3 +1,6 @@
+# Rootless Podman deployment.
+# For Docker Engine use docker-compose.yml.
+
 services:
   homelab-guard:
     build:
@@ -25,11 +28,11 @@ services:
       guard.backup.pre-update: "false"
       homepage.group: "Utilitaires"
       homepage.name: "Homelab Guard"
-      homepage.href: "https://guard.lebas.me"
-      homepage.description: "Gestion et supervision du NAS (SSO)"
-      homepage.icon: "https://guard.lebas.me/logo-robot.png"
+      homepage.href: "${GUARD_PUBLIC_URL:-http://localhost:9015}"
+      homepage.description: "Administration et supervision de l'infrastructure"
+      homepage.icon: "${GUARD_PUBLIC_URL:-http://localhost:9015}/logo-robot.png"
     environment:
-      - TZ=Europe/Paris
+      - TZ=${TZ:-Europe/Paris}
       - MASTER_KEY=${MASTER_KEY}
       - GUARD_DEPLOY_HEALTH_GRACE=${GUARD_DEPLOY_HEALTH_GRACE:-10s}
       # Optional OIDC login gate — leave unset to disable authentication:
