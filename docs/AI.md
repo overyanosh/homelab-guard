@@ -1,26 +1,26 @@
-# Agent IA Ops
+# Agent IA d'opérations
 
 L'agent IA de Guard génère des stacks `docker-compose.yml` et diagnostique les
-régressions de mise à jour. Il utilise un ou plusieurs endpoints
-**OpenAI-compatibles**, configurés directement dans Guard.
+régressions de mise à jour. Il utilise un ou plusieurs points de terminaison
+**compatibles OpenAI**, configurés directement dans Guard.
 
-## Gérer les endpoints
+## Gérer les points de terminaison
 
-Dans **Réglages → Agent IA & Ops** :
+Dans **Réglages → Agent IA et opérations** :
 
-- ajouter plusieurs endpoints ;
+- ajouter plusieurs points de terminaison ;
 - choisir un nom, une URL de base, un chemin de modèles et un modèle par défaut ;
-- stocker une clé API chiffrée par endpoint ;
+- stocker une clé API chiffrée par point de terminaison ;
 - récupérer la liste des modèles disponibles ;
 - filtrer et trier (A→Z) la liste des modèles — utile pour OpenRouter et ses
   450+ modèles ;
-- définir l'endpoint et le modèle par défaut ;
-- activer, désactiver ou supprimer un endpoint.
+- définir le point de terminaison et le modèle par défaut ;
+- activer, désactiver ou supprimer un point de terminaison.
 
 La configuration est enregistrée en base et s'applique immédiatement : aucun
 redémarrage du conteneur n'est nécessaire.
 
-### Exemples d'endpoints
+### Exemples de points de terminaison
 
 | Service | URL de base | Chemin modèles |
 |---|---|---|
@@ -34,22 +34,22 @@ L'URL de base doit être celle utilisée par le client OpenAI : Guard envoie
 ensuite les générations vers `<base_url>/chat/completions`.
 
 Le bouton **Récupérer les modèles** appelle `<base_url><models_path>` avec la
-clé API de l'endpoint. La liste est mise en cache et proposée dans l'onglet IA.
+clé API du point de terminaison. La liste est mise en cache et proposée dans l'onglet IA.
 
 Dans les réglages, la liste des modèles est **triée alphabétiquement** et
 dispose d'un **champ de recherche instantané** (compteur filtrés/total, liste
 scrollable). Le champ « Modèle par défaut » reste éditable pour saisir un
 identifiant absent de la liste.
 
-## Onglet Agent IA Ops
+## Onglet Agent IA d'opérations
 
-L'onglet **Agent IA Ops** contient deux vues :
+L'onglet **Agent IA et opérations** contient deux vues :
 
 - **Console** : harnais conversationnel pour interroger et modifier Guard ;
 - **Générateur Compose** : génération de `docker-compose.yml` et de labels
   `guard.*`.
 
-Les deux vues utilisent l'endpoint et le modèle sélectionnés.
+Les deux vues utilisent le point de terminaison et le modèle sélectionnés.
 
 ### Console Guard
 
@@ -71,15 +71,15 @@ approuve. Voir le [README — Mode sans OIDC](../README.md) et
 
 | Outil | Action | Arguments |
 |---|---|---|
-| `guard_snapshot` | Résumé global : nœuds, conteneurs, clusters Proxmox, profils WARP, appareils Tailscale, hôtes SSH, endpoints IA | — |
+| `guard_snapshot` | Résumé global : nœuds, conteneurs, clusters Proxmox, profils WARP, appareils Tailscale, hôtes SSH, points de terminaison IA | — |
 | `list_nodes` | Lister les nœuds locaux et agents | — |
 | `list_containers` | Lister les conteneurs et leur état | `node` optionnel : `local`, nom ou id |
 | `list_proxmox_clusters` | Lister les clusters Proxmox configurés, sans secret | — |
-| `list_warp_profiles` | Lister les profils WARP, split tunnel et fallback DNS | — |
+| `list_warp_profiles` | Lister les profils WARP, tunnel sélectif et DNS de secours | — |
 | `list_tailscale_devices` | Lister les appareils, IP, routes, état et expiration | — |
 | `list_tailscale_keys` | Lister les clés d'authentification Tailscale, sans secret | — |
 | `list_ssh_hosts` | Lister les hôtes SSH, sans clé privée | — |
-| `list_ai_endpoints` | Lister les endpoints IA, modèles en cache, endpoint par défaut et présence d'une clé | — |
+| `list_ai_endpoints` | Lister les points de terminaison IA, modèles en cache, point de terminaison par défaut et présence d'une clé | — |
 
 ### Écriture, avec approbation
 
@@ -89,9 +89,9 @@ approuve. Voir le [README — Mode sans OIDC](../README.md) et
 | `container_action` | Démarrer, arrêter, redémarrer, suspendre ou reprendre un conteneur | `container`, `action`, `node` optionnel |
 | `update_warp_profile` | Modifier un profil WARP | `profile_id`, `enabled`, `include`, `exclude`, `fallback_domains` |
 | `tailscale_action` | Gérer un appareil Tailscale | `device_id`, `action`, `routes` |
-| `save_ai_endpoint` | Créer ou modifier un endpoint IA | `id` optionnel, `name`, `base_url`, `models_path`, `default_model`, `api_key`, `clear_api_key`, `enabled` |
-| `delete_ai_endpoint` | Supprimer un endpoint IA | `id` |
-| `set_default_ai_endpoint` | Définir l'endpoint IA par défaut | `endpoint_id`, `model` optionnel |
+| `save_ai_endpoint` | Créer ou modifier un point de terminaison IA | `id` optionnel, `name`, `base_url`, `models_path`, `default_model`, `api_key`, `clear_api_key`, `enabled` |
+| `delete_ai_endpoint` | Supprimer un point de terminaison IA | `id` |
+| `set_default_ai_endpoint` | Définir le point de terminaison IA par défaut | `endpoint_id`, `model` optionnel |
 
 #### Conteneurs
 
@@ -101,7 +101,7 @@ L'agent peut :
 - démarrer, arrêter, redémarrer, suspendre et reprendre un conteneur ;
 - cibler le nœud local ou un agent Docker.
 
-Il **ne peut pas** ouvrir de terminal, lire les logs, éditer un compose ou
+Il **ne peut pas** ouvrir de terminal, lire les journaux, éditer un compose ou
 déployer une stack.
 
 #### WARP
@@ -111,7 +111,7 @@ L'agent peut :
 - lire les profils WARP ;
 - activer/désactiver un profil ;
 - modifier les réseaux **include** ou **exclude** ;
-- modifier les fallback DNS.
+- modifier les DNS de secours.
 
 Les listes `include` et `exclude` sont mutuellement exclusives. Guard vide la
 liste opposée avant de changer de mode.
@@ -131,21 +131,21 @@ Tailscale.
 #### Proxmox
 
 L'agent peut lister les clusters Proxmox configurés. Il **ne peut pas** démarrer,
-arrêter, cloner ou supprimer une VM/LXC, ni prendre un snapshot.
+arrêter, cloner ou supprimer une VM/LXC, ni prendre un instantané.
 
 #### SSH
 
 L'agent peut lister les hôtes du bastion. Il **ne peut pas** créer un hôte,
 régénérer une clé ou ouvrir une session SSH depuis la console.
 
-#### Endpoints IA
+#### Points de terminaison IA
 
 L'agent peut :
 
-- lister les endpoints ;
-- créer ou modifier un endpoint ;
-- supprimer un endpoint ;
-- définir l'endpoint et le modèle par défaut.
+- lister les points de terminaison ;
+- créer ou modifier un point de terminaison ;
+- supprimer un point de terminaison ;
+- définir le point de terminaison et le modèle par défaut.
 
 La récupération des modèles disponibles reste une action explicite des
 réglages : l'agent utilise les modèles déjà en cache.
@@ -181,43 +181,43 @@ Ajoute 192.0.2.0/24 aux réseaux inclus du profil WARP actif.
 Autorise la route 192.0.2.0/24 sur l'appareil Tailscale node-b.
 Désactive l'expiration de clé de node-b.
 Renomme le nœud « node-b » en « node-c ».
-Définis l'endpoint LiteLLM comme endpoint IA par défaut.
+Définis le point de terminaison LiteLLM comme point de terminaison IA par défaut.
 ```
 
-Pour les endpoints IA, évitez de saisir une clé API dans le chat : créez
-l'endpoint sans clé, puis renseignez la clé dans **Réglages → Agent IA & Ops**.
+Pour les points de terminaison IA, évitez de saisir une clé API dans le chat : créez
+le point de terminaison sans clé, puis renseignez la clé dans **Réglages → Agent IA et opérations**.
 Le fournisseur du modèle pourrait voir les arguments envoyés.
 
 ## Actions non couvertes
 
 La console ne remplace pas encore l'interface complète pour :
 
-- les logs et le terminal `exec` ;
+- les journaux et le terminal `exec` ;
 - l'édition et le déploiement de composes/stacks ;
-- les actions VM/LXC Proxmox et les snapshots ;
+- les actions VM/LXC Proxmox et les instantanés ;
 - les proxy hosts NPM et les publications Cloudflare ;
-- les access lists NPM et les politiques Cloudflare Access/Gateway ;
+- les listes d’accès NPM et les politiques Cloudflare Access/Gateway ;
 - la création/révocation de clés Tailscale et l'édition d'ACL ;
 - la création d'hôtes SSH et la rotation de clés ;
 - les types critiques, les réglages OIDC et les secrets bruts.
 
 ## Diagnostic de régression
 
-Le diagnostic automatique après un Test & Update utilise l'endpoint et le
-modèle **par défaut**. Le backend transmet l'URL, la clé et le modèle au worker
+Le diagnostic automatique après un test et une mise à jour utilise le point de terminaison et le
+modèle **par défaut**. Le serveur transmet l'URL, la clé et le modèle au worker
 au moment de la requête.
 
-## Bootstrap par variables d'environnement
+## Amorçage par variables d'environnement
 
 Les variables `AI_BASE_URL`, `AI_API_KEY` et `AI_MODEL` ne servent plus qu'à
-créer un endpoint initial au premier démarrage. Une fois l'endpoint créé depuis
+créer un point de terminaison initial au premier démarrage. Une fois le point de terminaison créé depuis
 l'interface, la configuration en base est la source de vérité.
 
 ## Sécurité
 
 - Les clés API sont stockées chiffrées avec la `MASTER_KEY`.
-- Les endpoints ne sont jamais renvoyés avec leur clé API.
-- La gestion des endpoints est réservée aux administrateurs OIDC lorsque
+- Les points de terminaison ne sont jamais renvoyés avec leur clé API.
+- La gestion des points de terminaison est réservée aux administrateurs OIDC lorsque
   l'authentification est active.
-- Utilisez un endpoint interne ou un reverse proxy TLS pour éviter de transmettre
+- Utilisez un point de terminaison interne ou un proxy inverse TLS pour éviter de transmettre
   les clés en clair sur le réseau.

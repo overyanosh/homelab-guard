@@ -26,16 +26,16 @@ curl -fsS http://127.0.0.1:9015/api/health
 
 | Symptôme | Diagnostic | Cause probable | Résolution |
 |---|---|---|---|
-| Interface inaccessible | `docker compose ps`, logs, `curl /api/health` | conteneur arrêté, port occupé, Compose incorrect | [§1](#1-interface-inaccessible) |
+| Interface inaccessible | `docker compose ps`, journaux, `curl /api/health` | conteneur arrêté, port occupé, Compose incorrect | [§1](#1-interface-inaccessible) |
 | Docker/Podman inaccessible | montage du socket, `docker info` | socket non monté, mauvais fichier Compose, permissions | [§2](#2-dockerpodman-inaccessible) |
 | Compose incomplet | source `generated` | `GUARD_HOST_ROOT` absent, montage non ro, non-admin OIDC | [§3](#3-compose-incomplet-ou-source-generated) |
-| Agent hors ligne | logs agent, WSS, URL/token | URL Guard, jeton, réseau, agent arrêté | [§4](#4-agent-hors-ligne) |
-| Proxmox indisponible | état agent, API PVE, token | WSS, URL/token PVE, TLS, permissions | [§5](#5-proxmox-indisponible) |
+| Agent hors ligne | journaux agent, WSS, URL/jeton | URL Guard, jeton, réseau, agent arrêté | [§4](#4-agent-hors-ligne) |
+| Proxmox indisponible | état agent, API PVE, jeton | WSS, URL/jeton PVE, TLS, permissions | [§5](#5-proxmox-indisponible) |
 | SSH refusé | empreinte de clé, `authorized_keys` | changement de clé hôte, clé absente, réseau | [§6](#6-ssh-refusé) |
-| OIDC/SSO en échec | logs, callback, issuer | redirect URI, secret, scope `groups`, grant types | [§7](#7-oidcsso-en-échec) |
+| OIDC/SSO en échec | journaux, callback, issuer | redirect URI, secret, scope `groups`, grant types | [§7](#7-oidcsso-en-échec) |
 | HTTPS/Cloudflare en échec | tunnel, DNS, NPM, WebSocket | ingress, DNS, timeouts, Access | [§8](#8-httpscloudflarewebsocket) |
-| IA indisponible | worker, `/models`, clé API | endpoint, clé, réseau, modèle | [§9](#9-ia-indisponible) |
-| `MASTER_KEY` ou données | logs, `.env`, `../data` | clé perdue/changée, permissions, disque | [§10](#10-master_key-données-et-sqlite) |
+| IA indisponible | worker, `/models`, clé API | point de terminaison, clé, réseau, modèle | [§9](#9-ia-indisponible) |
+| `MASTER_KEY` ou données | journaux, `.env`, `../data` | clé perdue/changée, permissions, disque | [§10](#10-master_key-données-et-sqlite) |
 
 ---
 
@@ -61,7 +61,7 @@ ss -ltnp | grep 9015
 - répertoire `../data` non accessible en écriture ;
 - reverse proxy qui ne joint pas `homelab-guard:9015` ou WebSocket désactivé.
 
-**Résolution :** corriger la cause dans les logs, puis
+**Résolution :** corriger la cause dans les journaux, puis
 `docker compose up -d` (ou `podman compose -f docker-compose-podman.yml up -d`).
 Voir [`INSTALLATION.md`](INSTALLATION.md).
 
@@ -171,10 +171,10 @@ curl -k https://<pve>:8006/api2/json/version
 Vérifier le Token ID, les permissions du token, l'URL `GUARD_PROXMOX_URL`, le
 TLS (`GUARD_PROXMOX_INSECURE_TLS`) et l'état de l'agent dans Guard.
 
-**Causes probables :** agent hors ligne, URL/port 8006 incorrects, token sans
+**Causes probables :** agent hors ligne, URL/port 8006 incorrects, jeton sans
 droits, certificat auto-signé sans option TLS, WSS bloqué.
 
-**Résolution :** corriger l'agent, le token ou le TLS. Voir
+**Résolution :** corriger l'agent, le jeton ou le TLS. Voir
 [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md).
 
 ---
@@ -209,7 +209,7 @@ grant_type`, retour à la page de connexion.
 
 **Diagnostic :**
 
-- logs Guard : `docker compose logs -f homelab-guard` ;
+- journaux Guard : `docker compose logs -f homelab-guard` ;
 - vérifier `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` ;
 - vérifier que `OIDC_REDIRECT_URL` correspond exactement au callback déclaré
   dans l'IdP ;
@@ -243,13 +243,13 @@ Cloudflare qui ne répond pas.
 
 ## 9. IA indisponible
 
-**Symptômes :** worker hors ligne, « models endpoint returned HTTP … », aucun
+**Symptômes :** worker hors ligne, « models point de terminaison returned HTTP … », aucun
 modèle dans les réglages, génération en échec.
 
 **Diagnostic :**
 
 - vérifier l'état du worker dans **Réglages → IA** ;
-- tester l'endpoint depuis Guard :
+- tester le point de terminaison depuis Guard :
   ```bash
   curl -fsS http://<endpoint>/models
   ```
@@ -258,7 +258,7 @@ modèle dans les réglages, génération en échec.
   (`host.docker.internal` pour Docker, `host.containers.internal` pour Podman) ;
 - vérifier que le modèle sélectionné existe dans la liste.
 
-**Résolution :** corriger l'endpoint ou la clé, puis **Récupérer les modèles**
+**Résolution :** corriger le point de terminaison ou la clé, puis **Récupérer les modèles**
 et sélectionner le modèle avec le filtre. Voir [`AI.md`](AI.md).
 
 ---
@@ -277,7 +277,7 @@ restauration incomplète.
   docker compose exec homelab-guard id
   ```
 - vérifier l'espace disque : `df -h` ;
-- consulter les logs et les fichiers `*.db-wal` / `*.db-shm`.
+- consulter les journaux et les fichiers `*.db-wal` / `*.db-shm`.
 
 **Causes probables :** clé perdue/changée, répertoire non inscriptible (uid
 10001 pour Docker), disque plein, sauvegarde restaurée sans la bonne clé.
@@ -293,7 +293,7 @@ les permissions ; libérer de l'espace. Voir
 Pour un rapport utile, joindre :
 
 - version de Guard (`/api/version`), mode d'installation (Docker/Podman) ;
-- versions `docker version` ou `podman version`, OS et architecture ;
-- logs Guard et, le cas échéant, logs de l'agent ;
+- versions `docker version` ou `podman version`, système d'exploitation et architecture ;
+- journaux Guard et, le cas échéant, journaux de l'agent ;
 - symptôme, heure et étapes de reproduction ;
 - résultat de [`COMPATIBILITY.md`](COMPATIBILITY.md) pour votre environnement.

@@ -18,7 +18,7 @@ successivement :
 | # | Source | Condition | Résultat |
 |---|--------|-----------|----------|
 | 1 | **Définition enregistrée** | Le compose a été créé/édité depuis Homelab Guard (table SQLite) | `source: stored` — fichier + `.env` exacts |
-| 2 | **Fichiers d'origine** | Labels `com.docker.compose.project.*`, chemin lisible (montage `GUARD_HOST_ROOT`) **et session OIDC admin** | `source: filesystem` — `docker-compose.yml` + `.env` réels |
+| 2 | **Fichiers d'origine** | Étiquettes `com.docker.compose.project.*`, chemin lisible (montage `GUARD_HOST_ROOT`) **et session OIDC admin** | `source: filesystem` — `docker-compose.yml` + `.env` réels |
 | 3 | **Reconstruction** | Aucune des deux sources précédentes | `source: generated` — compose reconstruit depuis les conteneurs |
 
 > **Accès conditionné au rôle.** La source 2 n'est utilisée que pour un

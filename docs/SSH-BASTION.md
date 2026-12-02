@@ -1,4 +1,4 @@
-# Bastion SSH Zero-Trust
+# Bastion SSH zéro confiance
 
 Le bastion SSH de Homelab Guard permet d'ouvrir un terminal Linux dans le
 navigateur, sans exposer de mot de passe ni de clé privée au poste client.
@@ -44,21 +44,21 @@ c'est Homelab Guard qui se connecte au SSH de la cible. Il faut donc :
 Exemple avec nginx-proxy-manager : upstream `homelab-guard:9015`, WebSockets
 activés, timeouts suffisamment longs pour les sessions interactives.
 
-## Réafficher une clé publique (admin uniquement)
+## Réafficher une clé publique (administrateur uniquement)
 
 L'interface ne renvoie plus les clés publiques dans la liste générale des hôtes.
 Un bouton **« Clé publique »** est disponible sur chaque hôte, uniquement pour un
 administrateur OIDC :
 
-- endpoint `GET /api/ssh/hosts/{id}/public-key` ;
+- point de terminaison `GET /api/ssh/hosts/{id}/public-key` ;
 - réponse : clé complète + empreinte `SHA256:...` ;
 - modale avec **Copier** et **Télécharger `<nom>.pub`**.
 
-Sans OIDC, il n'existe pas d'identité admin : l'endpoint répond `403` et le
+Sans OIDC, il n'existe pas d'identité admin : le point de terminaison répond `403` et le
 bouton n'est pas affiché.
 
 > Sans OIDC, l'interface elle-même n'est pas authentifiée : cette restriction
-> ne protège que l'endpoint. Voir le [README — Mode sans OIDC](../README.md).
+> ne protège que le point de terminaison. Voir le [README — Mode sans OIDC](../README.md).
 
 ## Vérification de la clé d'hôte (TOFU)
 

@@ -178,7 +178,7 @@ sudo docker run -d --name homelab-guard-agent --restart unless-stopped \
   ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
 
-L'agent doit loguer `Docker API reachable (unix:///var/run/docker.sock)`
+L'agent doit journaliser `Docker API reachable (unix:///var/run/docker.sock)`
 (version 0.9.20+). Sinon il indique précisément s'il manque le montage ou les
 droits.
 
@@ -186,11 +186,11 @@ droits.
 
 | Action | Disponible |
 |---|---|
-| Lister les conteneurs (runtime, réseaux, ports) | ✅ |
+| Lister les conteneurs (exécution, réseaux, ports) | ✅ |
 | Démarrer / arrêter / redémarrer / suspendre / reprendre | ✅ (0.9.21+) |
-| Voir les logs | ✅ (0.9.21+) |
+| Voir les journaux | ✅ (0.9.21+) |
 | Supprimer un conteneur | ✅ (0.9.21+) |
-| Test & Update (pipeline sandbox) | ✅ |
+| Test et mise à jour (pipeline en bac à sable) | ✅ |
 | Éditer / redéployer une stack | ✅ |
 | Éditer le compose | ✅ (local et distant) |
 
@@ -229,7 +229,7 @@ Agent distant : ajoutez les mêmes options au conteneur agent.
 
 ## Sauvegarde des agents
 
-Le token d'enrollment et l'URL du serveur sont des secrets d'exploitation.
+Le jeton d'enrôlement et l'URL du serveur sont des secrets d'exploitation.
 Sauvegardez l'environnement du conteneur agent (`GUARD_SERVER_URL`,
 `GUARD_ENROLL_TOKEN`, montages) et la base Guard, qui connaît les nœuds
 enregistrés. La procédure complète est décrite dans

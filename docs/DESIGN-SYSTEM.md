@@ -1,37 +1,37 @@
-# 🎨 Homelab Guard - Design System v0.3.0
-## "Industrial Vigilance"
+# 🎨 Homelab Guard - Système de design v0.3.0
+## « Vigilance industrielle »
 
 Une charte graphique optimisée pour une surveillance prolongée d'interface avec un confort visuel amélioré.
 
 ---
 
-## Palette de Couleurs
+## Palette de couleurs
 
 ### Fond & Surfaces
 
-| Rôle | Nom | Code Hex | Tailwind | Usage |
+| Rôle | Nom | Code hexadécimal | Tailwind | Usage |
 |------|-----|----------|----------|-------|
-| Fond principal | **Obsidian Warm** | `#121110` | `stone-950` | Arrière-plan global WebUI |
-| Surface / Cartes | **Rack Charcoal** | `#1C1A18` | `stone-900` | Sidebar, cartes VM, tableaux |
-| Bordures / Survols | **Anodized Taupe** | `#2E2A27` | `stone-800` | Séparateurs, contours hover |
-| Texte principal | **Warm Alabaster** | `#F5F2EF` | `stone-100` | Titres, noms conteneurs |
-| Texte secondaire | **Muted Ash** | `#A8A29E` | `stone-400` | Labels, métadonnées |
+| Fond principal | **Obsidienne chaude** | `#121110` | `stone-950` | Arrière-plan global interface web |
+| Surface / Cartes | **Charbon de baie** | `#1C1A18` | `stone-900` | Barre latérale, cartes VM, tableaux |
+| Bordures / Survols | **Taupe anodisé** | `#2E2A27` | `stone-800` | Séparateurs, contours survol |
+| Texte principal | **Albâtre chaud** | `#F5F2EF` | `stone-100` | Titres, noms conteneurs |
+| Texte secondaire | **Cendre atténuée** | `#A8A29E` | `stone-400` | Étiquettes, métadonnées |
 
 ### Accents
 
-| Rôle | Nom | Code Hex | Tailwind | Usage |
+| Rôle | Nom | Code hexadécimal | Tailwind | Usage |
 |------|-----|----------|----------|-------|
-| Accent primaire | **Guard Amber** | `#F97316` | `orange-500` | Boutons actions, onglet actif, curseur SSH |
-| Accent intense | **Signal Blaze** | `#EA580C` | `orange-600` | États :hover, badges alerte sandbox |
-| Accent doux | **Ember Glow** | Orange 500/15 | `orange-500/15` | Fond éléments actifs navigation |
+| Accent primaire | **Ambre Guard** | `#F97316` | `orange-500` | Boutons actions, onglet actif, curseur SSH |
+| Accent intense | **Braise signal** | `#EA580C` | `orange-600` | États de survol, badges d'alerte du bac à sable |
+| Accent doux | **Lueur de braise** | Orange 500/15 | `orange-500/15` | Fond éléments actifs navigation |
 
 ### Sémantique
 
-| État | Nom | Code Hex | Tailwind | Usage |
+| État | Nom | Code hexadécimal | Tailwind | Usage |
 |------|-----|----------|----------|-------|
-| ✅ Sain | **Matrix Emerald** | `#10B981` | `emerald-500` | Container running, test validé (promoted) |
-| ❌ Échec | **Crimson Alert** | `#EF4444` | `red-500` | Rolled-back, erreur SSH, santé critique |
-| ⚠️ Attention | **Amber Warning** | `#F97316` | `amber-500` | Mises à jour disponibles, snapshots |
+| ✅ Sain | **Émeraude matricielle** | `#10B981` | `emerald-500` | Conteneur en cours d'exécution, test validé (promu) |
+| ❌ Échec | **Alerte cramoisie** | `#EF4444` | `red-500` | Retour arrière, erreur SSH, santé critique |
+| ⚠️ Attention | **Avertissement ambre** | `#F97316` | `amber-500` | Mises à jour disponibles, instantanés |
 
 ---
 
@@ -43,18 +43,18 @@ connexion, avec trois boutons : ☀️ **Jour**, 🌙 **Nuit**, 🖥️ **Systè
 | Mode | Rendu |
 |------|-------|
 | **Jour** | Fond de page blanc (`#FFFFFF`), surfaces claires, texte neutre foncé. Les accents orange / émeraude / rouge / sky sont conservés. |
-| **Nuit** | Palette actuelle « Industrial Vigilance » (fond `#121110`). |
+| **Nuit** | Palette actuelle « Vigilance industrielle » (fond `#121110`). |
 | **Système** | Suit `prefers-color-scheme` et se met à jour en direct. |
 
 La préférence est mémorisée dans `localStorage` sous la clé `hg.theme`
 (`day`, `night`, `system`). Un script inline dans `index.html` l’applique avant
 le premier rendu pour éviter un flash de thème.
 
-### Tokens neutres
+### Variables neutres
 
 Les classes neutres passent par des variables CSS exposées à Tailwind :
 
-| Token Tailwind | Variable | Nuit | Jour |
+| Variable Tailwind | Variable CSS | Nuit | Jour |
 |---|---|---|---|
 | `bg-app` | `--app-bg` | `#121110` | `#FFFFFF` |
 | `bg-panel` | `--panel-bg` | `#1C1A18` | `#F5F5F4` |
@@ -89,19 +89,19 @@ document.documentElement.dataset.theme = 'light'; // ou 'dark'
 
 ## Typographie
 
-### Interface & Titres
+### Interface et titres
 - **Police**: Inter ou Plus Jakarta Sans
 - **Graisses**: 500 (medium), 600 (semibold), 700 (bold)
 - **Tracking**: `tracking-tight` sur le nom de marque pour compacité
 
-### Code, Labels & Terminal
+### Code, étiquettes et terminal
 - **Police**: JetBrains Mono
 - **Usage**: Affichage des labels guard.*, hashes de conteneurs, YAML généré par IA
 - **Taille**: 13px minimum pour lisibilité prolongée
 
 ---
 
-## Composants Clés
+## Composants clés
 
 ### Logo - "Le Bouclier Modulaire"
 
@@ -116,7 +116,7 @@ document.documentElement.dataset.theme = 'light'; // ou 'dark'
 
 **Variante Monochrome**: Version grise (#A8A29E) pour CLI/Terminal SSH
 
-### Favicon Tab Icon
+### Icône d'onglet (favicon)
 
 Design simplifié pour 16x16px:
 - Silhouette bouclier pleine `#292524` bordure claire
@@ -130,7 +130,7 @@ Design simplifié pour 16x16px:
 
 ---
 
-## Applications Directes
+## Applications directes
 
 ### Dans App.tsx
 
@@ -183,7 +183,7 @@ const term = new Terminal({
 });
 ```
 
-### Assets
+### Ressources
 
 - **Logo**: `frontend/public/logo.svg` (48x48px, horizontal)
 - **Favicon**: `frontend/public/favicon.svg` (32x32px, carré)
@@ -191,7 +191,7 @@ const term = new Terminal({
 
 ---
 
-## Principles
+## Principes
 
 1. **Confort Visuel Prolongé**: Gris chauds réduisent la fatigue oculaire vs gris bleutés froids
 2. **Hiérarchie Claire**: Orange attire immédiatement l'œil sur actions critiques

@@ -9,7 +9,7 @@ Trois niveaux sont possibles :
 | Niveau | Contenu | Pour qui |
 |---|---|---|
 | **Minimal** | Guard, Docker ou Podman, `MASTER_KEY`, interface locale. | Découvrir et tester sur un réseau de confiance. |
-| **Sécurisé** | Minimal + Authentik/OIDC + reverse proxy HTTPS + restrictions réseau. | Instance partagée ou accessible hors du LAN. |
+| **Sécurisé** | Minimal + Authentik/OIDC + proxy inverse HTTPS + restrictions réseau. | Instance partagée ou accessible hors du LAN. |
 | **Complet** | Sécurisé + agents distants + Proxmox + Cloudflare/WARP + Tailscale + bastion SSH + IA. | Gestion de tout le homelab. |
 
 > [!WARNING]
@@ -27,18 +27,18 @@ Trois niveaux sont possibles :
   Docker/Podman).
 - **1 à 2 vCPU**, **2 Go de RAM minimum** (4 Go recommandés avec le worker IA).
 - **5 Go d'espace disque** pour l'image et les données, davantage pour les
-  sauvegardes et les logs.
-- Accès réseau sortant pour télécharger l'image et joindre les endpoints
+  sauvegardes et les journaux.
+- Accès réseau sortant pour télécharger l'image et joindre les points de terminaison
   optionnels (OIDC, IA, Cloudflare, Tailscale).
 
 ### Logiciel
 
 - **Docker Engine récent + Docker Compose v2**  
-  ou **Podman 5.x + provider Compose**.
+  ou **Podman 5.x + fournisseur Compose**.
 - `git`, `curl` et `openssl`.
 - Un navigateur moderne (Firefox, Chrome, Edge ou Safari récent).
 - Pour le niveau sécurisé : un fournisseur OIDC (Authentik recommandé) et un
-  reverse proxy TLS (Nginx Proxy Manager, Caddy, Traefik…).
+  proxy inverse TLS (Nginx Proxy Manager, Caddy, Traefik…).
 
 Les versions réellement testées sont dans
 [`COMPATIBILITY.md`](COMPATIBILITY.md). Docker Desktop, WSL et les hôtes
@@ -47,7 +47,7 @@ Windows/macOS ne sont pas testés.
 ### Réseau
 
 - port **9015** pour l'interface et les agents locaux ;
-- port **443** si vous ajoutez un reverse proxy HTTPS ;
+- port **443** si vous ajoutez un proxy inverse HTTPS ;
 - les agents distants initient une connexion **sortante** WSS vers Guard ;
 - aucun port entrant n'est nécessaire sur les agents.
 
@@ -130,7 +130,7 @@ loginctl enable-linger "$USER"
 podman compose -f docker-compose-podman.yml up -d --build
 ```
 
-Si `podman compose` n'est pas disponible, installez le provider Compose ou
+Si `podman compose` n'est pas disponible, installez le fournisseur Compose ou
 utilisez `podman-compose` avec le même fichier.
 
 > Podman : pour une IA locale, adapter `AI_BASE_URL` en
@@ -164,7 +164,7 @@ interfaces de l'hôte.
   proxy TLS sur 443, avec OIDC, et idéalement Cloudflare Access, un VPN ou
   Tailscale.
 
-Exemple de reverse proxy : upstream `homelab-guard:9015`, WebSockets activés
+Exemple de proxy inverse : upstream `homelab-guard:9015`, WebSockets activés
 pour `/ws/` et `/ws/ssh/`, timeouts longs pour les terminaux.
 
 Vérifier le port :
@@ -177,7 +177,7 @@ ss -ltnp | grep 9015
 
 ## 5. Première connexion
 
-1. Ouvrir `http://<ip>:9015` (ou l'URL HTTPS du reverse proxy).
+1. Ouvrir `http://<ip>:9015` (ou l'URL HTTPS du proxy inverse).
 2. Sans OIDC : l'interface s'ouvre directement — **aucune authentification**.
 3. Vérifier que le nœud local apparaît et que les conteneurs sont listés.
 4. Si la liste est vide ou si Guard ne voit pas Docker/Podman, voir
@@ -214,7 +214,7 @@ Points à vérifier :
   `OIDC_REDIRECT_URL` ;
 - le scope `groups` est activé côté IdP ;
 - `OIDC_ADMIN_GROUP` contient les administrateurs ;
-- l'interface est servie en HTTPS par le reverse proxy ;
+- l'interface est servie en HTTPS par le proxy inverse ;
 - le port 9015 n'est pas exposé directement sur Internet.
 
 Après modification du `.env` :
@@ -254,7 +254,7 @@ particulier la méthode d'installation vérifiée et sans secrets en arguments.
 
 ## 8. Vérifier le bon fonctionnement
 
-Checklist :
+Liste de vérification :
 
 - [ ] `curl -fsS http://127.0.0.1:9015/api/health` répond `200`.
 - [ ] `/api/version` renvoie la version attendue.
@@ -263,10 +263,10 @@ Checklist :
 - [ ] Un agent distant (si configuré) est **en ligne**.
 - [ ] Un cluster Proxmox (si configuré) répond au bouton **Tester**.
 - [ ] OIDC : la connexion SSO fonctionne et le rôle admin/user est correct.
-- [ ] Le reverse proxy HTTPS et les WebSockets fonctionnent.
+- [ ] Le proxy inverse HTTPS et les WebSockets fonctionnent.
 - [ ] Le worker IA est en ligne (si l'IA est utilisée).
 
-Logs :
+Journaux :
 
 ```bash
 docker compose logs -f homelab-guard
@@ -306,14 +306,14 @@ docker compose down
 podman compose -f docker-compose-podman.yml down
 ```
 
-Les données restent dans `../data` (bind mount). Pour les supprimer
+Les données restent dans `../data` (montage de type bind). Pour les supprimer
 définitivement, sauvegardez-les puis retirez le répertoire manuellement. Le
-`down -v` ne supprime pas un bind mount.
+`down -v` ne supprime pas un montage de type bind.
 
 Pensez aussi à supprimer :
 
 - l'application OIDC côté Authentik ;
-- les entrées du reverse proxy et, le cas échéant, le tunnel Cloudflare ;
+- les entrées du proxy inverse et, le cas échéant, le tunnel Cloudflare ;
 - les agents distants et les services Proxmox ;
 - les routes/appareils Tailscale associés.
 

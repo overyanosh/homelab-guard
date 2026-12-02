@@ -27,7 +27,7 @@ Proxmox VE n'inclut ni Docker ni Podman. L'onglet Proxmox installe donc un
 - fichier d'environnement `/etc/homelab-guard/agent.env` ;
 - unité `homelab-guard-agent.service`.
 
-Aucun runtime de conteneur n'est nécessaire.
+Aucun exécution de conteneur n'est nécessaire.
 
 ## Modèle de sécurité
 
@@ -119,7 +119,7 @@ L'agent apparaît ensuite en ligne dans le tableau des connexions Guard.
 
 - Désactivez l'historique avant de coller la commande : `set +o history`.
 - Comparez si possible le script avec la version du dépôt au même tag.
-- En cas de doute, recréez la connexion Proxmox et le token Proxmox après
+- En cas de doute, recréez la connexion Proxmox et le jeton Proxmox après
   l'installation, puis réinstallez avec les nouveaux secrets.
 
 Ces précautions réduisent l'exposition, mais **ne suppriment pas** le secret de
@@ -135,7 +135,7 @@ arguments de commande**. Elle télécharge le binaire, le vérifie, puis écrit
 > Le SHA-256 est servi par le même Guard que le binaire : il protège contre une
 > altération réseau ou un téléchargement partiel, **pas** contre un Guard
 > compromis. Si vous disposez d'une empreinte obtenue par un canal indépendant
-> (release signée, build local), utilisez-la à la place.
+> (publication signée, compilation locale), utilisez-la à la place.
 
 Exécuter dans un shell **root** sur le nœud Proxmox :
 
@@ -159,7 +159,7 @@ curl -fsSL "$BASE/install/agent/$ARCH" -o "$TMP/homelab-guard-agent"
 curl -fsSL "$BASE/install/agent/$ARCH/sha256" -o "$TMP/agent.sha256"
 
 EXPECTED="$(awk 'NR==1 {print $1}' "$TMP/agent.sha256")"
-# Optionnel : empreinte obtenue hors Guard (release signée, build local)
+# Optionnel : empreinte obtenue hors Guard (publication signée, compilation locale)
 EXPECTED_OVERRIDE=''
 if [ -n "$EXPECTED_OVERRIDE" ]; then
   EXPECTED="$EXPECTED_OVERRIDE"
@@ -279,7 +279,7 @@ timeout de 6 secondes par VM pour ne pas bloquer le tableau.
 
 Le serveur échantillonne lui-même `/cluster/resources` toutes les 60 secondes et
 conserve 60 échantillons en mémoire (1 heure). Le navigateur interroge Guard une
-fois par minute seulement, ce qui évite le polling toutes les 5 secondes et
+fois par minute seulement, ce qui évite l'interrogation périodique toutes les 5 secondes et
 réduit la charge sur le WSS de l'agent et l'API Proxmox.
 
 ## Fiabilité des appels
@@ -302,7 +302,7 @@ réduit la charge sur le WSS de l'agent et l'API Proxmox.
   via l'agent et affiche le nombre de nœuds Proxmox joignables.
 - Si l'agent est hors ligne, les appels Proxmox échouent avec une erreur
   explicite ; les autres nœuds et clusters ne sont pas affectés.
-- Logs de l'agent : `journalctl -u homelab-guard-agent -f`.
+- Journaux de l'agent : `journalctl -u homelab-guard-agent -f`.
 - Redémarrer : `systemctl restart homelab-guard-agent`.
 - Supprimer la connexion dans Guard supprime l'agent côté Guard. Pour retirer
   complètement le service du nœud Proxmox, exécutez en root :

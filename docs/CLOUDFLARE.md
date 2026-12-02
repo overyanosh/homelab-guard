@@ -8,7 +8,7 @@ sont dans **Réglages → Cloudflare & WARP** (icône engrenage).
 
 - Un tunnel Cloudflare **géré à distance** (token, pas de `config.yml` local).
 - L'API NPM accessible depuis Guard (ex. `http://192.0.2.10:81`).
-- Un token API Cloudflare avec :
+- Un jeton API Cloudflare avec :
   - **Cloudflare Tunnel : Edit** (tunnel et routes réseau privé) ;
   - **Zone : Read** ;
   - **DNS : Edit** sur la zone ;
@@ -33,9 +33,9 @@ Dans NPM, créez le proxy host comme d'habitude. Dans Guard, ouvrez
 - **Publier** crée/met à jour le CNAME et la règle tunnel ;
 - **Dépublier** retire la règle tunnel et le CNAME qui pointe vers ce tunnel.
 
-> Les proxy hosts protégés par une access list NPM (par exemple « Local Only »)
+> Les proxy hosts protégés par une liste d’accès NPM (par exemple « Local Only »)
 > restent réservés au LAN et à WARP. Guard refuse de les publier publiquement.
-> Retirez l'access list dans NPM si le service doit être exposé sur Internet.
+> Retirez la liste d’accès dans NPM si le service doit être exposé sur Internet.
 
 ## Créer un service depuis Guard
 
@@ -48,49 +48,49 @@ proxy host NPM :
 - mode **Public** ou **Local Only (WARP/LAN)** ;
 - publication immédiate dans le tunnel pour un service public.
 
-Le certificat wildcard de la zone est sélectionné automatiquement. En mode
-Local Only, aucun DNS/tunnel public n'est créé ; il faut ajouter le rewrite DNS
+Le certificat joker de la zone est sélectionné automatiquement. En mode
+Local Only, aucun DNS/tunnel public n'est créé ; il faut ajouter la réécriture DNS
 interne dans AdGuard si nécessaire.
 
 ## Changer le mode d'accès
 
 Dans la colonne **Accès** de la page de publication :
 
-- **Public** : retire l'access list NPM. Le bouton **Publier** crée ensuite le
+- **Public** : retire la liste d’accès NPM. Le bouton **Publier** crée ensuite le
   CNAME et la règle tunnel.
-- **Local Only (WARP/LAN)** : applique l'access list « Local Only », ajoute les
+- **Local Only (WARP/LAN)** : applique la liste d’accès « Local Only », ajoute les
   réseaux WARP si besoin et **retire le service du tunnel public** (règle
   ingress + CNAME). Le service reste accessible via le LAN et WARP.
 
 ## DNS interne AdGuard
 
-Guard peut pousser les rewrites DNS du **AdGuard principal** lors de la
+Guard peut pousser les réécritures DNS du **AdGuard principal** lors de la
 création/publication d'un service. Le réplica est synchronisé par
 AdGuardHome-sync : Guard ne modifie que le main.
 
 - URL API : `http://192.0.2.10:3000` ;
 - utilisateur/mot de passe AdGuard stockés chiffrés ;
-- réponse des rewrites : `192.0.2.10` (NPM) ;
+- réponse des réécritures : `192.0.2.10` (NPM) ;
 - mode **par service**, pour reproduire la configuration actuelle.
 
 Dans **Réglages → Cloudflare & WARP**, la section **DNS interne (AdGuard main)**
 permet de saisir l'URL, l'utilisateur, le mot de passe et la réponse. Le bouton
-**Tester** affiche le nombre de rewrites.
+**Tester** affiche le nombre de réécritures.
 
 Sur la page de publication, une colonne **DNS interne** affiche `ok`,
 `manquant`, `désactivé`, `différent` ou `non configuré` :
 
 - **Créer** ajoute `service.example.com → 192.0.2.10` ;
-- **Activer** réactive un rewrite existant désactivé ;
-- **Désactiver** conserve le rewrite mais le passe en `enabled: false` ;
+- **Activer** réactive une réécriture existante désactivée ;
+- **Désactiver** conserve la réécriture mais la passe en `enabled: false` ;
 - **Remplacer** remplace une réponse différente après confirmation.
 
-Le formulaire **Nouveau service** propose **Créer le rewrite DNS interne
-AdGuard**, coché par défaut. Le passage en **Local Only** garantit le rewrite ;
+Le formulaire **Nouveau service** propose **Créer la réécriture DNS interne
+AdGuard**, coché par défaut. Le passage en **Local Only** garantit la réécriture ;
 la publication publique l'ajoute aussi par défaut, ce qui permet aux clients
 internes de joindre NPM directement.
 
-## Access list NPM et WARP
+## Liste d'accès NPM et WARP
 
 Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit
 autoriser les réseaux Docker utilisés par `cloudflared` et le proxy :
@@ -98,20 +98,20 @@ autoriser les réseaux Docker utilisés par `cloudflared` et le proxy :
 - le **CIDR du réseau Docker `cloudflared`** ;
 - le **CIDR du réseau Docker `proxy`**.
 
-Guard inspecte les réseaux Docker et affiche une alerte si l'access list NPM ne
+Guard inspecte les réseaux Docker et affiche une alerte si la liste d’accès NPM ne
 les autorise pas. Le bouton **Autoriser WARP** ajoute les CIDR manquants.
 
 Sans cela, NPM renvoie **403 Forbidden** aux requêtes venant de WARP, alors que
 les services publics fonctionnent.
 
-## Profils WARP Zero Trust
+## Profils WARP Zéro confiance
 
 Guard liste les profils WARP (par défaut et personnalisés) et affiche :
 
 - la précédence : **le plus petit nombre gagne** ;
 - les profils activés et leurs `match` ;
 - les réseaux inclus/exclus ;
-- les fallback DNS.
+- les DNS de secours.
 
 Le profil effectif est le profil activé de plus faible précédence. Guard
 signale les profils qui se chevauchent.
@@ -130,12 +130,12 @@ Dans **Réglages → Cloudflare & WARP**, Guard affiche l’état du SSO WARP :
 La **Warp Login App** Cloudflare Access est forcée sur Authentik avec
 `auto_redirect_to_identity: true`. Le profil WARP actif accepte les emails
 `@example.com` en plus du compte historique, afin que le changement d’identité ne
-désactive pas le split tunnel ni le fallback DNS.
+désactive pas le tunnel sélectif ni le DNS de secours.
 
 > Le client WARP doit être reconnecté pour utiliser Authentik. L’utilisateur
 > Authentik doit être autorisé par les politiques de la Warp Login App.
 
-### Split tunnel
+### Tunnel sélectif
 
 - **Include** : seuls les réseaux listés passent par WARP (mode LAN-only).
 - **Exclude** : tout passe par WARP sauf les réseaux listés.
@@ -149,10 +149,10 @@ désactive pas le split tunnel ni le fallback DNS.
 garde les valeurs enregistrées dans le formulaire ; un rafraîchissement
 immédiat peut encore afficher l’ancienne liste pendant quelques secondes.
 
-### Fallback DNS
+### DNS de secours
 
 WARP ne permet pas de remplacer **tout** le DNS par un serveur unique via Local
-Domain Fallback. Il faut lister les suffixes :
+Repli de domaine (Domain Fallback). Il faut lister les suffixes :
 
 ```text
 example.com=192.0.2.20
@@ -194,5 +194,5 @@ La règle DNS `Local DNS on CZT connexions` utilise également
 - Pas de haute disponibilité du connecteur.
 - Pas de création de proxy hosts NPM depuis Guard : les services sont déclarés
   dans NPM, puis publiés par Guard.
-- `Local Domain Fallback` ne gère pas un wildcard global ; ajoutez chaque
+- `Local Domain Fallback` (repli de domaine local) ne gère pas un joker global ; ajoutez chaque
   suffixe interne nécessaire.

@@ -4,7 +4,7 @@
   contient plus les options Podman (`userns_mode`, `label=disable`, socket
   rootless). Le fichier `deploy/docker-compose-podman.yml` reste la variante
   rootless dédiée.
-- Le Quickstart du README utilise le fichier Docker par défaut et documente la
+- Le démarrage rapide du README utilise le fichier Docker par défaut et documente la
   variante Podman.
 
 ## Documentation (2026-12-02) — Adoption : installation, dépannage, compatibilité
@@ -16,7 +16,7 @@
   symptôme/diagnostic/cause/résolution et liens vers les documents détaillés.
 - **`docs/COMPATIBILITY.md`** : matrice des versions testées, supportées et non
   testées (moteurs, OS, architectures, agents, navigateurs).
-- README : Quickstart enrichi et liens Documentation ; `REQUIRED-SERVICES.md`
+- README : démarrage rapide enrichi et liens Documentation ; `REQUIRED-SERVICES.md`
   renvoie vers le parcours d'installation et le dépannage.
 
 ## Documentation (2026-12-02) — Installation de l'agent Proxmox
@@ -39,7 +39,7 @@
   `BRANCHES.md` et `SSH-BASTION.md` : clarifications et liens vers
   l'avertissement.
 
-## Documentation (2026-12-02) — Stratégie Open Source
+## Documentation (2026-12-02) — Stratégie du logiciel libre
 
 - **`docs/STRATEGY.md`** : positionnement, six principes fondateurs, quatre
   piliers (Administration, Supervision, Sécurité, Intelligence), architecture à
@@ -48,12 +48,12 @@
   politiques, événementiel et tests de scénarios de panne.
 - **Communauté** : gouvernance, niveaux de contribution, organisation GitHub et
   politique de versions.
-- Liens ajoutés dans le README et la roadmap.
+- Liens ajoutés dans le README et la feuille de route.
 
-## Documentation (2026-12-02) — Roadmap 2026-2027
+## Documentation (2026-12-02) — Feuille de route 2026-2027
 
 - **`docs/ROADMAP.md`** : phases Fondations, Visibilité, Protection et
-  Intelligence, versions cibles `v0.10` → `v1.0`, objectifs et checklists.
+  Intelligence, versions cibles `v0.10` → `v1.0`, objectifs et listes de vérification.
 - Lien ajouté dans le tableau de documentation du README.
 
 ## Version 0.9.65 (2026-12-02) — Recherche et tri des modèles IA
@@ -84,14 +84,14 @@
   connexion : Jour, Nuit, Système.
 - **Jour** : fond de page blanc, surfaces et texte neutres adaptés ; les accents
   orange, émeraude, rouge et sky sont conservés.
-- **Nuit** : palette actuelle « Industrial Vigilance ».
+- **Nuit** : palette actuelle « Vigilance industrielle ».
 - **Système** : suit `prefers-color-scheme` et se met à jour en direct.
 - Préférence persistée dans `localStorage` (`hg.theme`) et appliquée avant le
   premier rendu par un script inline, pour éviter un flash de thème.
 - Les classes neutres passent par des tokens Tailwind (`bg-app`, `bg-panel`,
   `bg-control`, `border-line`, `text-ink`, `text-muted`, `text-faint`) et des
   variables CSS.
-- **Déploiements de stacks** : le healthcheck Docker n’est plus attendu jusqu’à
+- **Déploiements de stacks** : le contrôle de santé Docker n’est plus attendu jusqu’à
   3 minutes. Guard attend 10 s maximum (`GUARD_DEPLOY_HEALTH_GRACE`), puis
   déclare le service déployé avec `health check still starting` s’il tourne
   déjà.
@@ -109,11 +109,11 @@ Les domaines joker (`*.example.com`) restent affichés en texte simple.
 
 - **`docs/SECURITY.md`** : modèle de menace, durcissement de l’hôte et de
   Docker, OIDC, secrets, `MASTER_KEY`, exposition Internet, images, supervision,
-  réponse à incident et checklist.
+  réponse à incident et liste de vérification.
 - **`docs/BACKUP-RESTORE.md`** : contenu exact de la base Guard, ce qu’il faut
   sauvegarder (volume, `MASTER_KEY`, données, NPM/Authentik/Cloudflare/
   Tailscale, agents), sauvegarde à froid et à chaud (SQLite `.backup`), volumes,
-  snapshots, règle 3-2-1, ordre de restauration et vérifications.
+  instantanés, règle 3-2-1, ordre de restauration et vérifications.
 - Liens ajoutés dans le README, `COMPOSE-FILES.md`, `REMOTE-DEPLOY.md` et
   `OIDC.md`.
 
@@ -128,7 +128,7 @@ leur nom de service (cas de la stack CISO Assistant).
 
 ### ⏳ Attente de santé portée à 3 minutes
 
-`DeployStack` et `ApplyCompose` attendaient au maximum 40 s. Un healthcheck avec
+`DeployStack` et `ApplyCompose` attendaient au maximum 40 s. Un contrôle de santé avec
 `start_period: 60s`, ou un service qui attend sa base de données, était donc
 déclaré en échec trop tôt. La limite passe à **3 minutes**.
 
@@ -237,7 +237,7 @@ de la connexion annulait le contexte Go et pouvait interrompre le déploiement
 au milieu.
 
 Les opérations longues (déploiement de stack, création/application de compose,
-**Test & Update**) s’exécutent désormais dans un **job en arrière-plan** :
+**Test et mise à jour**) s’exécutent désormais dans un **job en arrière-plan** :
 
 - `POST …?async=true` renvoie `202 {job_id}` immédiatement ;
 - l’UI interroge `GET /api/jobs/{id}` jusqu’au résultat ;
@@ -248,7 +248,7 @@ Les opérations longues (déploiement de stack, création/application de compose
 
 ## Version 0.9.54 (2026-12-01) — Fidélité des stacks
 
-### 🧩 Entrypoint, healthcheck et options compose conservés
+### 🧩 Point d’entrée, contrôle de santé et options compose conservés
 
 Le déploiement d’une stack recréait les conteneurs à partir d’un sous-ensemble du
 compose : `entrypoint`, `healthcheck`, `user`, `working_dir`, `cap_add`,
@@ -257,7 +257,7 @@ et `stop_grace_period` étaient perdus.
 
 Ils sont désormais repris dans le conteneur créé. Concrètement, un service
 `nextcloud-cron` avec `entrypoint: /cron.sh` redémarre bien en mode cron, et les
-healthchecks compose sont réutilisés par le pipeline de vérification.
+contrôles de santé compose sont réutilisés par le pipeline de vérification.
 
 ## Version 0.9.53 (2026-12-01) — Réseaux des stacks préservés
 
@@ -273,19 +273,19 @@ jour pouvait donc sortir les conteneurs de leurs réseaux applicatifs.
 - création automatique des réseaux non externes manquants, vérification des
   réseaux externes avant de toucher aux conteneurs ;
 - le premier réseau du service redevient le réseau principal du conteneur ;
-- préparation (pull + réseaux) avant suppression de l'ancien conteneur.
+- préparation (récupération + réseaux) avant suppression de l'ancien conteneur.
 
-Le pipeline **Test & Update** individuel conservait déjà les attachements ; le
+Le pipeline **Test et mise à jour** individuel conservait déjà les attachements ; le
 redéploiement de stack et l'application d'un compose les conservent désormais
 aussi.
 
-## Version 0.9.52 (2026-12-01) — Test & Update fiabilisé
+## Version 0.9.52 (2026-12-01) — Test et mise à jour fiabilisés
 
-### 🔄 Test & Update applique réellement la nouvelle version
+### 🔄 Le test et la mise à jour appliquent réellement la nouvelle version
 
-Le pipeline **Test & Update** teste désormais la version cible dans la sandbox
-avant de recréer le conteneur en production, au lieu de repuller le tag déjà
-installé.
+Le pipeline **Test et mise à jour** teste désormais la version cible dans le bac à sable
+avant de recréer le conteneur en production, au lieu de récupérer à nouveau l’étiquette déjà
+installée.
 
 - comparaison des digests corrigée : un tag republié avec le même contenu
   (plusieurs repo digests sur la même image locale) n'est plus signalé comme
@@ -299,15 +299,15 @@ installé.
 ### 📦 Mise à jour des stacks
 
 Le bouton **Mettre à jour** de l'onglet Stacks exécute maintenant le même test
-de non-régression que la colonne Containers, conteneur par conteneur :
+de non-régression que la colonne Conteneurs, conteneur par conteneur :
 
 1. contrôle frais de chaque image de la stack ;
-2. pull de la version cible ;
-3. test sandbox, puis promotion ou rollback ;
+2. récupération de la version cible ;
+3. test en bac à sable, puis promotion ou retour arrière ;
 4. réécriture du compose stocké pour conserver les nouveaux tags ;
 5. confirmation unique si la stack contient des services critiques.
 
-Le détail des échecs éventuels (rollback, image en erreur) est affiché dans le
+Le détail des échecs éventuels (retour arrière, image en erreur) est affiché dans le
 panneau.
 
 ## Version 0.9.51 (2026-11-29) — Proxmox via agent (WSS)
@@ -342,14 +342,14 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   binaire en réutilisant `/etc/homelab-guard/agent.env`, sans ressaisir les
   jetons.
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
-  publications NPM → tunnel (CNAME + ingress), gestion des access lists NPM
-  pour WARP et édition des profils WARP (include/exclude, fallback DNS).
+  publications NPM → tunnel (CNAME + ingress), gestion des listes d’accès NPM
+  pour WARP et édition des profils WARP (include/exclude, DNS de secours).
 - Nouvel onglet **Tailscale** : état des **conteneurs Tailscale gérés** (NAS et
   second nœud), appareils du tailnet (autorisation, renommage, suppression,
   expiration de clé), approbation des routes, exit node, clés
   d'authentification, DNS (global, recherche, MagicDNS, split DNS), ACL éditable
   avec contrôle de version, et contrôle start/stop/restart par nœud.
-- **Réglages → Tailscale** : token API, tailnet, DNS (serveurs, recherche,
+- **Réglages → Tailscale** : jeton API, tailnet, DNS (serveurs, recherche,
   MagicDNS, override, split DNS) et **ajout/suppression de nœuds Tailscale**
   (nœud local ou agent Docker, conteneur et hostname).
 - Conteneur `homelab-guard-tailscale` déployé sur le NAS en mode userspace,
@@ -372,18 +372,18 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvelle page [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) :
   services et prérequis pour activer toutes les fonctionnalités (Docker,
   Authentik, NPM, Cloudflare, AdGuard, Tailscale, Proxmox, SSH, IA).
-- **Console Agent IA Ops** : harnais conversationnel avec outils Guard
-  (conteneurs, Proxmox, WARP, Tailscale, SSH, endpoints IA), approbation
+- **Console Agent IA et opérations** : harnais conversationnel avec outils Guard
+  (conteneurs, Proxmox, WARP, Tailscale, SSH, points de terminaison IA), approbation
   obligatoire des actions d’écriture et masquage des secrets. Documentation
   détaillée des outils et limites : [`docs/AI.md`](docs/AI.md).
-- **Agent IA Ops** : gestion de plusieurs endpoints OpenAI-compatibles
+- **Agent IA et opérations** : gestion de plusieurs points de terminaison OpenAI-compatibles
   (LiteLLM, OpenRouter, Open WebUI, Ollama…), clés chiffrées, récupération des
-  modèles disponibles, endpoint/modèle par défaut et sélection dans l’onglet IA.
+  modèles disponibles, point de terminaison/modèle par défaut et sélection dans l’onglet IA.
   Documentation : [`docs/AI.md`](docs/AI.md).
 - Documentation : [`docs/TAILSCALE.md`](docs/TAILSCALE.md).
-- DNS interne AdGuard : ajout de l'action **Désactiver** (rewrite conservé mais
+- DNS interne AdGuard : ajout de l'action **Désactiver** (réécriture conservé mais
   `enabled: false`), en complément de Créer/Activer/Remplacer.
-- DNS interne AdGuard : rewrites par service poussés sur le main
+- DNS interne AdGuard : réécritures par service poussés sur le main
   (`192.0.2.10:3000`), avec détection `manquant/désactivé/différent`, création
   à la publication et activation/remplacement manuels. Le réplica reste géré par
   AdGuardHome-sync.
@@ -393,7 +393,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Connexions Cloudflare/NPM et profils WARP déplacés dans **Réglages →
   Cloudflare & WARP** ; l'onglet principal ne garde que les publications/tunnel.
 - Documentation : [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
-- Onglet **Containers** : champ de recherche à droite des onglets, filtrage
+- Onglet **Conteneurs** : champ de recherche à droite des onglets, filtrage
   instantané des conteneurs sur le nom, l’image, l’état, le moteur, les réseaux,
   les ports, le nœud et les labels Guard.
 - **Mises à jour d’images** : vérification réelle des tags/digests OCI
@@ -402,14 +402,14 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   jour**. Documentation : [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md).
 - Lien du badge de mise à jour vers les notes de version ou le registre, bouton
   **Voir la stack** pour ouvrir l’onglet Stacks, et bouton **Mettre à jour** par
-  stack (pull + recréation, confirmation des services critiques).
-- Recherche étendue à **tous les onglets** Containers : conteneurs, stacks,
+  stack (récupération + recréation, confirmation des services critiques).
+- Recherche étendue à **tous les onglets** Conteneurs : conteneurs, stacks,
   réseaux, images et volumes.
 - Documentation réseau des agents : Guard doit être joignable sur l’IP de
   l’hôte (`:9015`) ; le réseau Docker `proxy` reste optionnel et spécifique aux
   installations NPM/cloudflared. Redémarrer Guard après un `network connect`.
-- Onglet **Podman, Docker & Swarm** renommé **Containers**.
-- Colonne **Logs & exec** : nouveau terminal interactif (`xterm.js`) dans le
+- Onglet **Podman, Docker & Swarm** renommé **Conteneurs**.
+- Colonne **Journaux & exec** : nouveau terminal interactif (`xterm.js`) dans le
   conteneur, équivalent à `docker exec -it`, pour l'hôte local et les agents
   distants. Redimensionnement PTY, accès réservé aux administrateurs lorsque
   OIDC est activé.
@@ -426,8 +426,8 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   **#0071C5** ; palette déterministe pour les autres tags.
 - Historique Proxmox en mémoire : 60 échantillons par cluster (1 h), collectés
   par le serveur toutes les 60 s ; le navigateur ne rafraîchit le tableau
-  qu'une fois par minute (fin du polling toutes les 5 s).
-- Nouvel endpoint `GET /api/proxmox/clusters/{id}/ips` : adresses IP via
+  qu'une fois par minute (fin de l'interrogation périodique toutes les 5 s).
+- Nouvel point de terminaison `GET /api/proxmox/clusters/{id}/ips` : adresses IP via
   `network-get-interfaces`/interfaces LXC et occupation disque QEMU via
   `get-fsinfo`, appels guest agent parallélisés (4 max) avec timeout de 6 s par
   VM ; les invités sans agent renvoient simplement une liste vide.
@@ -439,7 +439,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
   que le chemin `/api2/json/...`), méthodes GET/POST/PUT/DELETE, redirections
   refusées, timeout 20 s, réponse max 16 Mio.
 - Le client Proxmox existant est réutilisé via un `http.RoundTripper` ; les
-  handlers resources/power/snapshot/clone ne changent pas.
+  handlers resources/power/instantané/clone ne changent pas.
 - Tests transport serveur, validation d'URL agent, rejet d'un autre hôte et
   exécution HTTP locale.
 - Documentation : [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md).
@@ -454,7 +454,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvelle option **« Tous les nœuds »** dans le sélecteur.
 - Agrégation des conteneurs de l'hôte local et de tous les agents enregistrés.
 - Colonne **Nœud** dédiée, triable, affichée uniquement dans cette vue.
-- Chaque action (démarrer/arrêter/supprimer/logs/Test & Update/compose) est
+- Chaque action (démarrer/arrêter/supprimer/journaux/Test et mise à jour/compose) est
   routée vers le bon nœud, y compris avec des IDs de conteneurs identiques.
 - Création de conteneur, stacks, réseaux, images et volumes restent liés à un
   nœud précis : ces boutons/onglets sont désactivés en vue globale.
@@ -474,7 +474,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 
 ### ✏️ Noms d’affichage des agents modifiables
 
-- Nouvel endpoint `PATCH /api/nodes/{id}` pour renommer un agent enregistré.
+- Nouvel point de terminaison `PATCH /api/nodes/{id}` pour renommer un agent enregistré.
 - Bouton **Renommer** dans **Réglages → Docker / Podman / Swarm**, édition en
   ligne, validation par Entrée ou bouton, annulation par Échap.
 - Le nom affiché est mis à jour immédiatement dans le sélecteur de nœud.
@@ -515,7 +515,7 @@ sont tronqués avec une infobulle, ce qui garde une colonne homogène.
 
 L'alerte CodeQL #2 (`Uncontrolled data used in network request`) pointait
 `backend/internal/proxmox/client.go` : l'URL Proxmox est construite à partir
-d'un endpoint saisi par l'utilisateur, et `POST /api/proxmox/clusters`
+d'un point de terminaison saisi par l'utilisateur, et `POST /api/proxmox/clusters`
 n'était pas réservé aux administrateurs.
 
 - **Configuration Proxmox réservée aux admins** (ajout/suppression de cluster) ;
@@ -524,7 +524,7 @@ n'était pas réservé aux administrateurs.
 - Nouvelle validation `proxmox.ValidateEndpoint` : schéma `http`/`https`
   uniquement, hôte obligatoire, pas d'identifiants, de query, de fragment ni de
   partie opaque ; normalisation du slash final.
-- `proxmox.NewClient` retourne désormais une erreur ; l'endpoint stocké est
+- `proxmox.NewClient` retourne désormais une erreur ; le point de terminaison stocké est
   revalidé à chaque utilisation.
 - Suppression CodeQL ciblée et justifiée à l'appel `http.Client.Do`, le temps
   que l'analyse comprenne la frontière « admin + validation ».
@@ -541,7 +541,7 @@ n'était pas réservé aux administrateurs.
 - Langue par défaut : préférence enregistrée (`localStorage` `hg.lang`), sinon
   langue du navigateur (`fr` si français, `en` sinon) ; `<html lang>` synchronisé.
 - Traduction de l'interface : navigation, tableau des conteneurs, actions et
-  confirmations, modales (logs, compose, création), ressources Docker
+  confirmations, modales (journaux, compose, création), ressources Docker
   (réseaux/images/volumes/espace disque), stacks, réglages (agents, types
   critiques, Proxmox, bastion SSH, worker IA), page de connexion et écran
   d'erreur.
@@ -575,7 +575,7 @@ n'était pas réservé aux administrateurs.
 
 - `GET /api/ssh/hosts` **ne renvoie plus** `public_key` : la clé n'est plus
   exposée dans la liste générale.
-- Nouvel endpoint `GET /api/ssh/hosts/{id}/public-key`, **strictement réservé
+- Nouvel point de terminaison `GET /api/ssh/hosts/{id}/public-key`, **strictement réservé
   aux administrateurs OIDC** (`403` sinon, y compris quand OIDC est désactivé).
   Il renvoie la clé et son empreinte `SHA256:...` (calculée côté serveur).
 - Bouton **« Clé publique »** sur chaque hôte enregistré, visible uniquement
@@ -588,7 +588,7 @@ n'était pas réservé aux administrateurs.
 
 ## Version 0.9.43 (2026-11-29) — stacks distantes hors labels `guard.*`
 
-### 🧩 Fallback sur les labels compose natifs
+### 🧩 Repli sur les labels Compose natifs
 
 Les projets déployés hors Homelab Guard ne portent que les labels natifs
 `com.docker.compose.project` / `com.docker.compose.service`, sans
@@ -711,8 +711,8 @@ labels:
 
 - **UI** : badge rouge « Critique » dans la liste des conteneurs ; double
   confirmation pour arrêter/suspendre/redémarrer, saisie du nom exact pour
-  supprimer, confirmation renforcée pour Test & Update et l'application d'un
-  compose.
+  supprimer, confirmation renforcée pour « Test et mise à jour » et pour l'application
+d'un compose.
 - **API locale** : les handlers destructifs exigent l'en-tête
   `X-Guard-Critical-Confirm: true` et renvoient `409` avec la liste des services
   protégés, sinon.
@@ -816,7 +816,7 @@ resize.
 ### 🔧 Authentik : `invalid_request` au clic sur « Se connecter »
 
 Le provider OIDC avait été créé avec `grant_types: []` (défaut de l'API
-Authentik 2025) : l'endpoint d'autorisation refusait `authorization_code`
+Authentik 2025) : le point de terminaison d'autorisation refusait `authorization_code`
 (log `Invalid grant_type for provider`, réponse `error=invalid_request`).
 
 - `grant_types` corrigé : `["authorization_code","refresh_token"]`.
@@ -950,7 +950,7 @@ commande de déploiement d'agent…).
 
 ### 🏷 Publication : un seul tag par canal
 
-Les workflows ne publient plus de tags de version en plus du canal :
+Les flux de travail ne publient plus de tags de version en plus du canal :
 
 - branche **`Test`** → **`:test`** uniquement (plus `:0.1`, `:0.1.<build>`)
 - branche **`latest`** → **`:latest`** uniquement (plus `:1`, `:1.<build>`)
@@ -973,7 +973,7 @@ et **Trivy** (image, HIGH/CRITICAL).
 | pip-audit | 0 | **0** |
 | Trivy image (fixables) | 5 | **0** (hors faux positif setuptools) |
 
-Correctifs appliqués au runtime `python:3.12-slim-bookworm` :
+Correctifs appliqués à l'image d'exécution `python:3.12-slim-bookworm` :
 - `apt-get update && apt-get -y upgrade` → **CVE-2025-6020** (libpam ×4) corrigée
   et mises à jour Debian appliquées ;
 - `setuptools >= 78.1.1` (installé : 84.2.1) → **CVE-2025-47273** (path traversal).
@@ -983,10 +983,10 @@ Correctifs appliqués au runtime `python:3.12-slim-bookworm` :
   *will_not_fix* par Debian) et `libsqlite3-0` (CVE-2025-7458 ; Homelab Guard
   utilise SQLite en pur Go, pas la libc).
 - Go : `github.com/docker/docker` — 4 avis Dependabot + 2 CVE Trivy sans version
-  corrigée publiée (module limité à `v28.5.2`) ; concernent des endpoints du
+  corrigée publiée (module limité à `v28.5.2`) ; concernent des points de terminaison du
   démon (cp/archive/plugins) que nous n'exposons pas.
 
-# Changelog - Homelab Guard
+# Journal des modifications - Homelab Guard
 
 ## Version 0.9.23 (2026-11-27) — agent 0.9.22
 
@@ -1003,7 +1003,7 @@ distant : les opérations sont envoyées à l'agent par le hub WebSocket.
 `compose_apply`, `container_create`, `stacks_list`, `stack_deploy`,
 `stack_remove`.
 
-**Nouveaux endpoints serveur** (miroir de `/api/docker/*`) :
+**Nouveaux points de terminaison serveur** (miroir de `/api/docker/*`) :
 
 - `/api/nodes/{id}/networks[...]`, `/images[...]`, `/volumes[...]`,
   `/disk-usage`, `/build-cache/prune`
@@ -1031,7 +1031,7 @@ d'un conteneur, lecture du compose généré.
 
 ### 🖱 Boutons distants réellement activés dans l'UI
 
-Correctif d'interface : les boutons **logs**, **suspendre** et **arrêter**
+Correctif d'interface : les boutons **journaux**, **suspendre** et **arrêter**
 gardaient `disabled={isRemote}` (le remplacement précédent n'avait pas couvert
 ces trois occurrences). Ils sont désormais actifs pour un agent distant, comme le
 prouvaient déjà les appels API.
@@ -1045,9 +1045,9 @@ Vérifié depuis le NAS vers `node-b` :
 
 ## Version 0.9.21 (2026-11-27)
 
-### 🎛 Cycle de vie, logs et suppression pour les agents distants
+### 🎛 Cycle de vie, journaux et suppression pour les agents distants
 
-Réponse à la question : ce n'était **pas possible** avant ce build — l'agent
+Réponse à la question : ce n'était **pas possible** avant cette compilation — l'agent
 n'exposait que `list_containers` et `upgrade_container`. C'est maintenant
 disponible.
 
@@ -1059,24 +1059,24 @@ disponible.
 | `container_logs` | 200 dernières lignes (paramètre `tail`) |
 | `container_remove` | suppression (`force`) |
 
-**Nouveaux endpoints serveur** :
+**Nouveaux points de terminaison serveur** :
 
 - `POST /api/nodes/{id}/containers/{cid}/action` (corps `{"action":"start"}`)
 - `GET  /api/nodes/{id}/containers/{cid}/logs?tail=200`
 - `DELETE /api/nodes/{id}/containers/{cid}?force=true`
 
-**Interface** : les boutons ▶ / ⏸ / ⏹, l'œil (logs) et la corbeille sont
+**Interface** : les boutons ▶ / ⏸ / ⏹, l'œil (journaux) et la corbeille sont
 désormais **actifs pour un agent distant**. Seul le **compose** reste local
 (édition non supportée à distance).
 
 **Sécurité** : l'agent **refuse** les actions et la suppression sur **son propre
 conteneur** (sinon il se couperait en pleine requête).
 
-**Correctif logs** : les flux multiplexés Docker sont décodés
+**Correctif journaux** : les flux multiplexés Docker sont décodés
 (`stdcopy.StdCopy`) côté agent **et** côté serveur — plus d'octets binaires dans
-la fenêtre de logs.
+la fenêtre de journaux.
 
-Vérifié sur `node-b` via le NAS : logs de `monitoring` remontés proprement,
+Vérifié sur `node-b` via le NAS : journaux de `monitoring` remontés proprement,
 `pause`/`unpause` → 200, `stop`/`start`, suppression → 204.
 
 ## Version 0.9.20 (2026-11-27)
@@ -1124,7 +1124,7 @@ Symptôme : l'agent affiche « Connected to control plane » mais l'UI renvoie
 
 ### 🏷 Agent : version et URL affichées au démarrage
 
-L'agent journalise désormais son build et l'URL réellement utilisée :
+L'agent journalise désormais son compilation et l'URL réellement utilisée :
 
 ```
 Homelab Guard agent 0.9.18 starting (server="http://192.0.2.10:9015",
@@ -1159,9 +1159,9 @@ lignes ci-dessus.
   agent, avec `●` en ligne / `(hors ligne)`.
 - Affichage des conteneurs de l'agent sélectionné, avec son état et un message
   d'erreur explicite si l'agent est injoignable.
-- L'agent renvoie désormais **runtime, réseaux et ports** (nouveau paquet partagé
+- L'agent renvoie désormais **exécution, réseaux et ports** (nouveau paquet partagé
   `internal/ctrinfo`, utilisé par le serveur *et* l'agent).
-- « Test & Update » fonctionne sur un agent distant ; cycle de vie, logs, compose
+- « Test et mise à jour » fonctionne sur un agent distant ; cycle de vie, journaux, compose
   et suppression sont désactivés pour les agents distants (infobulle).
 
 **Correctif annexe** : la protection du nœud local bloquait la suppression de
@@ -1219,11 +1219,11 @@ disponible remontent en premier en tri descendant).
 - Le tri est **persisté** dans le navigateur (`localStorage`), donc conservé
   après rechargement.
 - Tri insensible à la casse, valeurs vides gérées.
-- Colonnes non triables : Compose, Logs, Actions.
+- Colonnes non triables : Compose, Journaux, Actions.
 
 ## Version 0.9.13 (2026-11-27)
 
-### 🏷 Labels `guard.*` ajoutés au compose de Homelab Guard
+### 🏷 Étiquettes `guard.*` ajoutées au compose de Homelab Guard
 
 Le compose de Homelab Guard déclare désormais ses propres labels de gestion,
 dans `deploy/docker-compose.yml`, `deploy/docker-compose-podman.yml` **et** dans
@@ -1247,11 +1247,11 @@ le compose stocké (modale Compose du conteneur `homelab-guard`) :
   proprement sur son contrôle « conteneur stable » après 5 s.
 - Vérifié : un conteneur créé avec ces labels est bien lu comme
   `enabled=true, group=platform, mode=notify, schedule=0 4 * * *,
-  strategy=healthcheck, timeout=120s`.
+  strategy=contrôle de santé, timeout=120s`.
 
 **À noter** : les labels ne seront actifs sur le conteneur `homelab-guard` qu'au
 prochain **redémarrage/recréation** (l'auto-application est refusée par
-l'interface pour ne pas couper le service). Le build local a été mis à jour,
+l'interface pour ne pas couper le service). Le compilation local a été mis à jour,
 `Test` n'a **pas** été publié (à la demande).
 
 ## Version 0.9.12 (2026-11-27)
@@ -1310,10 +1310,10 @@ conteneur (compose). Sans ces variables, le comportement reste identique
 - Vérification de session toutes les 60 s (retour automatique à l'écran de
   connexion à expiration).
 
-#### Backend
+#### Serveur
 - Nouveau package `internal/oidc` (discovery, PKCE, échange, userinfo, session).
 - Nouveau fichier `cmd/server/auth.go` (routes + middleware).
-- Endpoints : `GET /auth/config`, `GET /auth/login`, `GET /auth/callback`,
+- Points de terminaison : `GET /auth/config`, `GET /auth/login`, `GET /auth/callback`,
   `GET /auth/me`, `POST /auth/logout`.
 
 #### Tests (fournisseur OIDC simulé)
@@ -1375,11 +1375,11 @@ plus lieu d'être (le sélecteur de service et la frame Stacks l'ont remplacé) 
 
 ### 📦 Couverture du graphe de dépendances (npm + Python)
 
-#### Frontend : lockfile npm
+#### Interface : fichier de verrouillage npm
 - Ajout de **`frontend/package-lock.json`** (généré depuis `package.json`) : le
   graphe de dépendances GitHub analyse désormais **npm**, donc Dependabot peut
   alerter sur les vulnérabilités JS.
-- Le Dockerfile utilise **`npm ci`** (build reproductible, versions exactes du
+- Le Dockerfile utilise **`npm ci`** (compilation reproductible, versions exactes du
   lockfile) au lieu de `npm install`.
 - `npm audit --omit=dev` : **0 vulnérabilité**.
 
@@ -1392,7 +1392,7 @@ plus lieu d'être (le sélecteur de service et la frame Stacks l'ont remplacé) 
   - `openai` 1.55.3 → **3.60.0**
   - `pydantic` 2.10.2 → **2.14.4**
   - `PyYAML` 6.0.2 → **6.0.4**
-- Le Dockerfile met à jour **pip** (≥ 26.2) lors du build : 4 avis PYSEC sur pip
+- Le Dockerfile met à jour **pip** (≥ 26.2) lors de la compilation : 4 avis PYSEC sur pip
   25.0.1 sont ainsi éliminés.
 - `pip-audit -r ai-worker/requirements.txt` : **aucune vulnérabilité connue**.
 
@@ -1400,7 +1400,7 @@ plus lieu d'être (le sélecteur de service et la frame Stacks l'ont remplacé) 
 - Worker IA démarre (uvicorn), `GET /health` → `{"status":"ok",...}`.
 - `GET /api/ai/config` → `worker_online: true`.
 - Validation Pydantic opérationnelle (`422 Field required` sur requête vide).
-- Build image OK (`npm ci` + `pip` pinné), conteneur `Up`, `/api/health` OK.
+- Compilation de l'image OK (`npm ci` + `pip` pinné), conteneur `Up`, `/api/health` OK.
 
 ## Version 0.9.7 (2026-11-27)
 
@@ -1417,7 +1417,7 @@ plus lieu d'être (le sélecteur de service et la frame Stacks l'ont remplacé) 
 - `govulncheck ./...` : **0 vulnérabilité atteignable** dans notre code
   (avant : GO-2026-6278 via `websocket`).
 - Client Docker v28 validé contre le socket Podman : conteneurs, inspect,
-  compose, logs, images, volumes, réseaux, stacks, start/stop/pause/unpause.
+  compose, journaux, images, volumes, réseaux, stacks, start/stop/pause/unpause.
 
 ### ⚠️ Alertes restantes (sans correctif publié)
 
@@ -1428,11 +1428,11 @@ module Go (le module s'arrête à `v28.5.2+incompatible`).
 Elles concernent des points du **démon** (`docker cp`, `PUT /containers/{id}/archive`,
 validation de privilèges des plugins), pas le client que nous utilisons.
 Exposition actuelle limitée : Homelab Guard parle à un **socket Podman local**
-et n'expose aucun de ces endpoints.
+et n'expose aucun de ces points de terminaison.
 
 ### 📋 Couverture du graphe de dépendances
 
-- Frontend : **pas de `package-lock.json`** → npm n'est pas analysé par
+- Interface : **pas de `package-lock.json`** → npm n'est pas analysé par
   Dependabot. À ajouter pour activer le suivi.
 - `ai-worker/requirements.txt` : versions **non figées** → analyse pip peu
   pertinente. À épingler (`pip-audit`).
@@ -1447,9 +1447,9 @@ au lieu de `[]` lorsque la liste était vide (slice Go nil sérialisée en JSON
 de rendu → **écran blanc** (React démonte tout l'arbre).
 
 Correctifs :
-- **Backend** : les listes vides sont désormais sérialisées en `[]`
+- **Serveur** : les listes vides sont désormais sérialisées en `[]`
   (`ListProxmoxClusters`, `ListSSHHosts`, `ListAgentNodes`).
-- **Frontend** : garde-fous `?? []` sur toutes les listes chargées
+- **Interface** : garde-fous `?? []` sur toutes les listes chargées
   (réglages Docker/Proxmox/SSH, conteneurs PVE, images, volumes, réseaux,
   stacks).
 - **`ErrorBoundary`** ajouté autour de l'application : une exception dans un
@@ -1461,7 +1461,7 @@ de réglages s'affichent.
 
 ## Version 0.9.5 (2026-11-27)
 
-### 🧹 Fin des problèmes de cache du frontend
+### 🧹 Fin des problèmes de cache de l'interface
 
 Le shell de l'application (`index.html`) pouvait rester en cache navigateur et
 continuer à charger **l'ancien bundle JS**, ce qui donnait l'impression que les
@@ -1470,7 +1470,7 @@ correctifs serveur « ne marchaient pas ».
 - `index.html` → `Cache-Control: no-cache, no-store, must-revalidate`
   (+ `Pragma`, `Expires`).
 - Assets hachés `/assets/*` → `public, max-age=31536000, immutable`
-  (leur nom change à chaque build, donc aucun risque).
+  (leur nom change à chaque compilation, donc aucun risque).
 
 ### 🆕 Détection de version obsolète
 
@@ -1517,7 +1517,7 @@ arrêté (`Exited 137`), conteneur en pause → tous supprimés.
 ### ▶️⏸⏹ Actions de cycle de vie des conteneurs
 
 Trois boutons d'action dans la colonne **Actions** du tableau, à côté de
-« Test & Update » et de la corbeille :
+« Test et mise à jour » et de la corbeille :
 
 | Bouton | Icône | Actif quand | Action |
 |---|---|---|---|
@@ -1533,7 +1533,7 @@ conteneur déjà lancé, arrêter un conteneur arrêté, etc.).
   Guard lui-même** sont refusées (**409**) : arrêter ou suspendre le conteneur
   couperait l'interface qui sert la requête.
 
-### 🔧 Backend
+### 🔧 Serveur
 - `POST /api/docker/containers/{id}/start`
 - `POST /api/docker/containers/{id}/stop`
 - `POST /api/docker/containers/{id}/pause`
@@ -1541,28 +1541,28 @@ conteneur déjà lancé, arrêter un conteneur arrêté, etc.).
 
 ## Version 0.9.2 (2026-11-27)
 
-### 🔧 CI/CD : deux workflows, deux branches (plus de runs sur `main`)
+### 🔧 CI/CD : deux flux de travail, deux branches (plus de runs sur `main`)
 
-L'unique workflow `release.yml` se déclenchait sur chaque push `main`, sur les
-tags et sur les pull requests — trop de runs pour rien.
+L'unique flux de travail `release.yml` se déclenchait sur chaque push `main`, sur les
+tags et sur les demandes de tirage — trop d’exécutions pour rien.
 
-| Branche  | Rôle                    | Versionnement  | Workflow             |
+| Branche  | Rôle                    | Versionnement  | Flux de travail             |
 |----------|-------------------------|----------------|----------------------|
 | `main`   | compilation **locale**  | `vX.X.1`       | ❌ **aucun**         |
-| `Test`   | tests / pré-release     | `vX.1.<build>` | `publish-test.yml`   |
+| `Test`   | tests / préversion     | `vX.1.<build>` | `publish-test.yml`   |
 | `latest` | version **stable**      | `v1.<build>`   | `publish-latest.yml` |
 
 - `publish-test.yml` → `:test`, `:0.1`, `:0.1.<run>` (+ agent).
 - `publish-latest.yml` → `:latest`, `:1`, `:1.<run>` (+ agent).
-- Plus de déclenchement sur tags ni sur pull requests ; `concurrency` annule le
-  run précédent de la même branche.
-- Caches de build séparés par branche.
+- Plus de déclenchement sur tags ni sur demandes de tirage ; `concurrency` annule le
+  exécution précédente de la même branche.
+- Caches de compilation séparés par branche.
 - `release.yml` supprimé.
 - Documentation : `docs/BRANCHES.md`.
 
 ## Version 0.9.1 (2026-11-27)
 
-### 🏷 Labels (et commande) inclus dans le compose généré
+### 🏷 Étiquettes (et commande) incluses dans le compose généré
 
 Le compose généré depuis un conteneur omettait complètement les `labels` — vous
 ne rêviez pas. Il inclut désormais :
@@ -1631,7 +1631,7 @@ sous-menu Podman/Docker/Swarm.
 - `DELETE /api/docker/containers/{id}` refuse (**409**) la suppression du
   conteneur Homelab Guard lui-même.
 
-### 🔧 Backend
+### 🔧 Serveur
 - `GET/POST /api/docker/stacks`, `GET /api/docker/stacks/{name}`,
   `POST /api/docker/stacks/{name}/down`, `DELETE /api/docker/stacks/{name}`
 - `DELETE /api/docker/containers/{id}`
@@ -1652,7 +1652,7 @@ already in use by ...
 
 Corrections :
 
-- **Vérification préalable** côté backend : si le nom demandé est déjà utilisé,
+- **Vérification préalable** côté serveur : si le nom demandé est déjà utilisé,
   renvoi immédiat d'un message actionnable avec l'ID fautif :
   `un conteneur nommé "tokar" existe déjà (id 68673643bb7a) : choisissez un autre
   nom ou supprimez-le d'abord`.
@@ -1718,12 +1718,12 @@ validation que la création :
 - **« Enregistrer »** reste disponible : il est possible de conserver un
   brouillon non valide sans toucher au conteneur.
 
-### 🛡 Backend
+### 🛡 Serveur
 - `POST /api/docker/containers/{id}/compose/apply` **valide avant toute action** :
   si le compose est invalide, réponse **HTTP 400** avec le résultat structuré et
   le conteneur en cours n'est **pas modifié** (ni renommé, ni arrêté).
 
-### ♻️ Refactor frontend
+### ♻️ Refactorisation de l'interface
 - Nouveau composant partagé `components/ComposeValidation.tsx`
   (`ComposeValidationPanel`, `EnvGapBadge`, helpers `envKeys` / `setEnvValue` /
   `addEnvKeys`), utilisé par les deux modales — plus de duplication.
@@ -1749,7 +1749,7 @@ n'existe pas dans le `.env`, la modale « Nouveau conteneur » :
 Les variables avec valeur par défaut (`${VAR:-défaut}`) sont ignorées : elles
 n'ont pas besoin d'être déclarées.
 
-### 🔧 Backend
+### 🔧 Serveur
 - `ValidationResult` expose désormais `missing_env[]` et `empty_env[]`
   (triés, sans doublon) en plus des avertissements.
 - Distinction explicite des messages :
@@ -1795,7 +1795,7 @@ saisie** (debounce 350 ms), avant tout déploiement :
 - **`${VAR}` absente du `.env`** → avertissement explicite.
 - Plusieurs services → avertissement (seul celui du nom sera créé).
 
-### 🔧 Backend
+### 🔧 Serveur
 - `POST /api/docker/compose/validate` → résultat structuré
   (`valid`, `errors[]`, `warnings[]`, `services[]`).
 - Nouveau fichier `backend/internal/updater/validate.go`.
@@ -1812,7 +1812,7 @@ Deux nouvelles colonnes dans le tableau **Podman, Docker & Swarm → Conteneurs*
   infobulle listant tous les ports.
 - Aucun réseau/port → `—`.
 
-#### Backend
+#### Serveur
 - `GET /api/docker/containers` renvoie désormais `networks` et `ports`.
 - Les réseaux proviennent de `NetworkSettings.Networks` et, lorsque l'API
   Docker-compatible de Podman les renvoie vides (Podman rootless), du **mode
@@ -1839,14 +1839,14 @@ Docker & Swarm. Il ouvre la même interface que l'éditeur Compose, mais :
 2. Création puis démarrage du conteneur avec le nom saisi (`restart`, `ports`,
    `volumes`, `environment`, `labels`, `command`, `network_mode`).
 3. Contrôle de santé (jusqu'à 40 s) ; en cas d'échec le conteneur est
-   **supprimé** et les logs + diagnostic IA sont affichés.
+   **supprimé** et les journaux + diagnostic IA sont affichés.
 4. Le compose et le `.env` sont **enregistrés** pour ce conteneur (onglet Compose
    pré-rempli ensuite).
 5. Nom validé (`[a-zA-Z0-9][a-zA-Z0-9_.-]*`), sinon HTTP 400.
 
 ### 🔧 Moteur de conteneurs reconnu
 
-- La colonne **Moteur** affiche désormais le runtime réel. Il est détecté au
+- La colonne **Moteur** affiche désormais le moteur d'exécution réel. Il est détecté au
   démarrage via `/version` (Podman expose un composant « Podman Engine »),
   avec repli sur `/info` ; journalisé : `Container engine detected: podman`.
 - `runtime` est renvoyé par `GET /api/docker/containers` (auparavant absent, la
@@ -1892,10 +1892,10 @@ Le module « Podman, Docker & Swarm » possède désormais un **sous-menu** :
 
 #### Barre « Espace disque » (visible sur tous les onglets)
 - Taille des **images**, des **couches d'écriture des conteneurs**, des
-  **volumes** et du **cache de build**.
+  **volumes** et du **cache de compilation**.
 - Met en avant l'**espace récupérable** (images et volumes non utilisés).
 - Bouton **« Récupérer l'espace »** : enchaîne la suppression des images
-  inutilisées, des volumes non montés et du cache de build, puis affiche la
+  inutilisées, des volumes non montés et du cache de compilation, puis affiche la
   quantité réellement libérée.
 
 #### Réseaux
@@ -1918,7 +1918,7 @@ Le module « Podman, Docker & Swarm » possède désormais un **sous-menu** :
   données).
 - **« Supprimer les non utilisés »** avec espace récupéré.
 
-### 🔧 Backend
+### 🔧 Serveur
 - `GET/POST /api/docker/networks`, `DELETE /api/docker/networks/{id}`,
   `POST /api/docker/networks/prune`
 - `GET /api/docker/images`, `DELETE /api/docker/images/{id}`,
@@ -1929,8 +1929,8 @@ Le module « Podman, Docker & Swarm » possède désormais un **sous-menu** :
 - Nouveau fichier `backend/cmd/server/resources.go`
 
 ### ⚠️ Notes Podman
-- Le cache de build n'est pas exposé par l'API compatible Docker de Podman :
-  l'endpoint répond `supported: false` avec un message explicite au lieu d'une
+- Le cache de compilation n'est pas exposé par l'API compatible Docker de Podman :
+  le point de terminaison répond `supported: false` avec un message explicite au lieu d'une
   erreur.
 - Les volumes et images « utilisés » sont déterminés par croisement avec les
   conteneurs existants (pas seulement par les compteurs du démon).
@@ -1943,7 +1943,7 @@ La modale Compose dispose maintenant de deux actions :
 
 - **Enregistrer** — persiste `docker-compose.yml` et `.env` (inchangé).
 - **Enregistrer et Appliquer** — enregistre **puis recrée le conteneur** à partir
-  de la définition éditée, avec **rollback automatique**.
+  de la définition éditée, avec **retour arrière automatique**.
 
 #### Déroulé de l'application
 1. Enregistrement de la définition (jamais perdue, même si l'application échoue).
@@ -1951,11 +1951,11 @@ La modale Compose dispose maintenant de deux actions :
 3. Le conteneur actuel est **renommé en sauvegarde** (`<nom>__guard_backup_<ts>`)
    puis arrêté.
 4. Création/démarrage du nouveau conteneur avec la config du compose.
-5. Attente jusqu'à 40 s : le conteneur doit rester **running** et devenir
-   **healthy** s'il déclare un healthcheck.
+5. Attente jusqu'à 40 s : le conteneur doit rester **en cours d’exécution** et devenir
+   **healthy** s'il déclare un contrôle de santé.
 6. **Succès** → la sauvegarde est supprimée.
    **Échec** (création, démarrage, sortie non nulle, unhealthy) → le nouveau
-   conteneur est supprimé, la sauvegarde est renommée et redémarrée, et les logs
+   conteneur est supprimé, la sauvegarde est renommée et redémarrée, et les journaux
    du conteneur en échec sont renvoyés avec un diagnostic IA.
 
 #### Champs du compose pris en charge
@@ -1972,7 +1972,7 @@ La modale Compose dispose maintenant de deux actions :
   `OomKillDisable`) sont retirés lors de la recréation, sinon crun échoue
   (`cannot set memory swappiness with cgroupv2`).
 
-### 🔧 Backend
+### 🔧 Serveur
 - `POST /api/docker/containers/{id}/compose/apply`
 - Nouveau module `internal/updater/compose.go` (parsing YAML + moteur d'apply)
 
@@ -1993,7 +1993,7 @@ La modale Compose dispose maintenant de deux actions :
   - Le compose peut être **modifié puis enregistré** (persisté en SQLite par
     service).
 
-### 🔧 Backend
+### 🔧 Serveur
 - `GET /api/docker/containers/{id}/compose` (généré ou enregistré)
 - `PUT /api/docker/containers/{id}/compose` (enregistre la définition)
 - Table `compose_files` (service, yaml, updated_at)
@@ -2006,7 +2006,7 @@ Chaque section du menu latéral dispose désormais d'une icône d'engrenage (⚙
 de ligne, ouvrant une page de réglages dédiée.
 
 #### Docker & Swarm
-- Formulaire de **déploiement d'un nouvel agent** Docker ou Podman (nom, runtime,
+- Formulaire de **déploiement d'un nouvel agent** Docker ou Podman (nom, exécution,
   URL du serveur Guard).
 - Génération du **jeton d'enrôlement** (affiché une seule fois) et de la commande
   `docker/podman run` prête à coller, avec bouton « Copier ».
@@ -2014,7 +2014,7 @@ de ligne, ouvrant une page de réglages dédiée.
 - **L'agent local est protégé** : impossible à supprimer (badge « local »).
 
 #### Proxmox VE
-- Formulaire de **nouvelle connexion** (nom, endpoint, token ID/secret, TLS).
+- Formulaire de **nouvelle connexion** (nom, point de terminaison, token ID/secret, TLS).
 - La connexion est testée avant enregistrement.
 - Liste des connexions enregistrées avec suppression.
 
@@ -2024,11 +2024,11 @@ de ligne, ouvrant une page de réglages dédiée.
   affichée (avec bouton « Copier ») pour l'ajouter à `authorized_keys`.
 - Liste des hôtes enregistrés avec suppression.
 
-#### Agent IA & Ops
-- Page d'état du worker IA : en ligne/hors ligne, modèle et endpoint.
+#### Agent IA et opérations
+- Page d'état du worker IA : en ligne/hors ligne, modèle et point de terminaison.
 - Bouton « Tester » (via `GET /api/ai/config`).
 
-### 🔧 Backend
+### 🔧 Serveur
 - `DELETE /api/nodes/{id}` (protège l'agent local)
 - `DELETE /api/proxmox/clusters/{id}`
 - `DELETE /api/ssh/hosts/{id}`
@@ -2037,15 +2037,15 @@ de ligne, ouvrant une page de réglages dédiée.
 
 ## Version 0.2.0 (2026-11-26)
 
-### 🎉 Nouvelles Fonctionnalités
+### 🎉 Nouvelles fonctionnalités
 
-#### 1. Support Multi-Runtime (Docker & Podman) ✅
-Le backend détecte automatiquement et supporte à la fois les runtime Docker et Podman sur le même nœud local ou distant.
+#### 1. Prise en charge multi-moteur (Docker et Podman) ✅
+Le serveur détecte automatiquement et supporte à la fois les exécution Docker et Podman sur le même nœud local ou distant.
 
 **Améliorations apportées :**
 - Nouveau module `internal/podman/client.go` qui tente de se connecter aux sockets Podman rootless
-- Endpoint `/api/docker/containers` retourne maintenant des conteneurs de tous les runtimes détectés
-- Chaque conteneur est étiqueté avec son runtime (`docker`, `podman`) dans l'interface UI
+- Point de terminaison `/api/docker/containers` retourne maintenant des conteneurs de tous les runtimes détectés
+- Chaque conteneur est étiqueté avec son exécution (`docker`, `podman`) dans l'interface UI
 
 **Configuration automatique :**
 ```go
@@ -2056,22 +2056,22 @@ Le backend détecte automatiquement et supporte à la fois les runtime Docker et
 /run/docker.sock
 ```
 
-#### 2. Visualisation des Logs des Conteneurs ✅
-Nouvelle fonctionnalité permettant de visualiser les 100 dernières lignes des logs de n'importe quel conteneur depuis l'interface web.
+#### 2. Visualisation des journaux des conteneurs ✅
+Nouvelle fonctionnalité permettant de visualiser les 100 dernières lignes des journaux de n'importe quel conteneur depuis l'interface web.
 
 **Interface utilisateur :**
-- Colonne "Logs" ajoutée au tableau des conteneurs
-- Bouton œil (Eye icon) pour ouvrir la modale de logs
-- Modale responsive affichant les logs en format monospace
+- Colonne "Journaux" ajoutée au tableau des conteneurs
+- Bouton œil (Eye icon) pour ouvrir la modale de journaux
+- Modale responsive affichant les journaux en format monospace
 - Chargement asynchrone avec indicateur de progression
 
-**API endpoint :**
+**API point de terminaison :**
 ```http
 GET /api/docker/containers/{id}/logs
 ```
 
-#### 3. Détection Automatique de Versions Disponibles ✅
-Le système vérifie automatiquement si une version plus récente existe pour chaque image de conteneur en interrogeant Docker Hub ou GitHub Container Registry.
+#### 3. Détection automatique des versions disponibles ✅
+Le système vérifie automatiquement si une version plus récente existe pour chaque image de conteneur en interrogeant Docker Hub ou GitHub Conteneur Registry.
 
 **Fonctionnalités :**
 - Badge vert avec icône `PackageCheck` indiquant la disponibilité d'une nouvelle version
@@ -2079,7 +2079,7 @@ Le système vérifie automatiquement si une version plus récente existe pour ch
 - Vérification asynchrone pendant le chargement des conteneurs
 - Support pour Docker Hub et ghcr.io (extension facile vers d'autres registries)
 
-**API endpoint :**
+**API point de terminaison :**
 ```http
 POST /api/docker/images/check-update
 Content-Type: application/json
@@ -2088,29 +2088,29 @@ Content-Type: application/json
 }
 ```
 
-### 🔧 Améliorations Techniques
+### 🔧 Améliorations techniques
 
-#### Backend Go
+#### Serveur Go
 - **File créée:** `backend/internal/podman/client.go`
   - Client wrapper pour Podman compatible avec Docker API
   - Tentative multiple de connection aux sockets Podman
-  - Mécanisme de fallback élégant
+  - Mécanisme de repli élégant
   
 - **Fichier modifié:** `backend/cmd/server/main.go`
-  - Détection automatique du runtime au démarrage
-  - Endpoints enrichis pour logs et check version
-  - Gestion propre des erreurs multi-runtime
+  - Détection automatique du moteur d'exécution au démarrage
+  - Points de terminaison enrichis pour journaux et check version
+  - Gestion propre des erreurs multi-exécution
 
-#### Frontend React/TypeScript
+#### Interface React/TypeScript
 - **Fichier modifié:** `frontend/src/App.tsx`
   - Interface table élargie avec 8 colonnes
-  - État géré pour modale logs et versions récentes
+  - État géré pour modale journaux et versions récentes
   - Composants Lucide React supplémentaires (`Eye`, `PackageCheck`)
   - Style amélioré avec Tailwind CSS
 
-### 📦 Structures de Données
+### 📦 Structures de données
 
-#### ContainerItem (Frontend)
+#### ContainerItem (interface)
 ```typescript
 interface ContainerItem {
   id: string;
@@ -2129,24 +2129,24 @@ interface ContainerItem {
 }
 ```
 
-### 🎨 Interface Utilisateur
+### 🎨 Interface utilisateur
 
-#### Nouvelle Table des Conteneurs
+#### Nouveau tableau des conteneurs
 | Colonne       | Description | Icones |
 |--------------|-------------|--------|
 | Service      | Nom du conteneur | - |
 | Image        | Reference de l'image | - |
 | État         | Running/Stopped/etc. | ● Rouge/Jaune/Vert |
-| Moteur       | Runtime utilisé | - |
+| Moteur       | Exécution utilisé | - |
 | Mode/Test    | Configuration guard.* | - |
 | Mise à jour  | Badge vert si mise à jour disponible | ✓ PackageCheck |
-| Logs         | Accès rapide aux logs | 👁 Eye |
-| Actions      | Bouton Test & Update | → |
+| Journaux         | Accès rapide aux journaux | 👁 Eye |
+| Actions      | Bouton Test et mise à jour | → |
 
 ### 🛠️ Utilisation
 
-#### Consulter les logs
-1. Cliquer sur l'icône œil dans la colonne "Logs"
+#### Consulter les journaux
+1. Cliquer sur l'icône œil dans la colonne "Journaux"
 2. La modale s'ouvre avec les 100 dernières lignes
 3. Scroller vertical pour voir plus de contenu
 4. Fermer avec la croix ou cliquer en dehors
@@ -2155,7 +2155,7 @@ interface ContainerItem {
 - Les badges verts apparaissent automatiquement après le chargement
 - Actualiser (⭕ Refresh) pour forcer une nouvelle vérification
 
-#### Support Mixte Docker/Podman
+#### Prise en charge mixte Docker/Podman
 - Aucune configuration nécessaire
 - Détection automatique au démarrage
 - Tous les conteneurs affichés ensemble
@@ -2170,10 +2170,10 @@ Pour les utilisateurs existants :
 ### 🔮 Vers la Version Suivante
 
 - [ ] Support pour registries privés avec authentification
-- [ ] Export des logs en fichier .log
+- [ ] Export des journaux en fichier .log
 - [ ] Alertes email/notification pour nouvelles versions
-- [ ] Filtrage par runtime dans l'UI
-- [ ] Tests unitaires pour nouveaux endpoints
+- [ ] Filtrage par exécution dans l'UI
+- [ ] Tests unitaires pour nouveaux points de terminaison
 
 ---
 

@@ -25,18 +25,18 @@ Il complète :
 |---|---|---|
 | Interface web Guard (`:9015`) | Prise de contrôle de l’infra | OIDC + admin restreint + pas d’exposition directe |
 | Socket Docker monté dans Guard | Root sur l’hôte | Protéger l’accès Guard, idéalement socket proxy |
-| Agents distants | Exécution Docker sur les nœuds | Token d’enrollment, réseau privé, TLS |
+| Agents distants | Exécution Docker sur les nœuds | Jeton d’enrôlement, réseau privé, TLS |
 | Reverse proxy / tunnel | Exposition publique | 443 uniquement, Access/WARP, rate limit |
 | `.env` et secrets | Fuite de mots de passe | `chmod 600`, hors Git, coffre |
 | `MASTER_KEY` | Déchiffrement des secrets Guard | Sauvegarde séparée, coffre |
-| Images non épinglées | Compromission de build | Digests, registres de confiance, mises à jour testées |
+| Images non épinglées | Compromission de la chaîne de compilation | Digests, registres de confiance, mises à jour testées |
 | Sauvegardes | Perte ou fuite totale | Chiffrement, hors site, test de restauration |
 
 ---
 
 ## 2. Hôte et NAS
 
-- Appliquer les mises à jour de l’OS/NAS et de Docker (ADM, DSM, paquets).
+- Appliquer les mises à jour du système d’exploitation/NAS et de Docker (ADM, DSM, paquets).
 - Comptes :
   - un compte administrateur nominatif, mot de passe long, 2FA si disponible ;
   - pas de compte partagé ; désactiver les comptes inutilisés.
@@ -50,7 +50,7 @@ Il complète :
     restent sur le LAN/VPN ;
   - filtrer par source quand c’est possible.
 - Stockage :
-  - snapshots BTRFS/ZFS ou sauvegardes régulières avant mise à jour ;
+  - instantanés BTRFS/ZFS ou sauvegardes régulières avant mise à jour ;
   - surveiller l’espace disque (les volumes Docker grossissent vite).
 - Comptes et ACL :
   - les répertoires de données ne doivent pas être accessibles en écriture à des
@@ -69,7 +69,7 @@ Guard a besoin du socket pour administrer les conteneurs. Ce socket est
 - ne jamais publier le socket sur le réseau (`tcp://`) ;
 - ne jamais le monter dans un conteneur non fiable ;
 - si l’on veut durcir, utiliser un **socket proxy** qui n’expose que les
-  endpoints nécessaires (attention : Guard utilise de nombreuses routes Docker,
+  points de terminaison nécessaires (attention : Guard utilise de nombreuses routes Docker,
   il faut les autoriser explicitement) ;
 - vérifier les permissions : sur le NAS, le socket est souvent
   `root:docker (0660)`. Guard peut tourner avec `--group-add <gid docker>` et
@@ -135,7 +135,7 @@ Voir [`OIDC.md`](OIDC.md).
 
 ### 4.2 `MASTER_KEY`
 
-`MASTER_KEY` chiffre les secrets stockés par Guard (clés SSH, endpoints IA,
+`MASTER_KEY` chiffre les secrets stockés par Guard (clés SSH, points de terminaison IA,
 jetons Cloudflare/Tailscale, etc.). Elle **n’est pas dans la base**.
 
 - valeur aléatoire longue (32+ octets), générée une fois ;
@@ -159,20 +159,20 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
 
 - marquer les services vitaux (`guard.critical` ou types critiques) : ils ne
   sont jamais mis à jour automatiquement et demandent une confirmation ;
-- utiliser **Test & Update** (sandbox → test → promotion/rollback) plutôt qu’un
+- utiliser **Test et mise à jour** (bac à sable → test → promotion/retour arrière) plutôt qu’un
   `pull` aveugle ;
 - sauvegarder avant toute mise à jour ;
 - épingler les images critiques par digest quand c’est possible.
 
 ### 4.5 Agents distants
 
-- le token d’enrollment est un secret : ne pas le committer ;
+- le jeton d’enrôlement est un secret : ne pas le committer ;
 - faire communiquer l’agent vers Guard par un réseau privé (LAN, Tailscale,
   tunnel) ;
 - exécuter l’agent avec le minimum de privilèges (utilisateur dédié, groupe
   Docker, `cap_drop: ALL` si possible) ;
 - restreindre l’accès au socket Docker du nœud ;
-- en cas de perte d’un nœud, révoquer/renouveler son token.
+- en cas de perte d’un nœud, révoquer/renouveler son jeton.
 
 Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
 
@@ -203,7 +203,7 @@ Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
 - n’exposer que 443 ; le reste passe par le LAN, Tailscale ou WARP ;
 - activer Cloudflare Access / WARP pour les interfaces d’administration ;
 - limiter l’accès par IP/géo si nécessaire ;
-- activer le rate limiting sur les endpoints d’authentification ;
+- activer le rate limiting sur les points de terminaison d’authentification ;
 - ne pas exposer l’admin NPM (81), Portainer, Proxmox, SSH ou le socket Docker ;
 - vérifier les en-têtes (`HSTS`, `X-Content-Type-Options`) et les certificats.
 
@@ -216,7 +216,7 @@ Voir [`CLOUDFLARE.md`](CLOUDFLARE.md) et [`TAILSCALE.md`](TAILSCALE.md).
 - utiliser des registres de confiance (Docker Hub officiel, GHCR, Quay, etc.) ;
 - épingler les images critiques par **digest** (`image@sha256:…`) ;
 - surveiller les CVE (Dependabot/CodeQL, veille éditeur) ;
-- tester les mises à jour dans la sandbox Guard ;
+- tester les mises à jour dans le bac à sable Guard ;
 - sauvegarder avant promotion ;
 - ne pas déployer d’image `latest` sur un service critique sans validation.
 
@@ -224,15 +224,15 @@ Voir [`CLOUDFLARE.md`](CLOUDFLARE.md) et [`TAILSCALE.md`](TAILSCALE.md).
 
 ## 8. Journalisation et supervision
 
-- conserver les logs Docker (`docker logs`, rotation) ;
-- conserver les logs NPM, Authentik, Cloudflare et Tailscale ;
+- conserver les journaux Docker (`docker logs`, rotation) ;
+- conserver les journaux NPM, Authentik, Cloudflare et Tailscale ;
 - surveiller :
-  - l’état des conteneurs et les healthchecks ;
+  - l’état des conteneurs et les contrôles de santé ;
   - l’espace disque ;
   - les échecs d’authentification ;
   - les redémarrages en boucle ;
 - envoyer les alertes vers un canal fiable (mail, webhook) ;
-- ne pas exposer les logs publiquement.
+- ne pas exposer les journaux publiquement.
 
 ---
 
@@ -252,7 +252,7 @@ Procédure complète, commandes et ordre de restauration :
 1. **Isoler** : couper l’exposition (NPM/Cloudflare), bloquer l’accès réseau.
 2. **Révoquer** : sessions OIDC, tokens d’agents, clés API, jetons Cloudflare/
    Tailscale.
-3. **Préserver** : logs, conteneurs, images, base (copie pour analyse).
+3. **Préserver** : journaux, conteneurs, images, base (copie pour analyse).
 4. **Restaurer** depuis une sauvegarde saine (voir `BACKUP-RESTORE.md`).
 5. **Tourner** les secrets : `MASTER_KEY`, OIDC, bases, agents.
 6. **Vérifier** : comptes, conteneurs inconnus, images, règles réseau.
@@ -260,7 +260,7 @@ Procédure complète, commandes et ordre de restauration :
 
 ---
 
-## 11. Checklist rapide
+## 11. Liste de vérification rapide
 
 - [ ] OIDC activé, admin restreint, 2FA côté IdP
 - [ ] `OIDC_SESSION_SECRET` et `MASTER_KEY` aléatoires et sauvegardés
@@ -275,5 +275,5 @@ Procédure complète, commandes et ordre de restauration :
 - [ ] `.env` en `0600`, hors Git
 - [ ] Agents : tokens protégés, réseau privé, moindre privilège
 - [ ] Sauvegarde Guard + volumes + `MASTER_KEY`, test de restauration
-- [ ] Logs et alertes surveillés
+- [ ] Journaux et alertes surveillés
 - [ ] Procédure d’incident connue

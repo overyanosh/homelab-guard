@@ -1,4 +1,4 @@
-# Authentification OIDC et rôles (admin / user)
+# Authentification OIDC et rôles (administrateur / utilisateur)
 
 > [!WARNING]
 > **Sans OIDC, Homelab Guard ne fournit aucune authentification utilisateur.**
@@ -13,8 +13,8 @@ Elle introduit **deux rôles**, portés par des groupes du fournisseur d'identit
 
 | Rôle | Groupe (par défaut) | Droits |
 |---|---|---|
-| **admin** | `homelab_guard_admin` | Tout, **y compris la lecture des fichiers `docker-compose.yml` et `.env` sur l'hôte et la configuration des clusters Proxmox VE** |
-| **user** | `homelab_guard_user` | Tout sauf la lecture des fichiers et l'ajout/suppression de clusters Proxmox : compose **reconstruit** depuis les conteneurs |
+| **administrateur** | `homelab_guard_admin` | Tout, **y compris la lecture des fichiers `docker-compose.yml` et `.env` sur l'hôte et la configuration des clusters Proxmox VE** |
+| **utilisateur** | `homelab_guard_user` | Tout sauf la lecture des fichiers et l'ajout/suppression de clusters Proxmox : compose **reconstruit** depuis les conteneurs |
 
 Hors de ces deux groupes → **connexion refusée (403)**.
 
@@ -23,7 +23,7 @@ Hors de ces deux groupes → **connexion refusée (403)**.
 > restent accessibles sans authentification. Voir
 > [Mode sans OIDC](#0-mode-sans-oidc).
 
-> Les secrets stockés par Guard (clés SSH, endpoints IA, jetons Cloudflare/
+> Les secrets stockés par Guard (clés SSH, points de terminaison IA, jetons Cloudflare/
 > Tailscale) sont chiffrés avec `MASTER_KEY`. Sauvegardez-la séparément de la
 > base et ne la commitez jamais. Voir [`SECURITY.md`](SECURITY.md) et
 > [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
@@ -53,7 +53,7 @@ OIDC est techniquement optionnel. Sans fournisseur configuré :
 |---|---|---|
 | **Authentification** | Vérifie l'identité | **Absente** |
 | **RBAC** | Autorise selon le rôle | **Aucun rôle effectif** ; seules les routes admin OIDC explicites sont refusées |
-| **Approbation des opérations** | Valide une action sensible | **Contrôle de workflow**, pas d'authentification |
+| **Approbation des opérations** | Valide une action sensible | **Contrôle de flux de travail**, pas d'authentification |
 | **Exposition réseau** | Limite qui peut joindre l'interface | **À assurer hors Guard** |
 
 **Recommandation :** activer OIDC dès que l'instance est partagée ou accessible
@@ -78,8 +78,8 @@ hors d'un réseau de confiance.
 Si **aucun** groupe n'est configuré, aucune restriction de groupe n'est appliquée
 (mais l'accès fichiers reste réservé aux admins, donc désactivé).
 
-Le rôle admin est stocké dans la session signée (`admin: true`) et exposé par
-`GET /auth/me` ; l'interface affiche un badge **admin** / **user**.
+Le rôle administrateur est stocké dans la session signée (`admin: true`) et exposé par
+`GET /auth/me` ; l'interface affiche un badge **administrateur** / **utilisateur**.
 
 ---
 
@@ -131,7 +131,7 @@ Le script :
 |---|---|---|
 | Définition enregistrée dans l'instance | `stored` | ✅ |
 | Admin + fichiers montés (`GUARD_HOST_ROOT`) | `filesystem` | ✅ (valeurs réelles) |
-| **User** ou **sans authentification** | `generated` | ❌ (secrets masqués `***`) |
+| **Utilisateur** ou **sans authentification** | `generated` | ❌ (secrets masqués `***`) |
 | Admin mais fichiers non montés | `generated` | ❌ |
 
 L'API renvoie `files_allowed: true|false` ; l'éditeur affiche un bandeau adapté

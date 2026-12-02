@@ -1,7 +1,7 @@
-# Stratégie d'évolution de Homelab Guard — Vision Open Source
+# Stratégie d'évolution de Homelab Guard — Vision du logiciel libre
 
 **HOMELAB GUARD**  
-*The open-source control plane for your homelab.*
+*Le plan de contrôle pour votre homelab, en logiciel libre.*
 
 **Administrer · Superviser · Sécuriser · Automatiser**
 
@@ -21,7 +21,7 @@ quatre catégories prises isolément. Il doit devenir le meilleur outil pour
 **comprendre et administrer globalement un homelab, quel que soit son
 environnement**. C'est là que se trouve la différenciation.
 
-Le projet est construit comme un **projet Open Source communautaire**, avec une
+Le projet est construit comme un **projet communautaire de logiciel libre**, avec une
 architecture suffisamment solide pour accueillir des contributeurs, des
 intégrations et des usages très différents — pas comme un outil personnel auquel
 on ajoute progressivement des fonctionnalités.
@@ -30,12 +30,12 @@ on ajoute progressivement des fonctionnalités.
 
 | Principe | Conséquence |
 |---|---|
-| **Self-hosted first** | Aucune dépendance obligatoire au cloud. |
-| **Open source réellement accessible** | Installation et fonctionnement documentés. |
+| **Auto-hébergement d'abord** | Aucune dépendance obligatoire au cloud. |
+| **Logiciel libre réellement accessible** | Installation et fonctionnement documentés. |
 | **Multi-environnement** | Docker, Podman, Proxmox et extensions. |
-| **Security by design** | Privilèges minimaux, traçabilité, validation. |
-| **AI optional** | Toutes les fonctions essentielles restent utilisables sans IA. |
-| **User-controlled** | L'administrateur conserve le contrôle des opérations. |
+| **Sécurité dès la conception** | Privilèges minimaux, traçabilité, validation. |
+| **IA optionnelle** | Toutes les fonctions essentielles restent utilisables sans IA. |
+| **Contrôlé par l'utilisateur** | L'administrateur conserve le contrôle des opérations. |
 
 Deux principes sont particulièrement structurants :
 
@@ -52,7 +52,7 @@ Deux principes sont particulièrement structurants :
 |---|---|
 | **A — Administration** | Socle fonctionnel : nœuds, stacks, mises à jour, sauvegardes, bastion. |
 | **B — Supervision** | Comprendre l'infrastructure et distinguer santé technique et disponibilité réelle. |
-| **C — Sécurité** | Guard Security Center : configuration, vulnérabilités, conformité, résilience. |
+| **C — Sécurité** | Centre de sécurité Guard : configuration, vulnérabilités, conformité, résilience. |
 | **D — Intelligence** | Agent IA transversal, diagnostic, remédiation et approbation. |
 
 ---
@@ -104,7 +104,7 @@ niveaux :
 
 1. **Infrastructure** : disponibilité des machines, CPU, RAM, stockage, réseau.
 2. **Plateforme** : Docker, Podman, Proxmox, agents.
-3. **Services** : disponibilité, healthchecks, dépendances, temps de réponse.
+3. **Services** : disponibilité, contrôles de santé, dépendances, temps de réponse.
 4. **Expérience utilisateur** : un service est-il réellement accessible et
    fonctionnel ?
 
@@ -127,7 +127,7 @@ avec **Prometheus**, **Grafana** et éventuellement **Uptime Kuma**.
 
 ## Pilier C — Sécurité
 
-**Guard Security Center** a quatre missions :
+**Le Centre de sécurité Guard** a quatre missions :
 
 ### 1. Configuration
 
@@ -167,7 +167,7 @@ accompagné de sa preuve, de sa gravité et de ses limites.
 
 ## Pilier D — Intelligence artificielle
 
-Le fonctionnement **multi-endpoints** actuel est conservé : chaque utilisateur
+Le fonctionnement **multi-points de terminaison** actuel est conservé : chaque utilisateur
 doit pouvoir utiliser son propre fournisseur. L'architecture d'outils IA est
 indépendante des modèles.
 
@@ -197,7 +197,7 @@ Cinq capacités sont développées progressivement :
 
 > **Règle importante :** l'IA ne doit jamais pouvoir contourner le moteur de
 > permissions parce qu'elle est administratrice ou parce qu'un utilisateur lui
-> demande une action. L'autorisation doit être vérifiée par le backend,
+> demande une action. L'autorisation doit être vérifiée par le serveur,
 > indépendamment du modèle.
 
 ---
@@ -275,7 +275,7 @@ Composant transversal pour toutes les opérations sensibles :
 | Opération | Règle |
 |---|---|
 | Lire les métriques | Autorisation lecture |
-| Lire les logs | Autorisation lecture |
+| Lire les journaux | Autorisation lecture |
 | Redémarrer un service | Permission opérateur |
 | Modifier Compose | Approbation |
 | Supprimer une VM | Approbation renforcée |
@@ -285,7 +285,7 @@ Composant transversal pour toutes les opérations sensibles :
 Gérer aussi les opérations irréversibles, les délais d'approbation et les
 conflits entre actions simultanées.
 
-### D. Événementiel plutôt que polling généralisé
+### D. Priorité à l’événementiel plutôt qu’à l’interrogation périodique généralisée
 
 Pour la supervision et les agents, privilégier progressivement une architecture
 événementielle :
@@ -297,7 +297,7 @@ Pour la supervision et les agents, privilégier progressivement une architecture
 5. Le moteur d'alertes évalue les conditions.
 
 Cela évite de multiplier les interrogations inutiles et permet de corréler les
-événements. Conserver le polling pour les systèmes qui ne proposent pas
+événements. Conserver l'interrogation périodique pour les systèmes qui ne proposent pas
 d'événements fiables.
 
 ### E. Tester les scénarios de panne
@@ -318,9 +318,9 @@ C'est indispensable pour un outil qui administre des infrastructures réelles.
 
 ---
 
-## 4. Construire une véritable communauté Open Source
+## 4. Construire une véritable communauté du logiciel libre
 
-Un projet Open Source ne devient pas communautaire simplement parce que son code
+Un projet de logiciel libre ne devient pas communautaire simplement parce que son code
 est public. Il faut permettre aux autres de comprendre, utiliser, tester,
 proposer et maintenir le logiciel.
 
@@ -359,13 +359,13 @@ Working Group**.
 
 Éviter de tout centraliser durablement sur une seule personne. L'objectif est de
 faire émerger des **mainteneurs spécialisés** : Docker, Proxmox, sécurité,
-frontend, documentation.
+interface, documentation.
 
 ### C. Une organisation GitHub orientée communauté
 
 - **Discussions** pour les idées et les questions générales ;
 - **Issues** pour les bugs et les fonctionnalités ;
-- **Pull Requests** pour les contributions ;
+- **Demandes de tirage** pour les contributions ;
 - **Projects** pour la feuille de route ;
 - **Security Advisories** pour les vulnérabilités.
 
@@ -388,7 +388,7 @@ Cela permet aux nouveaux contributeurs de trouver rapidement où intervenir.
 Cadence de publication réaliste : une version stable toutes les **6 à 8
 semaines**, avec des correctifs de sécurité dès que nécessaire.
 
-Chaque release doit disposer de **notes de version**, d'une **procédure de mise à
+Chaque publication doit disposer de **notes de version**, d'une **procédure de mise à
 jour** et d'une **procédure de retour arrière**.
 
 ---
@@ -403,14 +403,14 @@ jour** et d'une **procédure de retour arrière**.
 ## Références d'inspiration
 
 - `vigil.edcs.app` — inspiration pour la vue globale de supervision.
-- `defendly.ai` — inspiration pour le positionnement du Security Center.
+- `defendly.ai` — inspiration pour le positionnement du Centre de sécurité.
 
 Ces références sont citées comme sources d'inspiration, pas comme dépendances.
 
 ## Documents liés
 
 - [`ROADMAP.md`](ROADMAP.md) — phases et jalons 2026-2027.
-- [`AI.md`](AI.md) — agent IA, endpoints et modèles.
+- [`AI.md`](AI.md) — agent IA, points de terminaison et modèles.
 - [`SECURITY.md`](SECURITY.md) — durcissement et réponse à incident.
 - [`SSH-BASTION.md`](SSH-BASTION.md) — bastion SSH et vérification TOFU.
 - [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) — sauvegarde et restauration.

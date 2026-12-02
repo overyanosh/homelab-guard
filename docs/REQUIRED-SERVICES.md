@@ -16,16 +16,16 @@ Les exemples utilisent des valeurs de documentation (`example.com`,
 
 | Service | Fonctionnalités Guard | Obligatoire |
 |---|---|---|
-| **Docker / Podman / Swarm** | Containers, stacks, réseaux, volumes, images, logs, exec | Oui (local) |
+| **Docker / Podman / Swarm** | Conteneurs, stacks, réseaux, volumes, images, journaux, exec | Oui (local) |
 | **Agent Homelab Guard** | Gestion des conteneurs d'un autre hôte | Optionnel |
-| **Proxmox VE + agent** | VMs/LXC, snapshots, clone Cloud-Init, métriques | Optionnel |
-| **Authentik / OIDC** | Connexion SSO, rôles admin/user, panneaux sensibles | Recommandé |
-| **Nginx Proxy Manager** | Publications HTTPS, access lists, certificats | Recommandé |
+| **Proxmox VE + agent** | VM/LXC, instantanés, clonage Cloud-Init, métriques | Optionnel |
+| **Authentik / OIDC** | Connexion SSO, rôles administrateur/utilisateur, panneaux sensibles | Recommandé |
+| **Nginx Proxy Manager** | Publications HTTPS, listes d’accès, certificats | Recommandé |
 | **Cloudflare** | Tunnel, DNS public, WARP, Gateway, Access | Recommandé |
-| **AdGuard Home main + replica** | DNS interne, rewrites, split DNS, fallback WARP | Recommandé |
-| **Tailscale** | VPN de secours, subnet routers, appareils, routes | Optionnel |
+| **AdGuard Home principal + réplique** | DNS interne, réécritures, DNS sélectif, repli WARP | Recommandé |
+| **Tailscale** | VPN de secours, routeurs de sous-réseau, appareils, routes | Optionnel |
 | **Hôtes SSH** | Bastion SSH navigateur, coffre Ed25519 | Optionnel |
-| **Worker IA + endpoint OpenAI-compatible** | Génération de stacks, diagnostic de régression | Optionnel |
+| **Worker IA + point de terminaison compatible OpenAI** | Génération de stacks, diagnostic de régression | Optionnel |
 
 ## 1. Moteur de conteneurs
 
@@ -37,7 +37,7 @@ Guard pilote le moteur local via son socket :
 - **Podman** : socket rootless ou `/run/podman/podman.sock` ;
 - **Swarm** : le nœud local doit être manager pour les opérations Swarm.
 
-Le socket est monté dans le conteneur Guard. Sans lui, l'onglet Containers ne
+Le socket est monté dans le conteneur Guard. Sans lui, l'onglet Conteneurs ne
 peut pas fonctionner.
 
 ### Agents distants
@@ -60,7 +60,7 @@ le nœud Proxmox et joint l'API Proxmox en local.
 Prérequis :
 
 - Proxmox VE avec API sur le port **8006** ;
-- token API Proxmox avec les droits de lecture et d'action sur les VMs/LXC ;
+- jeton API Proxmox avec les droits de lecture et d'action sur les VMs/LXC ;
 - agent `homelab-guard-agent` en binaire + service systemd ;
 - URL Guard accessible depuis l'agent ;
 - QEMU Guest Agent ou interfaces LXC pour remonter les IP.
@@ -105,14 +105,14 @@ l'interface peut administrer les opérations courantes. Voir le
 
 ## 4. Nginx Proxy Manager
 
-NPM assure les entrées HTTPS et les access lists locales.
+NPM assure les entrées HTTPS et les listes d’accès locales.
 
 Prérequis :
 
 - API NPM accessible depuis Guard, par exemple `http://192.0.2.10:81` ;
 - utilisateur NPM dédié avec droits admin ;
 - proxy hosts créés dans NPM ;
-- access lists pour les services LAN/WARP ;
+- listes d’accès pour les services LAN/WARP ;
 - certificats Let's Encrypt, idéalement avec challenge DNS ;
 - WebSockets activés pour Guard, SSH, Nextcloud, etc.
 
@@ -123,13 +123,13 @@ https://nginx-proxy-manager
 ```
 
 Les réseaux Docker de `cloudflared` et de NPM doivent être autorisés dans les
-access lists pour que les clients WARP puissent joindre les services internes.
+listes d’accès pour que les clients WARP puissent joindre les services internes.
 
 ## 5. Cloudflare
 
-### Token API
+### Jeton API
 
-Le token Cloudflare doit avoir :
+Le jeton Cloudflare doit avoir :
 
 - **Cloudflare Tunnel : Edit** ;
 - **Zone : Read** ;
@@ -139,7 +139,7 @@ Le token Cloudflare doit avoir :
 
 ### Tunnel
 
-Guard gère un tunnel **remote-managed** :
+Guard gère un tunnel **géré à distance** (`remote-managed`) :
 
 - `CLOUDFLARE_ACCOUNT_ID` ;
 - `CLOUDFLARE_ZONE_ID` / `CLOUDFLARE_ZONE_NAME` ;
@@ -148,13 +148,13 @@ Guard gère un tunnel **remote-managed** :
 Le tunnel doit pouvoir joindre NPM, et le connecteur `cloudflared` doit être sur
 le même réseau Docker que NPM ou pouvoir le joindre.
 
-### WARP / Zero Trust
+### WARP / Zéro confiance
 
 Pour le confort complet :
 
 - un profil WARP actif ;
-- split tunnel `include` **ou** `exclude`, jamais les deux ;
-- fallback DNS interne, par exemple `example.com=192.0.2.20` ;
+- tunnel sélectif `include` **ou** `exclude`, jamais les deux ;
+- DNS de secours interne, par exemple `example.com=192.0.2.20` ;
 - règle Gateway **Do Not Inspect** pour le domaine interne, afin de conserver le
   certificat Let's Encrypt de NPM ;
 - IdP Cloudflare Access **Authentik** ;
@@ -165,25 +165,25 @@ conserve les valeurs enregistrées et les affiche sans les vider immédiatement.
 
 ## 6. AdGuard Home
 
-AdGuard fournit le DNS interne et les rewrites par service.
+AdGuard fournit le DNS interne et les réécritures par service.
 
 Prérequis :
 
 - **AdGuard main** avec API HTTP activée, par exemple
   `http://192.0.2.10:3000` ;
 - utilisateur/mot de passe API ;
-- réponse de rewrite interne, par exemple `192.0.2.10` ;
+- réponse de réécriture interne, par exemple `192.0.2.10` ;
 - **replica AdGuard** pour la haute disponibilité ;
-- **AdGuardHome-sync** pour propager les rewrites du main vers le replica ;
-- port **53** accessible depuis les clients et les subnet routers.
+- **AdGuardHome-sync** pour propager les réécritures du principal vers la réplique ;
+- port **53** accessible depuis les clients et les routeurs de sous-réseau.
 
 Guard ne modifie que le main. Le replica est synchronisé par AdGuardHome-sync.
 
 Le DNS interne est utilisé par :
 
 - les clients LAN ;
-- le split DNS Tailscale ;
-- le fallback DNS WARP ;
+- le DNS sélectif Tailscale ;
+- le DNS de secours WARP ;
 - les résolutions `*.example.com` lorsque le NAS est éteint.
 
 ## 7. Tailscale
@@ -192,7 +192,7 @@ Tailscale sert de VPN de secours.
 
 Prérequis :
 
-- compte Tailscale et **API access token** ;
+- compte Tailscale et **jeton d’accès API** ;
 - clé d'authentification pour les conteneurs ;
 - un conteneur Tailscale sur le NAS ;
 - un second conteneur sur un hôte toujours allumé, par exemple `node-b` ;
@@ -219,23 +219,23 @@ sessions interactives.
 ## 9. Worker IA
 
 Le worker est inclus dans l'image Guard et expose une API interne sur `8001`.
-Les endpoints **OpenAI-compatibles** se configurent dans
-**Réglages → Agent IA & Ops** :
+Les points de terminaison **compatibles OpenAI** se configurent dans
+**Réglages → Agent IA et opérations** :
 
 - LiteLLM ;
 - OpenRouter ;
 - Open WebUI ;
 - Ollama ;
-- OpenAI ou tout endpoint compatible.
+- OpenAI ou tout point de terminaison compatible.
 
-Chaque endpoint a son URL de base, son chemin de modèles, sa clé API chiffrée et
+Chaque point de terminaison a son URL de base, son chemin de modèles, sa clé API chiffrée et
 son modèle par défaut. Guard peut récupérer la liste des modèles et gérer
-plusieurs endpoints.
+plusieurs points de terminaison.
 
 Les variables `AI_BASE_URL`, `AI_API_KEY` et `AI_MODEL` ne servent qu'au premier
-démarrage pour créer un endpoint initial. Voir [`AI.md`](AI.md).
+démarrage pour créer un point de terminaison initial. Voir [`AI.md`](AI.md).
 
-Le conteneur Guard doit pouvoir joindre chaque endpoint. Sans endpoint, Guard
+Le conteneur Guard doit pouvoir joindre chaque point de terminaison. Sans point de terminaison, Guard
 reste utilisable mais les fonctions IA sont indisponibles.
 
 ## 10. Ports et flux
@@ -262,7 +262,7 @@ reste utilisable mais les fonctions IA sont indisponibles.
   le répertoire est monté en lecture seule et si la session est admin.
 - Le répertoire `data/` ne doit jamais être monté dans un conteneur géré.
 
-## 12. Checklist
+## 12. Liste de vérification
 
 ### Minimum
 
@@ -274,7 +274,7 @@ reste utilisable mais les fonctions IA sont indisponibles.
 - Authentik/OIDC ;
 - NPM + certificats ;
 - Cloudflare Tunnel + WARP ;
-- AdGuard main + replica + sync.
+- AdGuard principal + réplique + synchronisation.
 
 ### Complet
 
@@ -282,4 +282,4 @@ reste utilisable mais les fonctions IA sont indisponibles.
 - Proxmox VE + agent ;
 - Tailscale multi-nœuds ;
 - bastion SSH ;
-- worker IA et endpoint OpenAI-compatible.
+- worker IA et point de terminaison compatible OpenAI.

@@ -18,25 +18,25 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.9.65` | **Testé** | Serveur du lab. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
+| **Homelab Guard** | `0.9.65` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
 | **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard (NAS). |
 | **Docker Engine** | `29.10.1` (API 1.57) | **Testé** | Hôte agent Docker (Ubuntu 24.04.5). |
 | **Docker Engine** | versions antérieures | **Non testé** | Aucune garantie sur les anciennes API. |
 | **Docker Compose** | `v5.3.1` (plugin v2) | **Testé** | Fichier `deploy/docker-compose.yml`. |
-| **Podman** | `5.x` — rootless et rootful | **Supporté** | Build image testé avec `5.8.9` ; runtime non revalidé dans ce lab. Guide : [`README-PODMAN`](../deploy/README-PODMAN.md). |
-| **Docker Swarm** | Détection et opérations de base | **Supporté** | Aucun Swarm actif dans le lab au moment de la rédaction ; stacks Swarm avancées non testées. |
+| **Podman** | `5.x` — rootless (sans privilèges root) et rootful (avec privilèges root) | **Supporté** | Compilation de l'image testée avec `5.8.9` ; exécution non revalidée dans ce laboratoire. Guide : [`README-PODMAN`](../deploy/README-PODMAN.md). |
+| **Docker Swarm** | Détection et opérations de base | **Supporté** | Aucun Swarm actif dans le laboratoire au moment de la rédaction ; stacks Swarm avancées non testées. |
 | **Proxmox VE** | API `8006`, agent `≥ 0.9.51` | **Supporté** | Nœud Proxmox hors ligne au moment de la rédaction ; à revalider. Voir [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md). |
 | **Ubuntu** | `24.04.5 LTS` | **Testé** | Hôte agent Docker (Dockerbay). |
-| **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce lab (nœud hors ligne). |
-| **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du lab. |
+| **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce laboratoire (nœud hors ligne). |
+| **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du laboratoire. |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
-| **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-arch ; runtime non testé. |
+| **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
 | **Agent Docker** | même version que le serveur (`0.9.65`) | **Testé** | Agent Dockerbay en ligne. |
-| **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la roadmap, phase 1. |
-| **Agent Proxmox** | `≥ 0.9.51` | **Supporté** | Compatibilité documentée ; non testé dans ce lab actuellement. |
-| **Authentik / OIDC** | `2026.8.7` | **Testé** | SSO et groupes admin/user du lab. Voir [`OIDC.md`](OIDC.md). |
-| **Firefox** | `160` | **Testé** | Navigateur du lab. |
-| **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce lab. |
+| **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
+| **Agent Proxmox** | `≥ 0.9.51` | **Supporté** | Compatibilité documentée ; non testé dans ce laboratoire actuellement. |
+| **Authentik / OIDC** | `2026.8.7` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
+| **Firefox** | `160` | **Testé** | Navigateur du laboratoire. |
+| **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce laboratoire. |
 | **Navigateurs anciens** | — | **Non testé** | Aucun support annoncé. |
 
 ## Explicitement hors périmètre ou non testé
@@ -45,16 +45,16 @@ n'est pas une garantie pour toutes les configurations.
 - Docker Engine très anciens et API non compatibles.
 - Podman antérieur à la version 5.
 - Proxmox VE antérieur à la version 7.
-- Exécution `arm64` en production (images construites, runtime non validé).
+- Exécution `arm64` en production (images construites, exécution non validée).
 - Fonctionnalités Swarm avancées (stacks, services distribués).
 - Navigateurs anciens ou sans support des WebSockets modernes.
 
 ## Mettre à jour cette matrice
 
-À chaque release ou validation :
+À chaque publication ou validation :
 
-1. noter la version exacte de Guard, du moteur, de l'OS et de l'architecture ;
-2. joindre la preuve utilisée (CI, hôte du lab, issue/PR) ;
+1. noter la version exacte de Guard, du moteur, du système d'exploitation et de l'architecture ;
+2. joindre la preuve utilisée (CI, hôte du laboratoire, issue/PR) ;
 3. passer le statut de **Supporté** à **Testé** uniquement après une validation
    réelle ;
 4. ajouter une ligne **Non testé** lorsqu'une version sort du périmètre.

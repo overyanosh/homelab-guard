@@ -1,6 +1,11 @@
-# Architecture Decision Records (ADR) — Homelab Guard
+# Journal des décisions d'architecture (ADR) — Homelab Guard
 
-* **ADR-001**: Go backend + Python FastAPI AI worker + React/TypeScript SPA embedded via `go:embed` in a single multi-stage container.
-* **ADR-002**: Zero-trust Web SSH bastion—private keys never leave server memory.
-* **ADR-003**: Outbound-only WebSocket/mTLS remote Docker/Swarm agent (`distroless:nonroot`).
-* **ADR-004**: 4-phase transactional container upgrade pipeline (*Pull -> Read-Only Sandbox -> Regression Verification -> Promotion or AI-Diagnosed Rollback*).
+* **ADR-001** : serveur Go + worker IA Python FastAPI + SPA React/TypeScript
+  embarquée via `go:embed` dans un conteneur multi-étapes unique.
+* **ADR-002** : bastion SSH web zéro confiance — les clés privées ne quittent
+  jamais la mémoire du serveur.
+* **ADR-003** : agent Docker/Swarm distant en WebSocket/mTLS sortant uniquement
+  (`distroless:nonroot`).
+* **ADR-004** : pipeline transactionnel de mise à jour des conteneurs en
+  4 phases (*téléchargement -> bac à sable en lecture seule -> vérification de
+  non-régression -> promotion ou retour arrière diagnostiqué par IA*).

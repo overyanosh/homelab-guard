@@ -79,7 +79,7 @@ podman compose -f docker-compose-podman.yml up -d --build
 ### 6. Superviser
 
 ```bash
-# Voir les logs
+# Voir les journaux
 podman logs -f homelab-guard
 
 # Voir les conteneurs
@@ -115,7 +115,7 @@ podman run -d ... homelab-guard   # même commande qu'à l'étape 5
 - Relancer avec `-v /run/user/1000/podman/podman.sock:/var/run/docker.sock`
   et `-e DOCKER_HOST=unix:///var/run/docker.sock`.
 
-### Erreur "connection refused" pour AI Base URL
+### Erreur « connection refused » pour l'URL de base IA
 - Assurez-vous que votre serveur AI (Ollama, etc.) tourne sur le port 11434
 - Testez: `curl http://localhost:11434/api/tags`
 

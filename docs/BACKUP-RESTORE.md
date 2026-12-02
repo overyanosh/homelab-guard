@@ -27,7 +27,7 @@ volume `homelab-guard-data`.
 | `stacks` | nom, YAML du compose, `.env` des stacks créées/éditées dans Guard |
 | `compose_files` | composes par conteneur |
 | `compose_env` | `.env` par conteneur |
-| `settings` | réglages, endpoints IA, secrets chiffrés |
+| `settings` | réglages, points de terminaison IA, secrets chiffrés |
 | `agent_nodes` | nœuds et agents enregistrés |
 | `ssh_hosts` | hôtes SSH |
 | `proxmox_clusters` | clusters Proxmox |
@@ -47,7 +47,7 @@ peut donc être incomplète.
 | Env Guard | `MASTER_KEY`, `OIDC_*`, éventuels réglages | Recréer le conteneur à l’identique |
 | Volumes de données | `.../volumes/<nom>/_data` (ex. `ciso_db_data`) | Bases, uploads, caches |
 | Bind mounts | `/volume1/Docker/...`, `/volume4/Media/...` | Données applicatives et médias |
-| NPM | `/volume1/Docker/appdata/npm` | Proxy hosts, certificats, access lists |
+| NPM | `/volume1/Docker/appdata/npm` | Proxy hosts, certificats, listes d’accès |
 | Authentik | volume/données de votre déploiement | Comptes, fournisseur OIDC |
 | Cloudflare / Tailscale | configuration + jetons | Tunnel, DNS, VPN |
 | Agents distants | env du conteneur agent (`GUARD_SERVER_URL`, `GUARD_ENROLL_TOKEN`) | Reconnexion des nœuds |
@@ -119,12 +119,12 @@ docker start ciso-assistant-db
 ```
 
 Pour un bind mount (`/volume1/Docker/...`, `/volume4/Media/...`), utiliser la
-sauvegarde de l’hôte (rsync, snapshot, outil NAS) en excluant les caches.
+sauvegarde de l’hôte (rsync, instantané, outil NAS) en excluant les caches.
 
-### 3.4 Snapshots
+### 3.4 Instantanés (instantanés)
 
-Si le stockage le permet (BTRFS/ZFS, snapshot NAS), prendre un snapshot avant
-chaque mise à jour. Un snapshot reste sur le même stockage : il ne remplace pas
+Si le stockage le permet (BTRFS/ZFS, instantané NAS), prendre un instantané avant
+chaque mise à jour. Un instantané reste sur le même stockage : il ne remplace pas
 une sauvegarde hors site.
 
 ### 3.5 Règle 3-2-1
@@ -188,14 +188,14 @@ Chiffrer les archives contenant des `.env`, des bases ou `MASTER_KEY`
 
 ### 4.3 Cas particuliers
 
-- **`MASTER_KEY` perdue** : les secrets chiffrés (clés SSH, endpoints IA, jetons
+- **`MASTER_KEY` perdue** : les secrets chiffrés (clés SSH, points de terminaison IA, jetons
   Cloudflare/Tailscale) ne sont plus déchiffrables. Il faut les ressaisir.
 - **Base restaurée mais conteneurs absents** : Guard les affichera comme
   supprimés ; redéployer depuis l’onglet Stacks.
 - **Stacks déployées hors Guard** : leurs définitions ne sont pas dans la base ;
   restaurer leurs fichiers d’origine.
 - **Agents distants** : la base connaît les nœuds, mais chaque agent doit être
-  recréé avec son token et son URL de serveur.
+  recréé avec son jeton et son URL de serveur.
 
 ---
 
@@ -204,7 +204,7 @@ Chiffrer les archives contenant des `.env`, des bases ou `MASTER_KEY`
 - `pragma integrity_check` sur la base ;
 - `GET /api/docker/stacks` : les stacks attendues sont présentes ;
 - `GET /api/nodes` : les agents sont en ligne ;
-- un `Test & Update` sur un service non critique ;
+- un `Test et mise à jour` sur un service non critique ;
 - une connexion SSH depuis le bastion ;
 - un accès à une application exposée via NPM.
 
@@ -222,7 +222,7 @@ Chiffrer les archives contenant des `.env`, des bases ou `MASTER_KEY`
 
 ---
 
-## 7. Checklist
+## 7. Liste de vérification
 
 - [ ] Volume `homelab-guard-data` sauvegardé (à froid ou via `.backup`)
 - [ ] `MASTER_KEY` sauvegardée séparément, dans un coffre

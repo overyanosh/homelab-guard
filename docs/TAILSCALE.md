@@ -26,7 +26,7 @@ Le second nœud `homelab-guard-node-b` tourne sur le nœud `node-b`
 - état persistant : `homelab-guard-tailscale-node-b-state` ;
 - mode **userspace** et réseau hôte ;
 - `TS_ROUTES=192.0.2.0/24`, route approuvée ;
-- **pas d'exit node** : `node-b` sert uniquement de subnet router de secours ;
+- **pas d'exit node** : `node-b` sert uniquement de routeur de sous-réseau de secours ;
 - hostname : `homelab-guard-node-b` ;
 - expiration de clé désactivée ;
 - mise à jour Watchtower désactivée pour ce conteneur.
@@ -38,7 +38,7 @@ dans les conteneurs après l'enrôlement.
 
 - état de **chaque conteneur géré** (démarrer / arrêter / redémarrer) ;
 - adresse Tailscale, routes actives, exit node et expiration par nœud ;
-- liste des appareils du tailnet, IP, OS, état en ligne, dernières routes ;
+- liste des appareils du tailnet, IP, système d'exploitation, état en ligne, dernières routes ;
 - approbation des routes annoncées ;
 - activation/retrait de l'exit node ;
 - autorisation / désautorisation, renommage, suppression d'un appareil ;
@@ -46,7 +46,7 @@ dans les conteneurs après l'enrôlement.
 - clés d'authentification : création (réutilisable, éphémère, pré-autorisée,
   tags, expiration) et révocation ; la clé n'est affichée qu'une fois ;
 - DNS Tailscale : serveurs globaux, domaines de recherche, MagicDNS,
-  remplacement du DNS local et split DNS ;
+  remplacement du DNS local et DNS sélectif ;
 - ACL Tailscale : édition HuJSON avec contrôle de version (`ETag`).
 
 ## Réglages → Tailscale
@@ -65,7 +65,7 @@ conteneur : Tailscale les applique via l'API et le nœud les prend en compte
 immédiatement.
 
 Pour un accès LAN de secours, le client Tailscale doit utiliser un nœud
-**subnet router** (route `192.0.2.0/24`) ou un **exit node** pour le plein
+**routeur de sous-réseau** (route `192.0.2.0/24`) ou un **exit node** pour le plein
 tunnel. Deux routeurs peuvent annoncer le même réseau : Tailscale en choisit un
 et bascule automatiquement si l'autre disparaît. Le nœud `node-b`
 (`homelab-guard-node-b`) sert de secours quand le NAS est éteint.
@@ -98,12 +98,12 @@ Tailscale.
 
 ## DNS interne
 
-Le split DNS est configurable depuis **Réglages → Tailscale**. Le domaine
+Le DNS sélectif est configurable depuis **Réglages → Tailscale**. Le domaine
 `example.com` est envoyé à AdGuard (`192.0.2.20`, replica toujours allumé) pour
 les clients Tailscale, ce qui permet de résoudre les noms internes même hors du
 LAN et lorsque le NAS est éteint. Le DNS AdGuard reste la source de vérité pour
 les noms internes.
 
-Le split DNS nécessite que le client Tailscale utilise un nœud subnet router
+Le DNS sélectif nécessite que le client Tailscale utilise un nœud routeur de sous-réseau
 (`homelab-guard-node-a` ou `homelab-guard-node-b`) avec la route
 `192.0.2.0/24` approuvée.

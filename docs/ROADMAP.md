@@ -1,12 +1,12 @@
-# 🗺️ Roadmap Homelab Guard
+# 🗺️ Feuille de route Homelab Guard
 
 **Décembre 2026 → Décembre 2027**
 
-> Roadmap indicative : les phases, versions cibles et priorités peuvent évoluer
+> Feuille de route indicative : les phases, versions cibles et priorités peuvent évoluer
 > selon les retours, les incidents et les contributions. Les cases sont cochées
 > à chaque livraison.
 >
-> Cette roadmap applique la stratégie décrite dans
+> Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
 > Version de départ : **0.9.65** · Dernière mise à jour : **2026-12-02**
@@ -61,7 +61,7 @@
 
 **Objectif :** faire de Guard un outil de protection de l'infrastructure.
 
-- [ ] Security Center.
+- [ ] Centre de sécurité.
 - [ ] Analyse des configurations Docker.
 - [ ] Intégration scanner de vulnérabilités.
 - [ ] Contrôles de durcissement.
@@ -98,7 +98,7 @@
 - **Traçabilité** : chaque case cochée doit être couverte par la documentation,
   les tests et une entrée dans `CHANGES.md`.
 - **Communauté** : les retours et contributions sont pris en compte à chaque
-  revue de roadmap.
+  revue de la feuille de route.
 
 ## Documents liés
 
@@ -106,5 +106,5 @@
 - [`BRANCHES.md`](BRANCHES.md) — branches, versionnement et publication.
 - [`SECURITY.md`](SECURITY.md) — durcissement et réponse à incident.
 - [`SSH-BASTION.md`](SSH-BASTION.md) — bastion SSH et vérification TOFU.
-- [`AI.md`](AI.md) — agent IA, endpoints et modèles.
+- [`AI.md`](AI.md) — agent IA, points de terminaison et modèles.
 - [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) — sauvegarde et restauration.

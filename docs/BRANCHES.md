@@ -1,17 +1,17 @@
 # Branches, versionnement et publication
 
-Trois branches, **un seul workflow chacune** (ou aucun) — fini les runs CI
-déclenchés à chaque push sur `main`.
+Trois branches, **un seul flux de travail par branche** (ou aucun) — fini les exécutions CI
+déclenchées à chaque envoi sur `main`.
 
-| Branche  | Rôle                                   | Versionnement   | Workflow                | Images publiées |
+| Branche  | Rôle                                   | Versionnement   | Flux de travail                | Images publiées |
 |----------|----------------------------------------|-----------------|-------------------------|-----------------|
 | `main`   | développement / compilation **locale** | `vX.Y.Z`        | ❌ aucun                | —               |
-| `Test`   | tests / pré-release                    | `vX.1.<build>`  | `publish-test.yml`      | `:test` |
+| `Test`   | tests / préversion                    | `vX.1.<build>`  | `publish-test.yml`      | `:test` |
 | `latest` | dernière version **stable** diffusée   | `v1.<build>`    | `publish-latest.yml`    | `:latest` |
 
-## `main` — compilation locale, aucun workflow
+## `main` — compilation locale, aucun flux de travail
 
-Aucun workflow ne cible `main` : un push sur `main` ne consomme **aucune minute
+Aucun flux de travail ne cible `main` : un envoi sur `main` ne consomme **aucune minute
 CI**. Le versionnement local suit `vX.Y.Z` (version applicative réelle, par
 exemple `0.9.51`) :
 
@@ -28,16 +28,16 @@ podman run -d --name homelab-guard --restart=unless-stopped \
   localhost/homelab-guard:0.9.51
 ```
 
-## `Test` — pré-release (`vX.1`)
+## `Test` — préversion (`vX.1`)
 
-Chaque push sur `Test` déclenche `publish-test.yml` :
+Chaque envoi sur `Test` déclenche `publish-test.yml` :
 
 1. `go vet ./...` + `go test ./...`
-2. build multi-arch (amd64/arm64) des images **serveur** et **agent**
-3. publication sur GHCR avec le tag **`test`** (la version reste dans le label
+2. compilation multi-architecture (amd64/arm64) des images **serveur** et **agent**
+3. publication sur GHCR avec l'étiquette **`test`** (la version reste dans l'étiquette
    OCI `org.opencontainers.image.version`)
 
-Pull :
+Récupération de l'image :
 
 ```bash
 podman pull ghcr.io/overyanosh/homelab-guard:test
@@ -45,14 +45,14 @@ podman pull ghcr.io/overyanosh/homelab-guard:test
 
 ## `latest` — version stable (`v1`)
 
-Chaque push sur `latest` déclenche `publish-latest.yml` :
+Chaque envoi sur `latest` déclenche `publish-latest.yml` :
 
 1. `go vet ./...` + `go test ./...`
-2. build multi-arch (amd64/arm64) des images **serveur** et **agent**
-3. publication sur GHCR avec le tag **`latest`** (la version reste dans le label
+2. compilation multi-architecture (amd64/arm64) des images **serveur** et **agent**
+3. publication sur GHCR avec l'étiquette **`latest`** (la version reste dans l'étiquette
    OCI `org.opencontainers.image.version`)
 
-Pull :
+Récupération de l'image :
 
 ```bash
 podman pull ghcr.io/overyanosh/homelab-guard:latest
@@ -62,23 +62,22 @@ podman pull ghcr.io/overyanosh/homelab-guard:latest
 
 ```
 main (dev, local)
-  └── merge → Test   → publication :test / 0.1.<build>
-        └── merge → latest → publication :latest / 1.<build>
+  └── fusion → Test   → publication :test / 0.1.<build>
+        └── fusion → latest → publication :latest / 1.<build>
 ```
 
-Les deux workflows peuvent aussi être lancés manuellement *Actions → Run
-workflow* (`workflow_dispatch`), toujours depuis leur branche respective.
+Les deux flux de travail peuvent aussi être lancés manuellement *Actions → Exécuter le flux de travail* (`workflow_dispatch`), toujours depuis leur branche respective.
 
 ## Notes
 
-- Aucun déclenchement sur les tags ni sur les pull requests : deux workflows,
+- Aucun déclenchement sur les étiquettes ni sur les demandes de tirage : deux flux de travail,
   deux branches, zéro bruit.
-- Le **CodeQL « default setup »** de GitHub (workflow dynamique, non présent dans
-  le dépôt) a été **désactivé** : il relançait une analyse à chaque push sur
+- Le **CodeQL « configuration par défaut »** de GitHub (flux de travail dynamique, non présent dans
+  le dépôt) a été **désactivé** : il relançait une analyse à chaque envoi sur
   `main`.
-- `concurrency` annule un run en cours lorsqu'un nouveau push arrive sur la même
+- `concurrency` annule une exécution en cours lorsqu'un nouvel envoi arrive sur la même
   branche.
-- Les caches de build sont séparés par branche (`scope=server-latest`,
+- Les caches de compilation sont séparés par branche (`scope=server-latest`,
   `scope=server-test`, …) pour éviter les collisions de couches.
 
 ## Authentification OIDC (optionnelle)
@@ -107,7 +106,7 @@ Sécurité : flow **authorization code + PKCE (S256)**, `state` et `nonce`
 aléatoires stockés dans un cookie signé à usage unique, session **HMAC-SHA256**
 expirant après 12 h, cookies `HttpOnly` / `SameSite=Lax` (`Secure` derrière TLS).
 
-Endpoints : `GET /auth/config`, `GET /auth/login`, `GET /auth/callback`,
+Points de terminaison : `GET /auth/config`, `GET /auth/login`, `GET /auth/callback`,
 `GET /auth/me`, `POST /auth/logout`.
 
 Restent publics : `/auth/*`, `/api/health`, `/api/version`, les assets statiques

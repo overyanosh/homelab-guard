@@ -21,13 +21,13 @@ Le sélecteur de nœud affiche une pastille de connexion :
 L’option **🌐 Tous les nœuds** agrège dans un seul tableau les conteneurs du NAS
 et de tous les agents enregistrés.
 
-- un champ de recherche, à droite des onglets Containers, filtre les lignes de
+- un champ de recherche, à droite des onglets Conteneurs, filtre les lignes de
   **tous les onglets** : conteneurs, stacks, réseaux, images et volumes. Pour les
   conteneurs, il couvre le nom, l’image, l’état, le moteur, les réseaux, les
   ports, le nœud, la stack et les labels Guard ;
 - une colonne **Nœud** apparaît et peut être utilisée pour trier ;
-- chaque action est routée vers le bon nœud : démarrer/arrêter, logs, compose,
-  Test & Update, suppression ;
+- chaque action est routée vers le bon nœud : démarrer/arrêter, journaux, compose,
+  Test et mise à jour, suppression ;
 - les IDs de conteneurs identiques entre deux hôtes sont gérés sans collision ;
 - les opérations qui nécessitent un nœud précis — création de conteneur,
   stacks, réseaux, images, volumes — sont désactivées dans cette vue. Sélectionnez
@@ -42,9 +42,9 @@ Si l’agent tourne mais apparaît hors ligne :
 
 1. vérifier que le conteneur agent est `Up` :
    `docker ps --filter name=homelab-guard-agent` ;
-2. lire ses logs :
+2. lire ses journaux :
    `docker logs --tail 50 homelab-guard-agent` ;
-3. si les logs indiquent `connect: connection refused` vers
+3. si les journaux indiquent `connect: connection refused` vers
    `http://<serveur>:9015`, tester depuis la machine de l’agent :
    `curl -s http://<ip-serveur>:9015/api/health`.
 
