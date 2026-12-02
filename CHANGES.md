@@ -1,3 +1,10 @@
+## Documentation (2026-12-02) — Stratégie Open Source
+
+- **`docs/STRATEGY.md`** : positionnement, six principes fondateurs, quatre
+  piliers (Administration, Supervision, Sécurité, Intelligence), architecture à
+  adaptateurs et architecture IA indépendante des modèles.
+- Liens ajoutés dans le README et la roadmap.
+
 ## Documentation (2026-12-02) — Roadmap 2026-2027
 
 - **`docs/ROADMAP.md`** : phases Fondations, Visibilité, Protection et

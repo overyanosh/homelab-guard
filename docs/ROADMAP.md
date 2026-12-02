@@ -6,6 +6,9 @@
 > selon les retours, les incidents et les contributions. Les cases sont cochées
 > à chaque livraison.
 >
+> Cette roadmap applique la stratégie décrite dans
+> [`STRATEGY.md`](STRATEGY.md).
+>
 > Version de départ : **0.9.65** · Dernière mise à jour : **2026-12-02**
 >
 > Légende : `[ ]` planifié · `[x]` livré
@@ -99,6 +102,7 @@
 
 ## Documents liés
 
+- [`STRATEGY.md`](STRATEGY.md) — positionnement et principes fondateurs.
 - [`BRANCHES.md`](BRANCHES.md) — branches, versionnement et publication.
 - [`SECURITY.md`](SECURITY.md) — durcissement et réponse à incident.
 - [`SSH-BASTION.md`](SSH-BASTION.md) — bastion SSH et vérification TOFU.

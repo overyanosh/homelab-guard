@@ -1,5 +1,9 @@
 # 🛡️ Homelab Guard
 
+**The open-source control plane for your homelab.**
+
+*Administrer · Superviser · Sécuriser · Automatiser*
+
 **License:** Apache 2.0 | **Docker:** Multi-Arch (`amd64` / `arm64`) | **Security:** AES-256-GCM & mTLS
 
 **Homelab Guard** is a unified, self-hosted control plane designed to manage your entire infrastructure from a single web interface—combining Docker/Swarm orchestration, Proxmox VE hypervisor control, a zero-trust Web SSH bastion, and an autonomous AI operations agent.
@@ -34,6 +38,7 @@
 | **Sauvegarde / restauration** : base Guard, volumes, `MASTER_KEY`, procédure complète | [`docs/BACKUP-RESTORE.md`](docs/BACKUP-RESTORE.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | **Roadmap** : phases, versions cibles et objectifs (décembre 2026 → décembre 2027) | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| **Stratégie Open Source** : positionnement, six principes, quatre piliers et architecture IA | [`docs/STRATEGY.md`](docs/STRATEGY.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
 | Design system (Industrial Vigilance) et thèmes jour/nuit/système | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
