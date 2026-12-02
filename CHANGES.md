@@ -1,3 +1,16 @@
+## Version 0.9.64 (2026-12-02) — Vérification TOFU des clés d'hôte SSH
+
+- Le bastion SSH n'utilise plus `ssh.InsecureIgnoreHostKey`.
+- **TOFU** : la première connexion mémorise la clé d'hôte après une
+  authentification réussie ; les connexions suivantes comparent strictement la
+  clé et échouent en cas de changement.
+- Champ optionnel **« empreinte SHA256 attendue »** à la création d'un hôte pour
+  pré-épingler les machines critiques.
+- Bouton admin **« Oublier la clé d'hôte »** dans Réglages → SSH.
+- Colonnes `host_key*` ajoutées à `ssh_hosts`, lues avec la ligne de l'hôte déjà
+  chargée : aucune requête supplémentaire, aucun impact sur les performances.
+- Documentation : `docs/SSH-BASTION.md`.
+
 ## Version 0.9.63 (2026-12-02) — Thèmes jour / nuit / système
 
 - **Sélecteur de thème** dans le pied de la barre latérale et sur la page de

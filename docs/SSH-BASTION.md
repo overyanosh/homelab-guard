@@ -57,12 +57,51 @@ administrateur OIDC :
 Sans OIDC, il n'existe pas d'identité admin : l'endpoint répond `403` et le
 bouton n'est pas affiché.
 
-## Vérification de la clé d'hôte
+## Vérification de la clé d'hôte (TOFU)
 
-À ce jour, le client SSH utilise `InsecureIgnoreHostKey` : le canal est chiffré,
-mais l'identité du serveur SSH cible n'est pas vérifiée. Pour un déploiement très
-exposé, prévoir un mode TOFU (empreinte mémorisée au premier contact) ou un champ
-« empreinte attendue » par hôte.
+Le bastion n'utilise plus `ssh.InsecureIgnoreHostKey`. La clé d'hôte du serveur
+SSH cible est vérifiée selon un modèle **Trust On First Use** :
+
+1. **Première connexion** (aucune clé stockée) : la clé présentée est capturée,
+   puis enregistrée dans `ssh_hosts` **après une authentification réussie**.
+   L'empreinte `SHA256:...` et la date de première confiance sont affichées dans
+   Réglages → SSH.
+2. **Connexions suivantes** : la clé présentée est comparée strictement à la clé
+   mémorisée. En cas de différence, la connexion est refusée (fail-closed) et le
+   terminal affiche les deux empreintes.
+3. **Empreinte attendue** (optionnelle, à la création de l'hôte) : si elle est
+   renseignée, la première connexion doit présenter exactement cette empreinte ;
+   sinon elle est refusée et aucune clé n'est mémorisée. Cela permet de
+   pré-épingler les machines critiques sans dépendre du premier contact.
+4. **Réinitialisation** : le bouton **« Oublier la clé »** (admin OIDC) efface la
+   clé mémorisée et l'empreinte attendue. La prochaine connexion refait un TOFU.
+
+```
+[SSH] host key mismatch for 192.0.2.20:22
+expected SHA256:...
+got      SHA256:...
+```
+
+### Stockage et performances
+
+Les colonnes `host_key`, `host_key_fingerprint`, `expected_host_key_fingerprint` et
+`host_key_first_seen` sont ajoutées à `ssh_hosts`. La clé d'hôte est donc lue avec
+la ligne de l'hôte déjà chargée à l'ouverture de la session : **aucune requête
+supplémentaire** et aucune lecture de `known_hosts` par connexion. La vérification
+est une comparaison mémoire pendant le handshake SSH ; la première confiance
+ajoute un seul `UPDATE` après authentification.
+
+### Limite du TOFU
+
+La toute première connexion reste vulnérable à un MITM par nature. Pour les hôtes
+sensibles, renseigner l'empreinte SHA256 attendue (vérifiée hors bande) ou
+pré-épingler la clé avant la première connexion.
+
+### API
+
+- `GET /api/ssh/hosts` : expose `host_key_fingerprint`, `expected_host_key_fingerprint`
+  et `host_key_first_seen` (clé publique, pas de secret).
+- `DELETE /api/ssh/hosts/{id}/host-key` : oublie la clé d'hôte (admin OIDC).
 
 ## Bonnes pratiques
 

@@ -14,6 +14,7 @@ import {
   Box,
   Save,
   ShieldAlert,
+  ShieldCheck,
   Download,
   X,
   Pencil,
@@ -1158,6 +1159,9 @@ interface SshHost {
   host: string;
   port: number;
   username: string;
+  host_key_fingerprint?: string;
+  expected_host_key_fingerprint?: string;
+  host_key_first_seen?: string;
 }
 
 interface ViewedSshKey {
@@ -1168,7 +1172,13 @@ interface ViewedSshKey {
 
 export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
   const [hosts, setHosts] = useState<SshHost[]>([]);
-  const [form, setForm] = useState({ name: '', host: '', port: 22, username: '' });
+  const [form, setForm] = useState({
+    name: '',
+    host: '',
+    port: 22,
+    username: '',
+    expectedFingerprint: '',
+  });
   const [createdKey, setCreatedKey] = useState<{ name: string; publicKey: string } | null>(null);
   const [viewedKey, setViewedKey] = useState<ViewedSshKey | null>(null);
   const [keyLoading, setKeyLoading] = useState<number | null>(null);
@@ -1193,7 +1203,13 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
       const res = await fetch('/api/ssh/hosts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, port: Number(form.port) || 22 }),
+        body: JSON.stringify({
+          name: form.name,
+          host: form.host,
+          port: Number(form.port) || 22,
+          username: form.username,
+          expected_host_key_fingerprint: form.expectedFingerprint.trim(),
+        }),
       });
       if (!res.ok) {
         setError(await res.text());
@@ -1201,7 +1217,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
       }
       const host = await res.json();
       setCreatedKey({ name: host.name, publicKey: host.public_key || '' });
-      setForm({ name: '', host: '', port: 22, username: '' });
+      setForm({ name: '', host: '', port: 22, username: '', expectedFingerprint: '' });
       await load();
     } catch (err) {
       setError(String(err));
@@ -1214,6 +1230,25 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
     if (!confirm(t('Supprimer cet hôte SSH ?', 'Remove this SSH host?'))) return;
     setError(null);
     const res = await fetch(`/api/ssh/hosts/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      setError(await res.text());
+      return;
+    }
+    load();
+  };
+
+  const resetHostKey = async (id: number) => {
+    if (
+      !confirm(
+        t(
+          "Oublier la clé d'hôte ? La prochaine connexion refera un TOFU.",
+          'Forget the host key? The next connection will re-run TOFU.'
+        )
+      )
+    )
+      return;
+    setError(null);
+    const res = await fetch(`/api/ssh/hosts/${id}/host-key`, { method: 'DELETE' });
     if (!res.ok) {
       setError(await res.text());
       return;
@@ -1309,6 +1344,24 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
             />
           </div>
           <div className="md:col-span-4">
+            <label className={labelCls}>
+              {t('Empreinte SHA256 attendue (optionnel)', 'Expected SHA256 fingerprint (optional)')}
+            </label>
+            <input
+              className={inputCls}
+              value={form.expectedFingerprint}
+              onChange={(e) => setForm({ ...form, expectedFingerprint: e.target.value })}
+              placeholder="SHA256:..."
+              spellCheck={false}
+            />
+            <p className="mt-1 text-[11px] text-faint">
+              {t(
+                'Laissez vide pour un TOFU : la clé sera mémorisée à la première connexion réussie.',
+                'Leave empty for TOFU: the key will be pinned on the first successful connection.'
+              )}
+            </p>
+          </div>
+          <div className="md:col-span-4">
             <button
               type="submit"
               disabled={loading || !form.name.trim() || !form.host.trim() || !form.username.trim()}
@@ -1353,13 +1406,14 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                 <th className="p-3">{t('Nom', 'Name')}</th>
                 <th className="p-3">{t('Adresse', 'Address')}</th>
                 <th className="p-3">{t('Utilisateur', 'Username')}</th>
+                <th className="p-3">{t("Clé d'hôte", 'Host key')}</th>
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
               {hosts.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-4 text-center text-faint text-xs">
+                  <td colSpan={5} className="p-4 text-center text-faint text-xs">
                     {t('Aucun hôte SSH enregistré.', 'No SSH host saved.')}
                   </td>
                 </tr>
@@ -1371,8 +1425,38 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                     {h.host}:{h.port}
                   </td>
                   <td className="p-3 text-xs text-ink-soft">{h.username}</td>
+                  <td className="p-3">
+                    {h.host_key_fingerprint ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-400"
+                        title={h.host_key_fingerprint}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                        <span className="max-w-[13rem] truncate">{h.host_key_fingerprint}</span>
+                      </span>
+                    ) : h.expected_host_key_fingerprint ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 font-mono text-[11px] text-orange-400"
+                        title={h.expected_host_key_fingerprint}
+                      >
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        {t('Épinglée (en attente)', 'Pinned (pending)')}
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[11px] text-faint"
+                        title={t(
+                          'Aucune clé mémorisée : TOFU à la prochaine connexion',
+                          'No key pinned yet: TOFU on the next connection'
+                        )}
+                      >
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        {t('TOFU (1ʳᵉ connexion)', 'TOFU (first connection)')}
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3 text-right">
-                    <div className="inline-flex items-center gap-2">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
                       {isAdmin && (
                         <button
                           onClick={() => showKey(h)}
@@ -1388,6 +1472,16 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                           {t('Clé publique', 'Public key')}
                         </button>
                       )}
+                      {isAdmin && (h.host_key_fingerprint || h.expected_host_key_fingerprint) && (
+                        <button
+                          onClick={() => resetHostKey(h.id)}
+                          className={ghostBtn}
+                          title={t("Oublier la clé d'hôte (admin)", 'Forget host key (admin)')}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          {t('Oublier la clé', 'Forget key')}
+                        </button>
+                      )}
                       <button onClick={() => remove(h.id)} className={dangerBtn}>
                         <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                       </button>
@@ -1398,11 +1492,17 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
             </tbody>
           </table>
         </div>
+        <p className="mt-3 text-[11px] text-faint">
+          {t(
+            "La clé d'hôte est vérifiée en TOFU : mémorisée à la première connexion, puis comparée strictement.",
+            'Host keys use TOFU: pinned on the first connection, then strictly verified.'
+          )}
+        </p>
         {!isAdmin && (
-          <p className="mt-3 text-[11px] text-faint">
+          <p className="mt-1 text-[11px] text-faint">
             {t(
-              "L'affichage des clés publiques est réservé aux administrateurs OIDC.",
-              'Public key display is restricted to OIDC administrators.'
+              "L'affichage des clés publiques et la réinitialisation de la clé d'hôte sont réservés aux administrateurs OIDC.",
+              'Public key display and host-key reset are restricted to OIDC administrators.'
             )}
           </p>
         )}

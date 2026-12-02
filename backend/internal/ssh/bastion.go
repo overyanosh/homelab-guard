@@ -1,10 +1,12 @@
 package ssh
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -24,10 +26,55 @@ type SessionRequest struct {
 	Port          int
 	User          string
 	PrivateKeyPEM []byte
-	HostKey       ssh.PublicKey
+	// HostKey is the previously trusted host key for this entry. When nil, the
+	// handshake uses TOFU and calls HostKeySaver after a successful
+	// authentication.
+	HostKey                    ssh.PublicKey
+	ExpectedHostKeyFingerprint string
+	HostKeySaver               func(ssh.PublicKey) error
 	// Initial terminal size (0 falls back to 40x120).
 	Cols int
 	Rows int
+}
+
+func hostKeyVerifier(known ssh.PublicKey, expectedFingerprint string, capture *ssh.PublicKey, hostLabel string) ssh.HostKeyCallback {
+	expected := normalizeHostKeyFingerprint(expectedFingerprint)
+	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+		if known != nil {
+			if !bytes.Equal(known.Marshal(), key.Marshal()) {
+				return fmt.Errorf(
+					"host key mismatch for %s: expected %s, got %s",
+					hostLabel, ssh.FingerprintSHA256(known), ssh.FingerprintSHA256(key),
+				)
+			}
+			return nil
+		}
+		if expected != "" {
+			got := ssh.FingerprintSHA256(key)
+			if got != expected {
+				return fmt.Errorf(
+					"host key fingerprint mismatch for %s: expected %s, got %s",
+					hostLabel, expected, got,
+				)
+			}
+		}
+		if capture != nil {
+			*capture = key
+		}
+		return nil
+	}
+}
+
+func normalizeHostKeyFingerprint(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	const prefix = "SHA256:"
+	if len(raw) >= len(prefix) && strings.EqualFold(raw[:len(prefix)], prefix) {
+		return prefix + strings.TrimRight(raw[len(prefix):], "=")
+	}
+	return raw
 }
 
 func BridgeWebSocketToSSH(ws *websocket.Conn, req SessionRequest) error {
@@ -36,24 +83,28 @@ func BridgeWebSocketToSSH(ws *websocket.Conn, req SessionRequest) error {
 		return fmt.Errorf("invalid private key: %w", err)
 	}
 
-	hostKeyCallback := ssh.InsecureIgnoreHostKey()
-	if req.HostKey != nil {
-		hostKeyCallback = ssh.FixedHostKey(req.HostKey)
-	}
-
+	addr := net.JoinHostPort(req.Host, fmt.Sprintf("%d", req.Port))
+	var presented ssh.PublicKey
 	config := &ssh.ClientConfig{
 		User:            req.User,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: hostKeyCallback,
+		HostKeyCallback: hostKeyVerifier(req.HostKey, req.ExpectedHostKeyFingerprint, &presented, addr),
 		Timeout:         10 * time.Second,
 	}
 
-	addr := net.JoinHostPort(req.Host, fmt.Sprintf("%d", req.Port))
 	client, err := ssh.Dial("tcp", addr, config)
 	if err != nil {
 		return fmt.Errorf("ssh dial failed: %w", err)
 	}
 	defer client.Close()
+
+	// First contact: only persist the key once authentication has succeeded, so
+	// a failed attempt cannot poison the TOFU store.
+	if req.HostKey == nil && presented != nil && req.HostKeySaver != nil {
+		if err := req.HostKeySaver(presented); err != nil {
+			return fmt.Errorf("host key could not be saved: %w", err)
+		}
+	}
 
 	session, err := client.NewSession()
 	if err != nil {

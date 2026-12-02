@@ -1,10 +1,12 @@
 package store
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
@@ -31,13 +33,17 @@ type ProxmoxCluster struct {
 }
 
 type SSHHost struct {
-	ID            int64  `json:"id"`
-	Name          string `json:"name"`
-	Host          string `json:"host"`
-	Port          int    `json:"port"`
-	Username      string `json:"username"`
-	PrivateKeyPEM string `json:"private_key_pem,omitempty"`
-	PublicKey     string `json:"public_key,omitempty"`
+	ID                         int64  `json:"id"`
+	Name                       string `json:"name"`
+	Host                       string `json:"host"`
+	Port                       int    `json:"port"`
+	Username                   string `json:"username"`
+	PrivateKeyPEM              string `json:"private_key_pem,omitempty"`
+	PublicKey                  string `json:"public_key,omitempty"`
+	HostKey                    string `json:"-"`
+	HostKeyFingerprint         string `json:"host_key_fingerprint,omitempty"`
+	ExpectedHostKeyFingerprint string `json:"expected_host_key_fingerprint,omitempty"`
+	HostKeyFirstSeen           string `json:"host_key_first_seen,omitempty"`
 }
 
 type AgentNode struct {
@@ -74,6 +80,10 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		username TEXT NOT NULL,
 		encrypted_private_key TEXT NOT NULL,
 		public_key TEXT,
+		host_key TEXT NOT NULL DEFAULT '',
+		host_key_fingerprint TEXT NOT NULL DEFAULT '',
+		expected_host_key_fingerprint TEXT NOT NULL DEFAULT '',
+		host_key_first_seen DATETIME,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 	CREATE TABLE IF NOT EXISTS agent_nodes (
@@ -130,6 +140,20 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE proxmox_clusters ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0`); err != nil &&
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return nil, fmt.Errorf("proxmox_clusters migration failed: %w", err)
+	}
+
+	// SSH host key (TOFU) columns. Existing hosts start with no trusted key and
+	// will pin the target's key on their next successful connection.
+	for _, stmt := range []string{
+		`ALTER TABLE ssh_hosts ADD COLUMN host_key TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ssh_hosts ADD COLUMN host_key_fingerprint TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ssh_hosts ADD COLUMN expected_host_key_fingerprint TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ssh_hosts ADD COLUMN host_key_first_seen DATETIME`,
+	} {
+		if _, err := db.Exec(stmt); err != nil &&
+			!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+			return nil, fmt.Errorf("ssh_hosts migration failed: %w", err)
+		}
 	}
 
 	return &Store{db: db, vault: vault}, nil
@@ -309,13 +333,17 @@ func (s *Store) SaveSSHHost(h SSHHost) (int64, string, error) {
 	if h.Port == 0 {
 		h.Port = 22
 	}
+	expectedFingerprint, err := NormalizeSSHHostKeyFingerprint(h.ExpectedHostKeyFingerprint)
+	if err != nil {
+		return 0, "", err
+	}
 	encKey, err := s.vault.Encrypt([]byte(privPEM))
 	if err != nil {
 		return 0, "", err
 	}
 	res, err := s.db.Exec(
-		`INSERT INTO ssh_hosts (name, host, port, username, encrypted_private_key, public_key) VALUES (?, ?, ?, ?, ?, ?)`,
-		h.Name, h.Host, h.Port, h.Username, encKey, pubKey,
+		`INSERT INTO ssh_hosts (name, host, port, username, encrypted_private_key, public_key, expected_host_key_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		h.Name, h.Host, h.Port, h.Username, encKey, pubKey, expectedFingerprint,
 	)
 	if err != nil {
 		return 0, "", err
@@ -324,12 +352,95 @@ func (s *Store) SaveSSHHost(h SSHHost) (int64, string, error) {
 	return id, pubKey, nil
 }
 
+// NormalizeSSHHostKeyFingerprint accepts the SHA256 fingerprint printed by
+// ssh-keygen (optionally with trailing base64 padding) and returns the canonical
+// form used by ssh.FingerprintSHA256. An empty value means "trust on first use".
+func NormalizeSSHHostKeyFingerprint(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if len(raw) < len("SHA256:") || !strings.EqualFold(raw[:len("SHA256:")], "SHA256:") {
+		return "", fmt.Errorf("host key fingerprint must start with SHA256:")
+	}
+	payload := strings.TrimRight(strings.TrimSpace(raw[len("SHA256:"):]), "=")
+	if len(payload) != 43 {
+		return "", fmt.Errorf("invalid SHA256 fingerprint length (want 43 base64 characters)")
+	}
+	if _, err := base64.RawStdEncoding.DecodeString(payload); err != nil {
+		return "", fmt.Errorf("invalid SHA256 fingerprint: %w", err)
+	}
+	return "SHA256:" + payload, nil
+}
+
+// TrustSSHHostKey pins the presented host key for an existing bastion entry.
+// The conditional UPDATE makes concurrent first connections safe: the winner
+// stores the key, and the loser must present the same key.
+func (s *Store) TrustSSHHostKey(id int64, key ssh.PublicKey) error {
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	fingerprint := ssh.FingerprintSHA256(key)
+	res, err := s.db.Exec(
+		`UPDATE ssh_hosts SET host_key = ?, host_key_fingerprint = ?, host_key_first_seen = CURRENT_TIMESTAMP
+		 WHERE id = ? AND (host_key IS NULL OR host_key = '')`,
+		line, fingerprint, id,
+	)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 1 {
+		return nil
+	}
+
+	var stored string
+	if err := s.db.QueryRow(`SELECT COALESCE(host_key, '') FROM ssh_hosts WHERE id = ?`, id).Scan(&stored); err != nil {
+		return err
+	}
+	if strings.TrimSpace(stored) == "" {
+		return fmt.Errorf("ssh host not found")
+	}
+	existing, _, _, _, err := ssh.ParseAuthorizedKey([]byte(stored))
+	if err != nil {
+		return fmt.Errorf("stored host key is invalid: %w", err)
+	}
+	if !bytes.Equal(existing.Marshal(), key.Marshal()) {
+		return fmt.Errorf(
+			"host key changed concurrently: stored %s, presented %s",
+			ssh.FingerprintSHA256(existing), fingerprint,
+		)
+	}
+	return nil
+}
+
+// ResetSSHHostKey forgets both the trusted key and the optional expected
+// fingerprint. The next successful connection starts a fresh TOFU.
+func (s *Store) ResetSSHHostKey(id int64) error {
+	res, err := s.db.Exec(
+		`UPDATE ssh_hosts SET host_key = '', host_key_fingerprint = '', host_key_first_seen = NULL,
+		 expected_host_key_fingerprint = '' WHERE id = ?`, id,
+	)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return fmt.Errorf("ssh host not found")
+	}
+	return nil
+}
+
 func (s *Store) GetSSHHost(id int64) (*SSHHost, error) {
 	var h SSHHost
 	var encKey string
 	err := s.db.QueryRow(
-		`SELECT id, name, host, port, username, encrypted_private_key, COALESCE(public_key, '') FROM ssh_hosts WHERE id = ?`, id,
-	).Scan(&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &encKey, &h.PublicKey)
+		`SELECT id, name, host, port, username, encrypted_private_key, COALESCE(public_key, ''),
+		 COALESCE(host_key, ''), COALESCE(host_key_fingerprint, ''),
+		 COALESCE(expected_host_key_fingerprint, ''), COALESCE(host_key_first_seen, '')
+		 FROM ssh_hosts WHERE id = ?`, id,
+	).Scan(
+		&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &encKey, &h.PublicKey,
+		&h.HostKey, &h.HostKeyFingerprint, &h.ExpectedHostKeyFingerprint, &h.HostKeyFirstSeen,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +462,12 @@ func (s *Store) GetSSHHostPublicKey(id int64) (name, publicKey string, err error
 }
 
 func (s *Store) ListSSHHosts() ([]SSHHost, error) {
-	rows, err := s.db.Query(`SELECT id, name, host, port, username, COALESCE(public_key, '') FROM ssh_hosts ORDER BY id`)
+	rows, err := s.db.Query(
+		`SELECT id, name, host, port, username, COALESCE(public_key, ''),
+		 COALESCE(host_key_fingerprint, ''), COALESCE(expected_host_key_fingerprint, ''),
+		 COALESCE(host_key_first_seen, '')
+		 FROM ssh_hosts ORDER BY id`,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +476,10 @@ func (s *Store) ListSSHHosts() ([]SSHHost, error) {
 	list := []SSHHost{}
 	for rows.Next() {
 		var h SSHHost
-		if err := rows.Scan(&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.PublicKey); err != nil {
+		if err := rows.Scan(
+			&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.PublicKey,
+			&h.HostKeyFingerprint, &h.ExpectedHostKeyFingerprint, &h.HostKeyFirstSeen,
+		); err != nil {
 			return nil, err
 		}
 		list = append(list, h)

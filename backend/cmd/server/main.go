@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.63"
+const appVersion = "0.9.64"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -918,6 +918,12 @@ func main() {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
+		expectedFingerprint, err := store.NormalizeSSHHostKeyFingerprint(req.ExpectedHostKeyFingerprint)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		req.ExpectedHostKeyFingerprint = expectedFingerprint
 		id, pubKey, err := dbStore.SaveSSHHost(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -972,6 +978,23 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("DELETE /api/ssh/hosts/{id}/host-key", func(w http.ResponseWriter, r *http.Request) {
+		if !isAdminRequest(authProvider, r) {
+			http.Error(w, "réinitialisation de la clé d'hôte réservée aux administrateurs OIDC", http.StatusForbidden)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid host id", http.StatusBadRequest)
+			return
+		}
+		if err := dbStore.ResetSSHHostKey(id); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	mux.HandleFunc("GET /ws/ssh/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
@@ -984,6 +1007,16 @@ func main() {
 			http.Error(w, "ssh host unavailable: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
+		var trustedHostKey ssh.PublicKey
+		if strings.TrimSpace(host.HostKey) != "" {
+			pk, _, _, _, parseErr := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(host.HostKey)))
+			if parseErr != nil {
+				log.Printf("ssh: invalid stored host key for %s: %v", host.Name, parseErr)
+				http.Error(w, "stored host key is invalid: "+parseErr.Error(), http.StatusInternalServerError)
+				return
+			}
+			trustedHostKey = pk
+		}
 		ws, err := wsUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			log.Printf("ssh: websocket upgrade failed for %s: %v", host.Name, err)
@@ -992,10 +1025,15 @@ func main() {
 		defer ws.Close()
 
 		if err := sshbastion.BridgeWebSocketToSSH(ws, sshbastion.SessionRequest{
-			Host:          host.Host,
-			Port:          host.Port,
-			User:          host.Username,
-			PrivateKeyPEM: []byte(host.PrivateKeyPEM),
+			Host:                       host.Host,
+			Port:                       host.Port,
+			User:                       host.Username,
+			PrivateKeyPEM:              []byte(host.PrivateKeyPEM),
+			HostKey:                    trustedHostKey,
+			ExpectedHostKeyFingerprint: host.ExpectedHostKeyFingerprint,
+			HostKeySaver: func(key ssh.PublicKey) error {
+				return dbStore.TrustSSHHostKey(host.ID, key)
+			},
 		}); err != nil {
 			// Surface the real reason in the terminal instead of a silent
 			// "[Disconnected]" (bad key, unreachable host, auth refused...).
