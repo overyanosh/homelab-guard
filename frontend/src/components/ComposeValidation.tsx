@@ -76,7 +76,7 @@ export function ComposeValidationPanel({
   const { t } = useI18n();
   if (validating) {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs text-stone-400">
+      <div className="mt-3 flex items-center gap-2 rounded-lg border border-line bg-app p-3 text-xs text-muted">
         <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-500" />
         {t('Analyse du YAML…', 'Analysing YAML…')}
       </div>
@@ -160,7 +160,7 @@ export function ComposeValidationPanel({
       )}
 
       {envGapKeys.length > 0 && (
-        <div className="rounded-lg border border-orange-500/30 bg-[#1C1A18]/70 p-3">
+        <div className="rounded-lg border border-orange-500/30 bg-panel/70 p-3">
           <p className="text-xs font-medium text-orange-200 mb-2 flex items-center gap-2">
             <Lock className="w-4 h-4" />
             {t('Variables requises par le compose ({n})', 'Variables required by the compose ({n})', {
@@ -183,7 +183,7 @@ export function ComposeValidationPanel({
                       onEnvChange(setEnvValue(envText, key, e.target.value));
                     }}
                     placeholder={t('valeur à renseigner…', 'value to fill in…')}
-                    className="flex-1 rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1 font-mono text-[11px] text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+                    className="flex-1 rounded-md border border-line bg-app px-2 py-1 font-mono text-[11px] text-ink placeholder-faint focus:border-orange-500 focus:outline-none"
                   />
                   <span
                     className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] ${
@@ -198,7 +198,7 @@ export function ComposeValidationPanel({
               );
             })}
           </div>
-          <p className="mt-2 text-[11px] text-stone-500">
+          <p className="mt-2 text-[11px] text-faint">
             {t(
               'Les clés sont ajoutées automatiquement au',
               'The keys are automatically added to the'

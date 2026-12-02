@@ -22,9 +22,9 @@ import {
   type ValidationResult,
 } from './ComposeValidation';
 
-const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
+const cardCls = 'rounded-xl border border-line bg-panel/40 p-5';
 const ghostBtn =
-  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors';
+  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors';
 const dangerBtn =
   'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
@@ -323,7 +323,7 @@ export function StacksPanel({
       </div>
 
       {shownStacks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#2E2A27] p-8 text-center text-xs text-stone-500">
+        <div className="rounded-lg border border-dashed border-line p-8 text-center text-xs text-faint">
           {query
             ? t('Aucune stack ne correspond à la recherche.', 'No stack matches the search.')
             : t(
@@ -334,7 +334,7 @@ export function StacksPanel({
       ) : (
         <div className="space-y-3">
           {shownStacks.map((s) => (
-            <div key={s.name} className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
+            <div key={s.name} className="rounded-lg border border-line bg-app p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm">{s.name}</span>
@@ -390,7 +390,7 @@ export function StacksPanel({
                 {s.services.map((svc) => (
                   <span
                     key={svc.container_name}
-                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1C1A18] border border-[#2E2A27] text-[11px] text-stone-300"
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-panel border border-line text-[11px] text-ink-soft"
                     title={svc.container_name}
                   >
                     <span
@@ -399,7 +399,7 @@ export function StacksPanel({
                       }`}
                     />
                     {svc.service}
-                    <span className="text-stone-500 font-mono">{svc.container_name}</span>
+                    <span className="text-faint font-mono">{svc.container_name}</span>
                   </span>
                 ))}
               </div>
@@ -654,11 +654,11 @@ export function StackEditor({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
-        <div className="flex shrink-0 flex-wrap items-center gap-3 p-4 border-b border-[#2E2A27]">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-panel rounded-xl border border-line shadow-2xl">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 p-4 border-b border-line">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-orange-500" />
-            <h3 className="text-lg font-semibold text-stone-100">{t('Stack', 'Stack')}</h3>
+            <h3 className="text-lg font-semibold text-ink">{t('Stack', 'Stack')}</h3>
           </div>
           <input
             autoFocus
@@ -667,12 +667,12 @@ export function StackEditor({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('nom-de-la-stack', 'stack-name')}
-            className="w-56 rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-1.5 font-mono text-sm text-orange-400 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+            className="w-56 rounded-lg border border-line bg-app px-3 py-1.5 font-mono text-sm text-orange-400 placeholder-faint focus:border-orange-500 focus:outline-none"
           />
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-orange-500/15 text-orange-400">
             {t('multi-services', 'multi-service')}
           </span>
-          <button onClick={onClose} className="ml-auto text-stone-400 hover:text-white transition-colors">
+          <button onClick={onClose} className="ml-auto text-muted hover:text-ink transition-colors">
             ✕
           </button>
         </div>
@@ -716,13 +716,13 @@ export function StackEditor({
               </span>
             </div>
           )}
-          <div className="flex items-center gap-1 mb-3 border-b border-[#2E2A27]">
+          <div className="flex items-center gap-1 mb-3 border-b border-line">
             <button
               onClick={() => setTab('compose')}
               className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                 tab === 'compose'
                   ? 'border-orange-500 text-orange-500'
-                  : 'border-transparent text-stone-400 hover:text-stone-200'
+                  : 'border-transparent text-muted hover:text-ink'
               }`}
             >
               <FileCode className="w-3.5 h-3.5" /> docker-compose.yml
@@ -733,7 +733,7 @@ export function StackEditor({
                 className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                   tab === 'env'
                     ? 'border-orange-500 text-orange-500'
-                    : 'border-transparent text-stone-400 hover:text-stone-200'
+                    : 'border-transparent text-muted hover:text-ink'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" /> .env
@@ -744,13 +744,13 @@ export function StackEditor({
                   setEnvExists(true);
                   setTab('env');
                 }}
-                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-stone-500 hover:text-orange-500 transition-colors"
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-faint hover:text-orange-500 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" /> .env
               </button>
             )}
             <EnvGapBadge validation={validation} />
-            <span className="ml-auto text-[11px] text-stone-500">
+            <span className="ml-auto text-[11px] text-faint">
               {t('{n} service(s)', '{n} service(s)', { n: validation?.services.length ?? 0 })}
             </span>
           </div>
@@ -782,8 +782,8 @@ export function StackEditor({
 
 
           {results && (
-            <div className="mt-3 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs">
-              <p className="font-medium text-stone-200 mb-2 flex items-center gap-2">
+            <div className="mt-3 rounded-lg border border-line bg-app p-3 text-xs">
+              <p className="font-medium text-ink mb-2 flex items-center gap-2">
                 <PlayCircle className="w-4 h-4 text-orange-500" />{' '}
                 {t('Résultat du déploiement', 'Deployment result')}
               </p>
@@ -795,8 +795,8 @@ export function StackEditor({
                         r.status === 'failed' ? 'bg-red-500' : 'bg-emerald-500'
                       }`}
                     />
-                    <code className="font-mono text-[11px] text-stone-200">{r.service}</code>
-                    <span className="text-stone-500 font-mono text-[11px]">{r.container_name}</span>
+                    <code className="font-mono text-[11px] text-ink">{r.service}</code>
+                    <span className="text-faint font-mono text-[11px]">{r.container_name}</span>
                     <span
                       className={
                         r.status === 'failed' ? 'text-red-300 text-[11px]' : 'text-emerald-300 text-[11px]'
@@ -804,7 +804,7 @@ export function StackEditor({
                     >
                       {r.status}
                     </span>
-                    {r.message && <span className="text-stone-500 text-[11px]">— {r.message}</span>}
+                    {r.message && <span className="text-faint text-[11px]">— {r.message}</span>}
                   </li>
                 ))}
               </ul>
@@ -812,8 +812,8 @@ export function StackEditor({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#2E2A27] p-4">
-          <p className="text-xs text-stone-500">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line p-4">
+          <p className="text-xs text-faint">
             {t('Chaque service devient un conteneur, étiqueté', 'Each service becomes a container labelled')}{' '}
             <code className="font-mono">guard.stack</code>.
           </p>
@@ -837,7 +837,7 @@ export function StackEditor({
                         'Save the definition without recreating containers'
                       )
                 }
-                className="inline-flex items-center gap-2 rounded-lg bg-[#2E2A27] px-4 py-2 text-sm font-medium text-stone-200 transition-colors hover:bg-[#3a3531] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-control px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

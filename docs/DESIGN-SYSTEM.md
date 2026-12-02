@@ -35,6 +35,58 @@ Une charte graphique optimisée pour une surveillance prolongée d'interface ave
 
 ---
 
+## 🌗 Thèmes : Jour / Nuit / Système
+
+Le sélecteur est disponible dans le pied de la barre latérale et sur la page de
+connexion, avec trois boutons : ☀️ **Jour**, 🌙 **Nuit**, 🖥️ **Système**.
+
+| Mode | Rendu |
+|------|-------|
+| **Jour** | Fond de page blanc (`#FFFFFF`), surfaces claires, texte neutre foncé. Les accents orange / émeraude / rouge / sky sont conservés. |
+| **Nuit** | Palette actuelle « Industrial Vigilance » (fond `#121110`). |
+| **Système** | Suit `prefers-color-scheme` et se met à jour en direct. |
+
+La préférence est mémorisée dans `localStorage` sous la clé `hg.theme`
+(`day`, `night`, `system`). Un script inline dans `index.html` l’applique avant
+le premier rendu pour éviter un flash de thème.
+
+### Tokens neutres
+
+Les classes neutres passent par des variables CSS exposées à Tailwind :
+
+| Token Tailwind | Variable | Nuit | Jour |
+|---|---|---|---|
+| `bg-app` | `--app-bg` | `#121110` | `#FFFFFF` |
+| `bg-panel` | `--panel-bg` | `#1C1A18` | `#F5F5F4` |
+| `bg-control` | `--control-bg` | `#2E2A27` | `#E7E5E4` |
+| `hover:bg-control-hover` | `--control-hover` | `#3A3531` | `#D6D3D1` |
+| `border-line` / `divide-line` | `--line` | `#2E2A27` | `#D6D3D1` |
+| `text-ink` | `--ink` | `#F5F2EF` | `#1C1917` |
+| `text-ink-soft` | `--ink-soft` | `#D6D3D1` | `#44403C` |
+| `text-muted` | `--muted` | `#A8A29E` | `#57534E` |
+| `text-faint` | `--faint` | `#78716C` | `#78716C` |
+
+Les teintes d’accent (`orange`, `emerald`, `red`, `sky`) ne sont pas
+rethémées. Seules quelques variantes de texte très claires
+(`text-orange-200`, `text-red-300`, etc.) sont assombries en mode Jour pour
+rester lisibles.
+
+### Implémentation
+
+```tsx
+// Sélecteur (barre latérale et page de connexion)
+<ThemeSwitcher />
+
+// Application du thème résolu
+document.documentElement.dataset.theme = 'light'; // ou 'dark'
+```
+
+- `frontend/src/components/ThemeSwitcher.tsx` : sélecteur et persistance
+- `frontend/src/index.css` : variables et tokens Tailwind
+- `frontend/index.html` : script de pré-rendu `hg.theme`
+
+---
+
 ## Typographie
 
 ### Interface & Titres
@@ -84,23 +136,23 @@ Design simplifié pour 16x16px:
 
 ```tsx
 // Backgrounds & Surfaces
-<div className="min-h-screen bg-[#121110] text-stone-100">
-  <aside className="bg-[#1C1A18]/70 border-[#2E2A27]">
+<div className="min-h-screen bg-app text-ink">
+  <aside className="bg-panel/70 border-line">
     // Actif
-    {tab === 'docker' ? 'bg-orange-500/15 text-orange-500' : 'text-stone-400'}
+    {tab === 'docker' ? 'bg-orange-500/15 text-orange-500' : 'text-muted'}
     // Hover
-    'hover:bg-[#2E2A27]'
+    'hover:bg-control'
   </aside>
   
   // Tableaux
-  <div className="border-[#2E2A27] bg-[#1C1A18]/40">
-    <thead className="border-b-[#2E2A27] text-stone-400">
-    <tbody className="divide-y-[#2E2A27]/60">
+  <div className="border-line bg-panel/40">
+    <thead className="border-b border-line text-muted">
+    <tbody className="divide-y divide-line/60">
     
   // Badges état
   <span className={state === 'running' 
     ? 'bg-emerald-500/15 text-emerald-500' 
-    : 'bg-[#2E2A27] text-stone-300'}>
+    : 'bg-control text-ink-soft'}>
     {state}
   </span>
   

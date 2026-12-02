@@ -23,14 +23,14 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
-const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
+const cardCls = 'rounded-xl border border-line bg-panel/40 p-5';
 const inputCls =
-  'w-full rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none';
-const labelCls = 'block text-xs font-medium text-stone-400 mb-1';
+  'w-full rounded-lg border border-line bg-app px-3 py-2 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none';
+const labelCls = 'block text-xs font-medium text-muted mb-1';
 const primaryBtn =
   'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors';
 const ghostBtn =
-  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors disabled:opacity-50';
+  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors disabled:opacity-50';
 
 interface TailscaleContainerConfig {
   node_id: number;
@@ -725,7 +725,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
         <div className={cardCls}>
           <div className="mb-4 flex items-center gap-2">
             <Network className="w-5 h-5 text-orange-500" />
-            <h2 className="font-semibold text-stone-100">{t('Connexion Tailscale', 'Tailscale connection')}</h2>
+            <h2 className="font-semibold text-ink">{t('Connexion Tailscale', 'Tailscale connection')}</h2>
           </div>
           <div className="grid grid-cols-1 gap-4">
             <div>
@@ -741,7 +741,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                 onChange={(e) => setForm({ ...form, api_key: e.target.value })}
                 placeholder={config?.has_api_key ? t('laisser vide pour conserver', 'leave blank to keep') : ''}
               />
-              <p className="mt-1 text-[11px] text-stone-500">
+              <p className="mt-1 text-[11px] text-faint">
                 {t(
                   'Token API Tailscale avec accès au tailnet. Stocké chiffré dans Guard.',
                   'Tailscale API token with tailnet access. Stored encrypted in Guard.'
@@ -762,7 +762,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Server className="w-5 h-5 text-orange-500" />
-              <h2 className="font-semibold text-stone-100">{t('Conteneurs Tailscale', 'Tailscale containers')}</h2>
+              <h2 className="font-semibold text-ink">{t('Conteneurs Tailscale', 'Tailscale containers')}</h2>
             </div>
             <button onClick={addContainer} disabled={!canAddContainer} className={ghostBtn}>
               <Plus className="w-4 h-4" /> {t('Ajouter un nœud', 'Add a node')}
@@ -770,7 +770,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           </div>
           <div className="space-y-3">
             {form.containers.map((item, index) => (
-              <div key={`${index}-${item.node_id}-${item.container_name}`} className="rounded-lg border border-[#2E2A27] bg-[#121110]/40 p-3">
+              <div key={`${index}-${item.node_id}-${item.container_name}`} className="rounded-lg border border-line bg-app/40 p-3">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div>
                     <label className={labelCls}>{t('Nœud', 'Node')}</label>
@@ -833,7 +833,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
               </div>
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-stone-500">
+          <p className="mt-3 text-[11px] text-faint">
             {t(
               'Un conteneur Tailscale par nœud. Le hostname doit correspondre au TS_HOSTNAME du conteneur pour associer le bon appareil Tailscale.',
               'One Tailscale container per node. The hostname must match the container TS_HOSTNAME to associate the right Tailscale device.'
@@ -843,7 +843,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
         <div className={cardCls}>
           <div className="mb-3 flex items-center gap-2">
             <Wifi className="w-5 h-5 text-orange-500" />
-            <h2 className="font-semibold text-stone-100">{t('DNS Tailscale', 'Tailscale DNS')}</h2>
+            <h2 className="font-semibold text-ink">{t('DNS Tailscale', 'Tailscale DNS')}</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
@@ -866,7 +866,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-xs text-stone-300">
+            <label className="flex items-center gap-2 text-xs text-ink-soft">
               <input
                 type="checkbox"
                 checked={dnsConfig.magic_dns}
@@ -875,7 +875,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
               />
               MagicDNS
             </label>
-            <label className="flex items-center gap-2 text-xs text-stone-300">
+            <label className="flex items-center gap-2 text-xs text-ink-soft">
               <input
                 type="checkbox"
                 checked={dnsConfig.override_local_dns}
@@ -894,9 +894,9 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
         <div className={cardCls}>
           <div className="mb-3 flex items-center gap-2">
             <Wifi className="w-5 h-5 text-orange-500" />
-            <h2 className="font-semibold text-stone-100">{t('DNS interne (split DNS)', 'Internal DNS (split DNS)')}</h2>
+            <h2 className="font-semibold text-ink">{t('DNS interne (split DNS)', 'Internal DNS (split DNS)')}</h2>
           </div>
-          <p className="mb-3 text-[11px] text-stone-500">
+          <p className="mb-3 text-[11px] text-faint">
             {t(
               'Envoie les noms d’un domaine aux DNS AdGuard pour les clients Tailscale. Exemple : example.com → 192.0.2.20.',
               'Routes a domain to AdGuard DNS for Tailscale clients. Example: example.com → 192.0.2.20.'
@@ -917,7 +917,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
               <Save className="w-4 h-4" /> {busy === 'split-dns' ? t('Application...', 'Applying...') : t('Appliquer le split DNS', 'Apply split DNS')}
             </button>
             {dns?.split_dns && Object.keys(dns.split_dns).length > 0 && (
-              <span className="font-mono text-[11px] text-stone-500">
+              <span className="font-mono text-[11px] text-faint">
                 {Object.entries(dns.split_dns).map(([domain, servers]) => `${domain} → ${servers.join(', ')}`).join(' · ')}
               </span>
             )}
@@ -932,7 +932,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{t('Tailscale', 'Tailscale')}</h1>
-          <p className="mt-1 text-xs text-stone-500">
+          <p className="mt-1 text-xs text-faint">
             {status?.config?.tailnet || '-'} · {devices.length} {t('appareils', 'devices')} ·{' '}
             {devices.filter((d) => d.connectedToControl).length} {t('en ligne', 'online')}
           </p>
@@ -968,8 +968,8 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
               <div className="flex items-center gap-2">
                 <Server className="w-5 h-5 text-orange-500" />
                 <div>
-                  <h2 className="font-semibold text-stone-100">{item.label}</h2>
-                  <p className="mt-0.5 text-[11px] text-stone-500">
+                  <h2 className="font-semibold text-ink">{item.label}</h2>
+                  <p className="mt-0.5 text-[11px] text-faint">
                     {item.node_name} · <span className="font-mono">{item.container_name}</span> · <span className="font-mono">{item.hostname}</span>
                   </p>
                 </div>
@@ -1005,13 +1005,13 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-                <div><span className="text-stone-500">{t('État', 'State')} : </span>{item.status || '—'}</div>
-                <div><span className="text-stone-500">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{item.image || '—'}</span></div>
-                <div><span className="text-stone-500">{t('IP', 'IP')} : </span><span className="font-mono text-xs">{device?.addresses?.join(', ') || '—'}</span></div>
-                <div><span className="text-stone-500">{t('Nom', 'Name')} : </span><span className="font-mono text-xs">{device?.name || item.hostname || '—'}</span></div>
-                <div className="md:col-span-2"><span className="text-stone-500">{t('Routes', 'Routes')} : </span><span className="font-mono text-xs">{(device?.enabledRoutes || []).join(', ') || '—'}</span></div>
-                <div><span className="text-stone-500">{t('Exit node', 'Exit node')} : </span>{device && hasExitNode(device) ? '✅' : '—'}</div>
-                <div><span className="text-stone-500">{t('Expiration', 'Expiry')} : </span>{device?.keyExpiryDisabled ? t('désactivée', 'disabled') : shortDate(device?.expires)}</div>
+                <div><span className="text-faint">{t('État', 'State')} : </span>{item.status || '—'}</div>
+                <div><span className="text-faint">{t('Image', 'Image')} : </span><span className="font-mono text-xs">{item.image || '—'}</span></div>
+                <div><span className="text-faint">{t('IP', 'IP')} : </span><span className="font-mono text-xs">{device?.addresses?.join(', ') || '—'}</span></div>
+                <div><span className="text-faint">{t('Nom', 'Name')} : </span><span className="font-mono text-xs">{device?.name || item.hostname || '—'}</span></div>
+                <div className="md:col-span-2"><span className="text-faint">{t('Routes', 'Routes')} : </span><span className="font-mono text-xs">{(device?.enabledRoutes || []).join(', ') || '—'}</span></div>
+                <div><span className="text-faint">{t('Exit node', 'Exit node')} : </span>{device && hasExitNode(device) ? '✅' : '—'}</div>
+                <div><span className="text-faint">{t('Expiration', 'Expiry')} : </span>{device?.keyExpiryDisabled ? t('désactivée', 'disabled') : shortDate(device?.expires)}</div>
               </div>
             )}
           </div>
@@ -1019,17 +1019,17 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
       })}
       {containerStatuses.length === 0 && (
         <div className={cardCls}>
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-faint">
             {status?.container_error || t('Aucun conteneur Tailscale géré.', 'No managed Tailscale container.')}
           </p>
         </div>
       )}
 
       <div className={cardCls}>
-        <h2 className="mb-3 font-semibold text-stone-100">{t('Appareils', 'Devices')}</h2>
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <h2 className="mb-3 font-semibold text-ink">{t('Appareils', 'Devices')}</h2>
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#2E2A27] text-stone-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="p-3">{t('Appareil', 'Device')}</th>
                 <th className="p-3">OS</th>
@@ -1039,16 +1039,16 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {devices.map((device) => {
                 const routes = routeSet(device);
                 const advertised = advertisedRoutes(device);
                 const canApprove = Array.from(advertised).some((r) => !routes.has(r));
                 return (
-                  <tr key={device.id} className="align-top hover:bg-[#1C1A18]/70">
+                  <tr key={device.id} className="align-top hover:bg-panel/70">
                     <td className="p-3">
-                      <div className="font-medium text-stone-100">{device.hostname || device.name}</div>
-                      <div className="font-mono text-[10px] text-stone-500">{device.name}</div>
+                      <div className="font-medium text-ink">{device.hostname || device.name}</div>
+                      <div className="font-mono text-[10px] text-faint">{device.name}</div>
                       {!!device.tags?.length && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {device.tags.map((tag) => (
@@ -1057,25 +1057,25 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                         </div>
                       )}
                     </td>
-                    <td className="p-3 text-xs capitalize text-stone-300">{device.os}</td>
+                    <td className="p-3 text-xs capitalize text-ink-soft">{device.os}</td>
                     <td className="p-3">
-                      <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${device.connectedToControl ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#2E2A27] text-stone-400'}`}>
+                      <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${device.connectedToControl ? 'bg-emerald-500/15 text-emerald-400' : 'bg-control text-muted'}`}>
                         <Wifi className="w-3 h-3" /> {device.connectedToControl ? t('en ligne', 'online') : t('hors ligne', 'offline')}
                       </span>
-                      <div className="mt-1 text-[10px] text-stone-500">{shortDate(device.lastSeen)}</div>
+                      <div className="mt-1 text-[10px] text-faint">{shortDate(device.lastSeen)}</div>
                       {!device.authorized && (
                         <div className="mt-1 inline-flex rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
                           {t('non autorisé', 'unauthorized')}
                         </div>
                       )}
                     </td>
-                    <td className="p-3 font-mono text-[11px] text-stone-300">{device.addresses?.join(', ')}</td>
+                    <td className="p-3 font-mono text-[11px] text-ink-soft">{device.addresses?.join(', ')}</td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-1">
                         {Array.from(routes).map((route) => (
                           <span key={route} className="rounded border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-mono text-[10px] text-orange-300">{route}</span>
                         ))}
-                        {routes.size === 0 && <span className="text-[11px] text-stone-500">—</span>}
+                        {routes.size === 0 && <span className="text-[11px] text-faint">—</span>}
                       </div>
                     </td>
                     <td className="p-3 text-right">
@@ -1129,7 +1129,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
       <div className={cardCls}>
         <div className="mb-4 flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-orange-500" />
-          <h2 className="font-semibold text-stone-100">{t('Clés d’authentification', 'Auth keys')}</h2>
+          <h2 className="font-semibold text-ink">{t('Clés d’authentification', 'Auth keys')}</h2>
         </div>
         <form onSubmit={createAuthKey} className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div className="md:col-span-2">
@@ -1144,15 +1144,15 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
             <label className={labelCls}>{t('Tags', 'Tags')}</label>
             <input className={inputCls} value={createKey.tags} onChange={(e) => setCreateKey({ ...createKey, tags: e.target.value })} placeholder="tag:homelab" />
           </div>
-          <label className="flex items-center gap-2 text-xs text-stone-300">
+          <label className="flex items-center gap-2 text-xs text-ink-soft">
             <input type="checkbox" checked={createKey.reusable} onChange={(e) => setCreateKey({ ...createKey, reusable: e.target.checked })} className="accent-orange-500" />
             {t('Réutilisable', 'Reusable')}
           </label>
-          <label className="flex items-center gap-2 text-xs text-stone-300">
+          <label className="flex items-center gap-2 text-xs text-ink-soft">
             <input type="checkbox" checked={createKey.ephemeral} onChange={(e) => setCreateKey({ ...createKey, ephemeral: e.target.checked })} className="accent-orange-500" />
             {t('Éphémère', 'Ephemeral')}
           </label>
-          <label className="flex items-center gap-2 text-xs text-stone-300">
+          <label className="flex items-center gap-2 text-xs text-ink-soft">
             <input type="checkbox" checked={createKey.preauthorized} onChange={(e) => setCreateKey({ ...createKey, preauthorized: e.target.checked })} className="accent-orange-500" />
             {t('Pré-autorisée', 'Preauthorized')}
           </label>
@@ -1164,14 +1164,14 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
           <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
             <p className="text-xs text-emerald-300">{t('Clé affichée une seule fois :', 'Key shown only once:')}</p>
             <div className="mt-2 flex items-start gap-2">
-              <pre className="flex-1 overflow-x-auto rounded bg-[#121110] p-2 font-mono text-xs text-stone-200">{createdKey.key}</pre>
+              <pre className="flex-1 overflow-x-auto rounded bg-app p-2 font-mono text-xs text-ink">{createdKey.key}</pre>
               <button onClick={copyCreatedKey} className={ghostBtn}><Copy className="w-3.5 h-3.5" /> {t('Copier', 'Copy')}</button>
             </div>
           </div>
         )}
-        <div className="mt-4 overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="mt-4 overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#2E2A27] text-stone-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="p-3">{t('Clé', 'Key')}</th>
                 <th className="p-3">{t('Type', 'Type')}</th>
@@ -1179,22 +1179,22 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {authKeys.length === 0 && (
-                <tr><td colSpan={4} className="p-3 text-center text-xs text-stone-500">{t('Aucune clé d’authentification.', 'No auth key.')}</td></tr>
+                <tr><td colSpan={4} className="p-3 text-center text-xs text-faint">{t('Aucune clé d’authentification.', 'No auth key.')}</td></tr>
               )}
               {authKeys.map((key) => (
-                <tr key={key.id} className="hover:bg-[#1C1A18]/70">
+                <tr key={key.id} className="hover:bg-panel/70">
                   <td className="p-3">
-                    <div className="text-sm text-stone-100">{key.description || key.id}</div>
-                    <div className="font-mono text-[10px] text-stone-500">{key.id}</div>
+                    <div className="text-sm text-ink">{key.description || key.id}</div>
+                    <div className="font-mono text-[10px] text-faint">{key.id}</div>
                   </td>
-                  <td className="p-3 text-xs text-stone-300">
+                  <td className="p-3 text-xs text-ink-soft">
                     {key.reusable ? t('réutilisable', 'reusable') : t('usage unique', 'one-time')}
                     {key.ephemeral ? ' · éphémère' : ''}
                     {key.preauthorized ? ' · pré-autorisée' : ''}
                   </td>
-                  <td className="p-3 text-xs text-stone-400">{shortDate(key.expires)}</td>
+                  <td className="p-3 text-xs text-muted">{shortDate(key.expires)}</td>
                   <td className="p-3 text-right">
                     <button onClick={() => revokeKey(key)} disabled={busy === `key:${key.id}`} className={ghostBtn}>
                       <Trash2 className="w-3.5 h-3.5" /> {t('Révoquer', 'Revoke')}
@@ -1209,30 +1209,30 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={cardCls}>
-          <h2 className="mb-3 font-semibold text-stone-100">{t('DNS Tailscale', 'Tailscale DNS')}</h2>
-          <div className="space-y-2 text-xs text-stone-300">
-            <div><span className="text-stone-500">{t('Serveurs', 'Servers')} : </span><span className="font-mono">{(dns?.nameservers || []).join(', ') || '—'}</span></div>
-            <div><span className="text-stone-500">{t('Domaines de recherche', 'Search paths')} : </span><span className="font-mono">{(dns?.search_paths || []).join(', ') || '—'}</span></div>
-            <div><span className="text-stone-500">{t('Split DNS', 'Split DNS')} : </span><span className="font-mono">{dns?.split_dns && Object.keys(dns.split_dns).length ? Object.entries(dns.split_dns).map(([d, s]) => `${d} → ${s.join(', ')}`).join(' · ') : '—'}</span></div>
-            <div><span className="text-stone-500">MagicDNS : </span>{dns?.magic_dns ? '✅' : '—'}</div>
-            <div><span className="text-stone-500">{t('Remplacer DNS local', 'Override local DNS')} : </span>{dns?.override_local_dns ? '✅' : '—'}</div>
+          <h2 className="mb-3 font-semibold text-ink">{t('DNS Tailscale', 'Tailscale DNS')}</h2>
+          <div className="space-y-2 text-xs text-ink-soft">
+            <div><span className="text-faint">{t('Serveurs', 'Servers')} : </span><span className="font-mono">{(dns?.nameservers || []).join(', ') || '—'}</span></div>
+            <div><span className="text-faint">{t('Domaines de recherche', 'Search paths')} : </span><span className="font-mono">{(dns?.search_paths || []).join(', ') || '—'}</span></div>
+            <div><span className="text-faint">{t('Split DNS', 'Split DNS')} : </span><span className="font-mono">{dns?.split_dns && Object.keys(dns.split_dns).length ? Object.entries(dns.split_dns).map(([d, s]) => `${d} → ${s.join(', ')}`).join(' · ') : '—'}</span></div>
+            <div><span className="text-faint">MagicDNS : </span>{dns?.magic_dns ? '✅' : '—'}</div>
+            <div><span className="text-faint">{t('Remplacer DNS local', 'Override local DNS')} : </span>{dns?.override_local_dns ? '✅' : '—'}</div>
           </div>
         </div>
         <div className={cardCls}>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-semibold text-stone-100">{t('ACL Tailscale', 'Tailscale ACL')}</h2>
+            <h2 className="font-semibold text-ink">{t('ACL Tailscale', 'Tailscale ACL')}</h2>
             <button onClick={saveACL} disabled={busy === 'acl' || !acl} className={ghostBtn}>
               <Save className="w-3.5 h-3.5" /> {busy === 'acl' ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
             </button>
           </div>
           <textarea
-            className="h-64 w-full rounded bg-[#121110] p-3 font-mono text-[11px] text-stone-300 focus:border-orange-500 focus:outline-none"
+            className="h-64 w-full rounded bg-app p-3 font-mono text-[11px] text-ink-soft focus:border-orange-500 focus:outline-none"
             value={acl}
             onChange={(e) => setAcl(e.target.value)}
             placeholder={t('ACL indisponible.', 'ACL unavailable.')}
             spellCheck={false}
           />
-          <p className="mt-2 text-[10px] text-stone-500">
+          <p className="mt-2 text-[10px] text-faint">
             {t(
               'Format HuJSON. La modification est optimiste : un conflit est signalé si l’ACL a changé entre-temps.',
               'HuJSON format. Updates are optimistic: a conflict is reported if the ACL changed meanwhile.'

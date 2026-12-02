@@ -1,3 +1,22 @@
+## Version 0.9.63 (2026-12-02) — Thèmes jour / nuit / système
+
+- **Sélecteur de thème** dans le pied de la barre latérale et sur la page de
+  connexion : Jour, Nuit, Système.
+- **Jour** : fond de page blanc, surfaces et texte neutres adaptés ; les accents
+  orange, émeraude, rouge et sky sont conservés.
+- **Nuit** : palette actuelle « Industrial Vigilance ».
+- **Système** : suit `prefers-color-scheme` et se met à jour en direct.
+- Préférence persistée dans `localStorage` (`hg.theme`) et appliquée avant le
+  premier rendu par un script inline, pour éviter un flash de thème.
+- Les classes neutres passent par des tokens Tailwind (`bg-app`, `bg-panel`,
+  `bg-control`, `border-line`, `text-ink`, `text-muted`, `text-faint`) et des
+  variables CSS.
+- **Déploiements de stacks** : le healthcheck Docker n’est plus attendu jusqu’à
+  3 minutes. Guard attend 10 s maximum (`GUARD_DEPLOY_HEALTH_GRACE`), puis
+  déclare le service déployé avec `health check still starting` s’il tourne
+  déjà.
+- **Homepage** : Guard est listé dans le groupe « Utilitaires ».
+
 ## Version 0.9.62 (2026-12-02) — Liens des services Cloudflare
 
 Dans l’onglet **Tunnel Cloudflare**, le nom de domaine affiché dans la colonne

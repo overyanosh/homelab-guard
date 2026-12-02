@@ -111,7 +111,7 @@ export function ContainerTerminal({
 
   return (
     <div
-      className="flex flex-col overflow-hidden rounded-lg border border-[#2E2A27] bg-[#121110] p-2 shadow-inner"
+      className="flex flex-col overflow-hidden rounded-lg border border-line bg-app p-2 shadow-inner"
       style={{ height, minHeight: '280px' }}
     >
       <div ref={containerRef} className="min-h-0 w-full flex-1" />

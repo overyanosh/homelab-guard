@@ -64,6 +64,7 @@ import { StacksPanel, StackEditor } from './components/Stacks';
 import { CodeEditor } from './components/CodeEditor';
 import { LoginPage } from './components/LoginPage';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { useI18n } from './i18n';
 import { isJobAccepted, waitForJob, withAsync } from './jobs';
 
@@ -115,10 +116,10 @@ function CompactCell({
   mono?: boolean;
 }) {
   const list = items ?? [];
-  if (list.length === 0) return <span className="text-xs text-stone-600">—</span>;
+  if (list.length === 0) return <span className="text-xs text-faint">—</span>;
   if (list.length === 1) {
     return (
-      <span className={`text-xs text-stone-300 ${mono ? 'font-mono' : ''}`} title={list[0]}>
+      <span className={`text-xs text-ink-soft ${mono ? 'font-mono' : ''}`} title={list[0]}>
         {list[0]}
       </span>
     );
@@ -126,7 +127,7 @@ function CompactCell({
   return (
     <span
       title={list.join('\n')}
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2E2A27] text-stone-300 hover:bg-[#3a3531] cursor-help transition-colors"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-control text-ink-soft hover:bg-control-hover cursor-help transition-colors"
     >
       <Icon className="w-3 h-3 text-orange-400" />
       <span className="text-[11px] leading-none">…</span>
@@ -321,7 +322,7 @@ function Sparkline({
 
 function UsageBar({ percent, from, to }: { percent: number; from: string; to: string }) {
   return (
-    <div className="h-1.5 rounded-full bg-[#2E2A27] overflow-hidden">
+    <div className="h-1.5 rounded-full bg-control overflow-hidden">
       <div
         className="h-full rounded-full transition-all duration-500"
         style={{
@@ -620,7 +621,7 @@ export default function App() {
           onClick={() => toggleSort(sortKey)}
           title={`Trier par ${label}`}
           className={`inline-flex items-center gap-1 transition-colors ${
-            active ? 'text-orange-400' : 'hover:text-stone-200'
+            active ? 'text-orange-400' : 'hover:text-ink'
           }`}
         >
           {label}
@@ -1771,7 +1772,7 @@ export default function App() {
 
   if (auth === null) {
     return (
-      <div className="min-h-screen bg-[#121110] flex items-center justify-center text-sm text-stone-500">
+      <div className="min-h-screen bg-app flex items-center justify-center text-sm text-faint">
         {t('Chargement…', 'Loading…')}
       </div>
     );
@@ -1782,9 +1783,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#121110] text-stone-100 flex">
-      <aside className="w-64 border-r border-[#2E2A27] bg-[#1C1A18]/70 p-4 flex flex-col gap-1.5">
-        <div className="flex items-center gap-2.5 px-2 py-3 mb-4 border-b border-[#2E2A27]">
+    <div className="min-h-screen bg-app text-ink flex">
+      <aside className="w-64 border-r border-line bg-panel/70 p-4 flex flex-col gap-1.5">
+        <div className="flex items-center gap-2.5 px-2 py-3 mb-4 border-b border-line">
           <Shield className="w-6 h-6 text-orange-500" />
           <span className="font-bold tracking-tight text-lg">
             HOMELAB<span className="text-orange-500"> GUARD</span>
@@ -1800,7 +1801,7 @@ export default function App() {
               key={id}
               className={`flex items-center rounded-lg transition-colors ${
                 activeMain ? 'bg-orange-500/15' : ''
-              } ${activeSettings ? 'bg-[#2E2A27]/70' : ''}`}
+              } ${activeSettings ? 'bg-control/70' : ''}`}
             >
               <button
                 onClick={() => {
@@ -1808,7 +1809,7 @@ export default function App() {
                   setSettingsTab(null);
                 }}
                 className={`flex-1 flex items-center gap-3 px-3 py-2.5 rounded-l-lg text-sm font-medium ${
-                  activeMain ? 'text-orange-500' : 'text-stone-400 hover:bg-[#2E2A27]'
+                  activeMain ? 'text-orange-500' : 'text-muted hover:bg-control'
                 }`}
               >
                 <Icon className="w-4 h-4" /> {label}
@@ -1820,7 +1821,7 @@ export default function App() {
                 className={`mr-1 p-2 rounded-md transition-colors ${
                   activeSettings
                     ? 'text-orange-500 bg-orange-500/15'
-                    : 'text-stone-500 hover:text-orange-500 hover:bg-[#2E2A27]'
+                    : 'text-faint hover:text-orange-500 hover:bg-control'
                 }`}
               >
                 <Settings className="w-4 h-4" />
@@ -1829,21 +1830,22 @@ export default function App() {
           );
         })}
 
-        <div className="mt-auto pt-3 border-t border-[#2E2A27] text-[10px] text-stone-500 leading-relaxed">
-          <div className="mb-3">
+        <div className="mt-auto pt-3 border-t border-line text-[10px] text-faint leading-relaxed">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <ThemeSwitcher />
             <LanguageSwitcher />
           </div>
           {auth.enabled && auth.authenticated && (
             <div className="mb-2">
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-stone-400" title={auth.email}>
+                <span className="truncate text-muted" title={auth.email}>
                   {auth.email || auth.name || t('connecté', 'signed in')}
                 </span>
                 <span
                   className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wide ${
                     auth.admin
                       ? 'bg-emerald-500/15 text-emerald-400'
-                      : 'bg-[#2E2A27] text-stone-500'
+                      : 'bg-control text-faint'
                   }`}
                   title={
                     auth.admin
@@ -1869,7 +1871,7 @@ export default function App() {
             </div>
           )}
           <div>Homelab Guard {serverVersion?.version ? `v${serverVersion.version}` : ''}</div>
-          <div className="truncate font-mono text-stone-600" title={serverVersion?.asset}>
+          <div className="truncate font-mono text-faint" title={serverVersion?.asset}>
             {serverVersion?.asset || t('bundle inconnu', 'unknown bundle')}
           </div>
         </div>
@@ -1903,7 +1905,7 @@ export default function App() {
             <pre className="whitespace-pre-wrap font-sans">{statusBanner}</pre>
             <button
               onClick={() => setStatusBanner(null)}
-              className="text-xs text-stone-400 hover:text-white ml-4"
+              className="text-xs text-muted hover:text-ink ml-4"
             >
               {t('Fermer', 'Close')}
             </button>
@@ -1915,7 +1917,7 @@ export default function App() {
             <div className="flex items-center gap-3 mb-6">
               <button
                 onClick={() => setSettingsTab(null)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" /> {t('Retour', 'Back')}
               </button>
@@ -1948,7 +1950,7 @@ export default function App() {
                       value={selectedNode}
                       onChange={(e) => setSelectedNode(e.target.value)}
                       title={t('Nœud dont on affiche les conteneurs', 'Node whose containers are displayed')}
-                      className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
+                      className="rounded-md border border-line bg-app px-2 py-1.5 text-sm text-ink focus:border-orange-500 focus:outline-none"
                     >
                       <option value="local">{`🟢 ${t('Hôte local', 'Local host')}`}</option>
                       <option value="all">{`🌐 ${t('Tous les nœuds', 'All nodes')}`}</option>
@@ -1997,7 +1999,7 @@ export default function App() {
                         'Vérifier les nouvelles versions d’images (mise en cache 24 h)',
                         'Check for new image versions (cached for 24 h)'
                       )}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-sm transition-colors disabled:opacity-50"
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-orange-600 text-sm transition-colors disabled:opacity-50"
                     >
                       <PackageCheck className="w-4 h-4" /> {t('Vérifier les MAJ', 'Check updates')}
                     </button>
@@ -2006,7 +2008,7 @@ export default function App() {
                         reloadCurrent();
                         setResourceRefresh((v) => v + 1);
                       }}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-sm transition-colors"
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-orange-600 text-sm transition-colors"
                     >
                       <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />{' '}
                       {t('Actualiser', 'Refresh')}
@@ -2014,14 +2016,14 @@ export default function App() {
                     <button
                       onClick={() => openSettings('docker')}
                       title={t('Réglages Containers', 'Container settings')}
-                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
+                      className="p-2 rounded-md bg-control hover:bg-orange-600 text-ink-soft hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                <nav className="mb-6 flex flex-wrap items-center gap-1 border-b border-[#2E2A27]">
+                <nav className="mb-6 flex flex-wrap items-center gap-1 border-b border-line">
                   <div className="flex flex-wrap items-center gap-1">
                     {(
                       [
@@ -2044,7 +2046,7 @@ export default function App() {
                         className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
                           dockerTab === id
                             ? 'border-orange-500 text-orange-500'
-                            : 'border-transparent text-stone-400 hover:text-stone-200'
+                            : 'border-transparent text-muted hover:text-ink'
                         } disabled:opacity-40 disabled:cursor-not-allowed`}
                       >
                         <Icon className="w-4 h-4" /> {t(fr, en)}
@@ -2053,27 +2055,27 @@ export default function App() {
                   </div>
                   <div className="ml-auto flex items-center gap-2 pb-1.5">
                     <div className="relative">
-                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-500" />
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
                       <input
                         type="search"
                         value={containerSearch}
                         onChange={(e) => setContainerSearch(e.target.value)}
                         placeholder={t('Rechercher…', 'Search…')}
-                        className="w-56 rounded-md border border-[#2E2A27] bg-[#121110] py-1.5 pl-8 pr-8 text-xs text-stone-200 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+                        className="w-56 rounded-md border border-line bg-app py-1.5 pl-8 pr-8 text-xs text-ink placeholder-faint focus:border-orange-500 focus:outline-none"
                       />
                       {containerSearch && (
                         <button
                           type="button"
                           onClick={() => setContainerSearch('')}
                           title={t('Effacer la recherche', 'Clear search')}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-faint hover:text-ink"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
                     {dockerTab === 'containers' && (
-                      <span className="whitespace-nowrap text-[11px] text-stone-500">
+                      <span className="whitespace-nowrap text-[11px] text-faint">
                         {displayedContainers.length}/{sortedContainers.length}
                       </span>
                     )}
@@ -2108,11 +2110,11 @@ export default function App() {
                 )}
 
                 {dockerTab === 'containers' && isAll && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
-                    <span className="font-medium text-stone-200">
+                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel/60 p-3 text-xs text-muted">
+                    <span className="font-medium text-ink">
                       🌐 {t('Tous les nœuds', 'All nodes')}
                     </span>
-                    <span className="text-stone-500">
+                    <span className="text-faint">
                       {t(
                         'Conteneurs du NAS et de tous les agents, avec routage des actions vers le bon nœud.',
                         'Containers from the NAS and all agents, with actions routed to the right node.'
@@ -2122,8 +2124,8 @@ export default function App() {
                 )}
 
                 {dockerTab === 'containers' && isRemote && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
-                    <span className="font-medium text-stone-200">
+                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel/60 p-3 text-xs text-muted">
+                    <span className="font-medium text-ink">
                       {t('Agent distant :', 'Remote agent:')}{' '}
                       {nodes.find((n) => String(n.id) === selectedNode)?.name || selectedNode}
                     </span>
@@ -2138,7 +2140,7 @@ export default function App() {
                         ? t('en ligne', 'online')
                         : t('hors ligne', 'offline')}
                     </span>
-                    <span className="text-stone-500">
+                    <span className="text-faint">
                       {t(
                         "Toutes les actions sont exécutées par l'agent : cycle de vie, logs, compose, Test & Update, suppression.",
                         'All actions are executed by the agent: lifecycle, logs, compose, Test & Update, removal.'
@@ -2155,9 +2157,9 @@ export default function App() {
                 )}
 
                 {dockerTab === 'containers' && (
-                <div className="overflow-x-auto rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40">
+                <div className="overflow-x-auto rounded-xl border border-line bg-panel/40">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-[#2E2A27] text-stone-400">
+                    <thead className="border-b border-line text-muted">
                       <tr>
                         {isAll && <SortHeader label={t('Nœud', 'Node')} sortKey="node" />}
                         <SortHeader label={t('Service', 'Service')} sortKey="name" />
@@ -2173,11 +2175,11 @@ export default function App() {
                         <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#2E2A27]/60">
+                    <tbody className="divide-y divide-line/60">
                       {displayedContainers.map((c) => (
-                        <tr key={`${nodeOf(c)}:${c.id}`} className="hover:bg-[#1C1A18]/70">
+                        <tr key={`${nodeOf(c)}:${c.id}`} className="hover:bg-panel/70">
                           {isAll && (
-                            <td className="p-3 text-xs text-stone-300">
+                            <td className="p-3 text-xs text-ink-soft">
                               {c.node_name || nodeOf(c)}
                             </td>
                           )}
@@ -2208,19 +2210,19 @@ export default function App() {
                               )}
                             </div>
                           </td>
-                          <td className="p-3 font-mono text-xs text-stone-400">{c.image}</td>
+                          <td className="p-3 font-mono text-xs text-muted">{c.image}</td>
                           <td className="p-3">
                             <span
                               className={`px-2 py-0.5 rounded-full text-xs ${
                                 c.state === 'running'
                                   ? 'bg-emerald-500/15 text-emerald-500'
-                                  : 'bg-[#2E2A27] text-stone-300'
+                                  : 'bg-control text-ink-soft'
                               }`}
                             >
                               {c.state}
                             </span>
                           </td>
-                          <td className="p-3 text-xs text-stone-300 capitalize">
+                          <td className="p-3 text-xs text-ink-soft capitalize">
                             {c.runtime || t('inconnu', 'unknown')}
                           </td>
                           <td className="p-3">
@@ -2229,7 +2231,7 @@ export default function App() {
                           <td className="p-3">
                             <CompactCell items={c.ports} icon={Plug} />
                           </td>
-                          <td className="p-3 text-xs text-stone-300">
+                          <td className="p-3 text-xs text-ink-soft">
                             {c.guard.enabled
                               ? `${c.guard.update_mode} (${c.guard.test_strategy})`
                               : t('Non géré', 'Unmanaged')}
@@ -2237,7 +2239,7 @@ export default function App() {
                           <td className="p-3">
                             <button
                               onClick={() => openCompose(c.id, nodeOf(c))}
-                              className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
+                              className="p-1.5 rounded bg-control hover:bg-orange-500/30 text-muted hover:text-orange-500 transition-colors"
                               title={t('Afficher / modifier le compose', 'View / edit compose')}
                             >
                               <FileCode className="w-3.5 h-3.5" />
@@ -2293,7 +2295,7 @@ export default function App() {
                                             setContainerSearch(c.stack || '');
                                             setDockerTab('stacks');
                                           }}
-                                          className="inline-flex items-center gap-1 text-[10px] text-stone-400 hover:text-orange-300"
+                                          className="inline-flex items-center gap-1 text-[10px] text-muted hover:text-orange-300"
                                           title={t('Mettre à jour la stack', 'Update the stack')}
                                         >
                                           <Layers className="w-3 h-3" /> {t('Voir la stack', 'View stack')}
@@ -2303,7 +2305,7 @@ export default function App() {
                                   );
                                 })()
                               ) : (
-                                <span className="text-xs text-stone-500" title={updateInfo[c.id]?.error || undefined}>
+                                <span className="text-xs text-faint" title={updateInfo[c.id]?.error || undefined}>
                                   —
                                 </span>
                               )}
@@ -2313,7 +2315,7 @@ export default function App() {
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() => openLogs(c.id, nodeOf(c))}
-                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-stone-400 hover:text-orange-500 transition-colors"
+                                className="p-1.5 rounded bg-control hover:bg-orange-500/30 text-muted hover:text-orange-500 transition-colors"
                                 title={t('Voir les logs', 'View logs')}
                               >
                                 <Eye className="w-3.5 h-3.5" />
@@ -2327,7 +2329,7 @@ export default function App() {
                                       nodeOf(c)
                                     )
                                   }
-                                  className="p-1.5 rounded bg-[#2E2A27] hover:bg-emerald-500/30 text-stone-400 hover:text-emerald-400 transition-colors"
+                                  className="p-1.5 rounded bg-control hover:bg-emerald-500/30 text-muted hover:text-emerald-400 transition-colors"
                                   title={t('Ouvrir un terminal (exec)', 'Open a terminal (exec)')}
                                 >
                                   <TermIcon className="w-3.5 h-3.5" />
@@ -2343,7 +2345,7 @@ export default function App() {
                                 }
                                 disabled={c.state === 'running' || c.state === 'restarting'}
                                 title={c.state === 'paused' ? t('Reprendre', 'Resume') : t('Démarrer', 'Start')}
-                                className="p-1.5 rounded bg-[#2E2A27] text-emerald-400 hover:bg-emerald-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="p-1.5 rounded bg-control text-emerald-400 hover:bg-emerald-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <Play className="w-3.5 h-3.5" />
                               </button>
@@ -2353,7 +2355,7 @@ export default function App() {
                                 }
                                 disabled={c.state !== 'running' && c.state !== 'paused'}
                                 title={c.state === 'paused' ? t('Reprendre', 'Resume') : t('Suspendre', 'Pause')}
-                                className="p-1.5 rounded bg-[#2E2A27] text-orange-400 hover:bg-orange-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="p-1.5 rounded bg-control text-orange-400 hover:bg-orange-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 {c.state === 'paused' ? (
                                   <Play className="w-3.5 h-3.5" />
@@ -2367,7 +2369,7 @@ export default function App() {
                                 }
                                 disabled={c.state !== 'running' && c.state !== 'paused'}
                                 title={t('Arrêter', 'Stop')}
-                                className="p-1.5 rounded bg-[#2E2A27] text-red-400 hover:bg-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="p-1.5 rounded bg-control text-red-400 hover:bg-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <Square className="w-3.5 h-3.5" />
                               </button>
@@ -2393,7 +2395,7 @@ export default function App() {
                       ))}
                       {displayedContainers.length === 0 && (
                         <tr>
-                          <td colSpan={isAll ? 12 : 11} className="p-6 text-center text-sm text-stone-500">
+                          <td colSpan={isAll ? 12 : 11} className="p-6 text-center text-sm text-faint">
                             {containerSearch
                               ? t('Aucun conteneur ne correspond à la recherche.', 'No container matches the search.')
                               : t('Aucun conteneur.', 'No container.')}
@@ -2414,8 +2416,8 @@ export default function App() {
                     <h1 className="text-xl font-semibold">
                       {t('Cluster Proxmox VE — Nœuds, VM & LXC', 'Proxmox VE cluster — Nodes, VMs & LXCs')}
                     </h1>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
-                      {pveClusterName && <span className="text-stone-400">{pveClusterName}</span>}
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-faint">
+                      {pveClusterName && <span className="text-muted">{pveClusterName}</span>}
                       <span className="inline-flex items-center gap-1.5">
                         <span className="relative flex h-2 w-2">
                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
@@ -2448,14 +2450,14 @@ export default function App() {
                         loadProxmoxIps();
                       }}
                       title={t('Actualiser maintenant', 'Refresh now')}
-                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-stone-300 transition-colors"
+                      className="p-2 rounded-md bg-control hover:bg-control-hover text-ink-soft transition-colors"
                     >
                       <RefreshCw className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => openSettings('proxmox')}
                       title={t('Réglages Proxmox VE', 'Proxmox VE settings')}
-                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
+                      className="p-2 rounded-md bg-control hover:bg-orange-600 text-ink-soft hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
                     </button>
@@ -2470,7 +2472,7 @@ export default function App() {
                 )}
 
                 {pveResources.filter((r) => r.type === 'qemu' || r.type === 'lxc').length === 0 ? (
-                  <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/50 p-8 text-center text-sm text-stone-500">
+                  <div className="rounded-xl border border-line bg-panel/50 p-8 text-center text-sm text-faint">
                     {t(
                       'Aucune VM ou LXC. Vérifiez la connexion Proxmox dans les réglages.',
                       'No VM or LXC. Check the Proxmox connection in settings.'
@@ -2505,7 +2507,7 @@ export default function App() {
                         return (
                           <div
                             key={vm.id}
-                            className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/50 p-4 flex flex-col gap-3"
+                            className="rounded-xl border border-line bg-panel/50 p-4 flex flex-col gap-3"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
@@ -2513,9 +2515,9 @@ export default function App() {
                                   <span className="font-semibold truncate">
                                     {vm.name || `VM ${vm.vmid}`}
                                   </span>
-                                  <span className="shrink-0 text-xs text-stone-500">#{vm.vmid}</span>
+                                  <span className="shrink-0 text-xs text-faint">#{vm.vmid}</span>
                                 </div>
-                                <p className="mt-0.5 text-xs text-stone-400">
+                                <p className="mt-0.5 text-xs text-muted">
                                   {vm.node} • {vm.type.toUpperCase()}
                                 </p>
                               </div>
@@ -2534,7 +2536,7 @@ export default function App() {
 
                             {tags.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1">
-                                <Tags className="w-3 h-3 text-stone-500" />
+                                <Tags className="w-3 h-3 text-faint" />
                                 {tags.map((tag) => {
                                   const style = pveTagStyle(tag);
                                   return (
@@ -2561,7 +2563,7 @@ export default function App() {
                             <div className="space-y-3">
                               <div>
                                 <div className="mb-0.5 flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1 text-stone-400">
+                                  <span className="inline-flex items-center gap-1 text-muted">
                                     <Cpu className="w-3 h-3 text-orange-400" /> CPU
                                   </span>
                                   <span className="font-mono text-orange-300">{cpuPct}%</span>
@@ -2576,7 +2578,7 @@ export default function App() {
 
                               <div>
                                 <div className="mb-0.5 flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1 text-stone-400">
+                                  <span className="inline-flex items-center gap-1 text-muted">
                                     <MemoryStick className="w-3 h-3 text-emerald-400" /> RAM
                                   </span>
                                   <span className="font-mono text-emerald-300">{memPct}%</span>
@@ -2587,7 +2589,7 @@ export default function App() {
                                   color="#34d399"
                                   fill="#10b981"
                                 />
-                                <div className="mt-0.5 flex justify-between font-mono text-[10px] text-stone-500">
+                                <div className="mt-0.5 flex justify-between font-mono text-[10px] text-faint">
                                   <span>{formatBytes(vm.mem)}</span>
                                   <span>{formatBytes(vm.maxmem)}</span>
                                 </div>
@@ -2595,55 +2597,55 @@ export default function App() {
 
                               <div>
                                 <div className="mb-1 flex items-center justify-between text-[11px]">
-                                  <span className="inline-flex items-center gap-1 text-stone-400">
+                                  <span className="inline-flex items-center gap-1 text-muted">
                                     <HardDrive className="w-3 h-3 text-amber-400" />{' '}
                                     {t('Disque', 'Disk')}
                                   </span>
                                   <span className="font-mono text-amber-300">{diskPct}%</span>
                                 </div>
                                 <UsageBar percent={diskPct} from="#f97316" to="#fbbf24" />
-                                <div className="mt-0.5 flex justify-between font-mono text-[10px] text-stone-500">
+                                <div className="mt-0.5 flex justify-between font-mono text-[10px] text-faint">
                                   <span>{formatBytes(diskUsed)}</span>
                                   <span>{formatBytes(diskTotal)}</span>
                                 </div>
                               </div>
 
-                              <div className="flex min-h-[22px] items-start gap-1.5 text-xs text-stone-400">
+                              <div className="flex min-h-[22px] items-start gap-1.5 text-xs text-muted">
                                 <Network className="mt-0.5 w-3 h-3 shrink-0 text-sky-400" />
                                 {ips.length > 0 ? (
                                   <div className="flex flex-wrap gap-1">
                                     {ips.map((ip) => (
                                       <span
                                         key={ip}
-                                        className="rounded border border-sky-500/20 bg-[#2E2A27]/70 px-1.5 py-0.5 font-mono text-[11px] text-sky-200"
+                                        className="rounded border border-sky-500/20 bg-control/70 px-1.5 py-0.5 font-mono text-[11px] text-sky-200"
                                       >
                                         {ip}
                                       </span>
                                     ))}
                                   </div>
                                 ) : (
-                                  <span className="text-stone-500" title={ipInfo?.error}>
+                                  <span className="text-faint" title={ipInfo?.error}>
                                     {t('IP non reportée', 'IP not reported')}
                                   </span>
                                 )}
                               </div>
                             </div>
 
-                            <div className="flex gap-2 pt-2 border-t border-[#2E2A27]/80">
+                            <div className="flex gap-2 pt-2 border-t border-line/80">
                               <button
-                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-emerald-500/30 text-emerald-500 transition-colors"
+                                className="p-1.5 rounded bg-control hover:bg-emerald-500/30 text-emerald-500 transition-colors"
                                 title={t('Démarrer', 'Start')}
                               >
                                 <Play className="w-3.5 h-3.5" />
                               </button>
                               <button
-                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-red-500/30 text-red-500 transition-colors"
+                                className="p-1.5 rounded bg-control hover:bg-red-500/30 text-red-500 transition-colors"
                                 title={t('Arrêter', 'Stop')}
                               >
                                 <Square className="w-3.5 h-3.5" />
                               </button>
                               <button
-                                className="p-1.5 rounded bg-[#2E2A27] hover:bg-orange-500/30 text-orange-500 transition-colors"
+                                className="p-1.5 rounded bg-control hover:bg-orange-500/30 text-orange-500 transition-colors"
                                 title={t('Snapshot', 'Snapshot')}
                               >
                                 <Camera className="w-3.5 h-3.5" />
@@ -2676,8 +2678,8 @@ export default function App() {
                     {t('Bastion SSH Zero-Trust (Clés Ed25519)', 'Zero-Trust SSH bastion (Ed25519 keys)')}
                   </h1>
                   <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-2 rounded-md border border-[#2E2A27] bg-[#1C1A18] px-2.5 py-1.5">
-                      <KeyRound className="w-3.5 h-3.5 text-stone-500" />
+                    <div className="flex items-center gap-2 rounded-md border border-line bg-panel px-2.5 py-1.5">
+                      <KeyRound className="w-3.5 h-3.5 text-faint" />
                       <select
                         value={activeSsh?.id ?? ''}
                         onChange={(e) => {
@@ -2686,13 +2688,13 @@ export default function App() {
                           if (host) setActiveSsh(host);
                         }}
                         title={t('Sélectionner un système à joindre', 'Select a system to connect to')}
-                        className="min-w-[10rem] bg-transparent text-xs font-medium text-stone-200 focus:outline-none"
+                        className="min-w-[10rem] bg-transparent text-xs font-medium text-ink focus:outline-none"
                       >
-                        <option value="" className="bg-[#1C1A18] text-stone-400">
+                        <option value="" className="bg-panel text-muted">
                           {t('Sélectionner un système…', 'Select a system…')}
                         </option>
                         {sshHosts.map((h) => (
-                          <option key={h.id} value={h.id} className="bg-[#1C1A18] text-stone-200">
+                          <option key={h.id} value={h.id} className="bg-panel text-ink">
                             {h.name}
                           </option>
                         ))}
@@ -2701,7 +2703,7 @@ export default function App() {
                     <button
                       onClick={() => openSettings('ssh')}
                       title={t('Réglages Bastion SSH', 'SSH bastion settings')}
-                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
+                      className="p-2 rounded-md bg-control hover:bg-orange-600 text-ink-soft hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
                     </button>
@@ -2714,7 +2716,7 @@ export default function App() {
                     onDisconnect={() => setActiveSsh(null)}
                   />
                 ) : (
-                  <div className="rounded-xl border border-dashed border-[#2E2A27] p-12 text-center text-stone-500 text-sm">
+                  <div className="rounded-xl border border-dashed border-line p-12 text-center text-faint text-sm">
                     {t(
                       'Sélectionnez un hôte Linux enregistré pour ouvrir une session terminal chiffrée sans mot de passe.',
                       'Select a saved Linux host to open an encrypted passwordless terminal session.'
@@ -2731,7 +2733,7 @@ export default function App() {
                     <h1 className="text-xl font-semibold">
                       {t('Agent IA Ops', 'AI Ops agent')}
                     </h1>
-                    <p className="mt-1 text-xs text-stone-500">
+                    <p className="mt-1 text-xs text-faint">
                       {t(
                         'Console de gestion et générateur de stacks Compose via un endpoint OpenAI-compatible.',
                         'Management console and Compose stack generator through an OpenAI-compatible endpoint.'
@@ -2742,25 +2744,25 @@ export default function App() {
                     <button
                       onClick={loadAIConfig}
                       title={t('Actualiser les endpoints et modèles', 'Refresh endpoints and models')}
-                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-stone-300 transition-colors"
+                      className="p-2 rounded-md bg-control hover:bg-control-hover text-ink-soft transition-colors"
                     >
                       <RefreshCw className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => openSettings('ai')}
                       title={t('Réglages Agent IA & Ops', 'AI & Ops agent settings')}
-                      className="p-2 rounded-md bg-[#2E2A27] hover:bg-orange-600 text-stone-300 hover:text-white transition-colors"
+                      className="p-2 rounded-md bg-control hover:bg-orange-600 text-ink-soft hover:text-white transition-colors"
                     >
                       <Settings className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                <div className="mb-4 inline-flex rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-1">
+                <div className="mb-4 inline-flex rounded-lg border border-line bg-panel/60 p-1">
                   <button
                     onClick={() => setAiView('console')}
                     className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                      aiView === 'console' ? 'bg-orange-600 text-white' : 'text-stone-400 hover:text-stone-200'
+                      aiView === 'console' ? 'bg-orange-600 text-white' : 'text-muted hover:text-ink'
                     }`}
                   >
                     <Bot className="h-3.5 w-3.5" /> {t('Console', 'Console')}
@@ -2768,7 +2770,7 @@ export default function App() {
                   <button
                     onClick={() => setAiView('compose')}
                     className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                      aiView === 'compose' ? 'bg-orange-600 text-white' : 'text-stone-400 hover:text-stone-200'
+                      aiView === 'compose' ? 'bg-orange-600 text-white' : 'text-muted hover:text-ink'
                     }`}
                   >
                     <FileCode className="h-3.5 w-3.5" /> {t('Générateur Compose', 'Compose generator')}
@@ -2789,19 +2791,19 @@ export default function App() {
                 ) : (
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
-                        <div className="text-[10px] uppercase tracking-wide text-stone-500">{t('Worker IA', 'AI worker')}</div>
+                      <div className="rounded-xl border border-line bg-panel/40 p-3">
+                        <div className="text-[10px] uppercase tracking-wide text-faint">{t('Worker IA', 'AI worker')}</div>
                         <div className="mt-1 flex items-center gap-2 text-sm">
                           <span className={`h-2 w-2 rounded-full ${aiConfig?.worker_online ? 'bg-emerald-500' : 'bg-red-500'}`} />
                           {aiConfig?.worker_online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
                         </div>
                       </div>
-                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
-                        <label className="text-[10px] uppercase tracking-wide text-stone-500">{t('Endpoint', 'Endpoint')}</label>
+                      <div className="rounded-xl border border-line bg-panel/40 p-3">
+                        <label className="text-[10px] uppercase tracking-wide text-faint">{t('Endpoint', 'Endpoint')}</label>
                         <select
                           value={aiEndpointID}
                           onChange={(e) => chooseAiEndpoint(e.target.value)}
-                          className="mt-1 w-full rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-sm text-stone-200 focus:border-orange-500 focus:outline-none"
+                          className="mt-1 w-full rounded-md border border-line bg-app px-2 py-1.5 text-sm text-ink focus:border-orange-500 focus:outline-none"
                         >
                           {!aiConfig?.endpoints.length && <option value="">{t('Aucun endpoint', 'No endpoint')}</option>}
                           {aiConfig?.endpoints.map((endpoint) => (
@@ -2809,14 +2811,14 @@ export default function App() {
                           ))}
                         </select>
                       </div>
-                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
-                        <label className="text-[10px] uppercase tracking-wide text-stone-500">{t('Modèle', 'Model')}</label>
+                      <div className="rounded-xl border border-line bg-panel/40 p-3">
+                        <label className="text-[10px] uppercase tracking-wide text-faint">{t('Modèle', 'Model')}</label>
                         <input
                           list="ai-compose-models"
                           value={aiModel}
                           onChange={(e) => setAiModel(e.target.value)}
                           placeholder={t('modèle', 'model')}
-                          className="mt-1 w-full rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 font-mono text-xs text-stone-200 focus:border-orange-500 focus:outline-none"
+                          className="mt-1 w-full rounded-md border border-line bg-app px-2 py-1.5 font-mono text-xs text-ink focus:border-orange-500 focus:outline-none"
                         />
                         <datalist id="ai-compose-models">
                           {aiModels.map((item) => <option key={item} value={item} />)}
@@ -2834,9 +2836,9 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-4">
+                    <div className="rounded-xl border border-line bg-panel/40 p-4">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <label className="text-xs font-medium text-stone-400">{t('Décrivez le service à générer', 'Describe the service to generate')}</label>
+                        <label className="text-xs font-medium text-muted">{t('Décrivez le service à générer', 'Describe the service to generate')}</label>
                         <div className="flex flex-wrap gap-1.5">
                           {[
                             t('Redis avec persistance AOF et healthcheck', 'Redis with AOF persistence and healthcheck'),
@@ -2847,7 +2849,7 @@ export default function App() {
                               key={preset}
                               type="button"
                               onClick={() => setAiPrompt(preset)}
-                              className="rounded border border-[#2E2A27] px-2 py-0.5 text-[10px] text-stone-400 hover:border-orange-500/50 hover:text-orange-300"
+                              className="rounded border border-line px-2 py-0.5 text-[10px] text-muted hover:border-orange-500/50 hover:text-orange-300"
                             >
                               {preset}
                             </button>
@@ -2862,7 +2864,7 @@ export default function App() {
                           'Ex: Déploie une instance Redis avec persistance AOF et healthcheck TCP...',
                           'E.g. Deploy a Redis instance with AOF persistence and a TCP healthcheck...'
                         )}
-                        className="w-full rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-sm focus:border-orange-500 focus:outline-none"
+                        className="w-full rounded-lg border border-line bg-app p-3 text-sm focus:border-orange-500 focus:outline-none"
                       />
                       <div className="mt-3 flex flex-wrap items-center gap-3">
                         <button
@@ -2873,20 +2875,20 @@ export default function App() {
                           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
                           {loading ? t('Génération en cours...', 'Generating...') : t('Générer le docker-compose.yml', 'Generate docker-compose.yml')}
                         </button>
-                        <span className="text-[11px] text-stone-500">
+                        <span className="text-[11px] text-faint">
                           {aiModel ? `${t('modèle', 'model')} : ${aiModel}` : t('aucun modèle sélectionné', 'no model selected')}
                         </span>
                       </div>
                     </div>
 
                     {aiYaml && (
-                      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18] p-4">
+                      <div className="rounded-xl border border-line bg-panel p-4">
                         <div className="mb-2 flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-stone-400">docker-compose.yml</span>
+                          <span className="text-xs font-medium text-muted">docker-compose.yml</span>
                           <button
                             type="button"
                             onClick={copyAiYaml}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[#2E2A27] px-2.5 py-1 text-xs text-stone-300 hover:bg-[#3a3531]"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-control px-2.5 py-1 text-xs text-ink-soft hover:bg-control-hover"
                           >
                             <Copy className="h-3.5 w-3.5" /> {aiCopied ? t('Copié', 'Copied') : t('Copier', 'Copy')}
                           </button>
@@ -2915,11 +2917,11 @@ export default function App() {
         {/* New Container Modal (compose without AI) */}
         {createOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
-              <div className="flex shrink-0 flex-wrap items-center gap-3 p-4 border-b border-[#2E2A27]">
+            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-panel rounded-xl border border-line shadow-2xl">
+              <div className="flex shrink-0 flex-wrap items-center gap-3 p-4 border-b border-line">
                 <div className="flex items-center gap-2">
                   <FileCode className="w-4 h-4 text-orange-500" />
-                  <h3 className="text-lg font-semibold text-stone-100">
+                  <h3 className="text-lg font-semibold text-ink">
                     {t('Nouveau conteneur', 'New container')}
                   </h3>
                 </div>
@@ -2930,14 +2932,14 @@ export default function App() {
                   value={createName}
                   onChange={(e) => changeCreateName(e.target.value)}
                   placeholder={t('nom-du-conteneur', 'container-name')}
-                  className="w-56 rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-1.5 font-mono text-sm text-orange-400 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+                  className="w-56 rounded-lg border border-line bg-app px-3 py-1.5 font-mono text-sm text-orange-400 placeholder-faint focus:border-orange-500 focus:outline-none"
                 />
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-orange-500/15 text-orange-400">
                   compose
                 </span>
                 <button
                   onClick={() => setCreateOpen(false)}
-                  className="ml-auto text-stone-400 hover:text-white transition-colors"
+                  className="ml-auto text-muted hover:text-ink transition-colors"
                 >
                   ✕
                 </button>
@@ -2960,13 +2962,13 @@ export default function App() {
                     </button>
                   </div>
                 )}
-                <div className="flex items-center gap-1 mb-3 border-b border-[#2E2A27]">
+                <div className="flex items-center gap-1 mb-3 border-b border-line">
                   <button
                     onClick={() => setCreateTab('compose')}
                     className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                       createTab === 'compose'
                         ? 'border-orange-500 text-orange-500'
-                        : 'border-transparent text-stone-400 hover:text-stone-200'
+                        : 'border-transparent text-muted hover:text-ink'
                     }`}
                   >
                     <FileCode className="w-3.5 h-3.5" /> docker-compose.yml
@@ -2977,7 +2979,7 @@ export default function App() {
                       className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                         createTab === 'env'
                           ? 'border-orange-500 text-orange-500'
-                          : 'border-transparent text-stone-400 hover:text-stone-200'
+                          : 'border-transparent text-muted hover:text-ink'
                       }`}
                     >
                       <FileText className="w-3.5 h-3.5" /> .env
@@ -2989,7 +2991,7 @@ export default function App() {
                         setCreateTab('env');
                       }}
                       title={t('Créer un fichier .env associé', 'Create an associated .env file')}
-                      className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-stone-500 hover:text-orange-500 transition-colors"
+                      className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-faint hover:text-orange-500 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" /> .env
                     </button>
@@ -3077,7 +3079,7 @@ export default function App() {
                       </p>
                     )}
                     {createResult.logs && (
-                      <pre className="mt-2 max-h-32 overflow-auto rounded bg-[#121110] p-2 font-mono text-[10px] text-stone-300 whitespace-pre-wrap">
+                      <pre className="mt-2 max-h-32 overflow-auto rounded bg-app p-2 font-mono text-[10px] text-ink-soft whitespace-pre-wrap">
                         {createResult.logs}
                       </pre>
                     )}
@@ -3085,8 +3087,8 @@ export default function App() {
                 )}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#2E2A27] p-4">
-                <p className="text-xs text-stone-500">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line p-4">
+                <p className="text-xs text-faint">
                   {createTab === 'env'
                     ? t(
                         'Fichier .env associé (substitution ${VAR} dans le compose).',
@@ -3135,14 +3137,14 @@ export default function App() {
         {/* Logs Modal */}
         {logsModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-            <div className="w-full max-w-4xl bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
-              <div className="flex items-center justify-between p-4 border-b border-[#2E2A27]">
-                <h3 className="text-lg font-semibold text-stone-100">
+            <div className="w-full max-w-4xl bg-panel rounded-xl border border-line shadow-2xl">
+              <div className="flex items-center justify-between p-4 border-b border-line">
+                <h3 className="text-lg font-semibold text-ink">
                   {t('Logs du conteneur', 'Container logs')}
                 </h3>
                 <button
                   onClick={() => setLogsModalOpen(false)}
-                  className="text-stone-400 hover:text-white transition-colors"
+                  className="text-muted hover:text-ink transition-colors"
                 >
                   ✕
                 </button>
@@ -3151,12 +3153,12 @@ export default function App() {
                 {loading ? (
                   <div className="flex items-center justify-center py-8">
                     <RefreshCw className="w-6 h-6 animate-spin text-orange-500" />
-                    <span className="ml-2 text-stone-400">
+                    <span className="ml-2 text-muted">
                       {t('Chargement des logs...', 'Loading logs...')}
                     </span>
                   </div>
                 ) : (
-                  <pre className="font-mono text-xs text-emerald-300 whitespace-pre-wrap bg-[#121110] p-4 rounded-lg overflow-x-auto max-h-[400px]">
+                  <pre className="font-mono text-xs text-emerald-300 whitespace-pre-wrap bg-app p-4 rounded-lg overflow-x-auto max-h-[400px]">
                     {containerLogs || t('Aucun log disponible', 'No log available')}
                   </pre>
                 )}
@@ -3168,16 +3170,16 @@ export default function App() {
         {/* Container exec terminal */}
         {execTarget && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
-              <div className="flex shrink-0 items-center justify-between p-4 border-b border-[#2E2A27]">
-                <h3 className="flex items-center gap-2 text-lg font-semibold text-stone-100">
+            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col bg-panel rounded-xl border border-line shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between p-4 border-b border-line">
+                <h3 className="flex items-center gap-2 text-lg font-semibold text-ink">
                   <TermIcon className="w-4 h-4 text-orange-500" />
                   {t('Terminal conteneur', 'Container terminal')} —{' '}
                   <span className="font-mono text-orange-400">{execTarget.name}</span>
                 </h3>
                 <button
                   onClick={() => setExecTarget(null)}
-                  className="text-stone-400 hover:text-white transition-colors"
+                  className="text-muted hover:text-ink transition-colors"
                 >
                   ✕
                 </button>
@@ -3197,18 +3199,18 @@ export default function App() {
         {/* Compose Viewer / Editor Modal */}
         {composeOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-[#1C1A18] rounded-xl border border-[#2E2A27] shadow-2xl">
-              <div className="flex shrink-0 items-center justify-between p-4 border-b border-[#2E2A27]">
+            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-panel rounded-xl border border-line shadow-2xl">
+              <div className="flex shrink-0 items-center justify-between p-4 border-b border-line">
                 <div className="flex items-center gap-2">
                   <FileCode className="w-4 h-4 text-orange-500" />
-                  <h3 className="text-lg font-semibold text-stone-100">
+                  <h3 className="text-lg font-semibold text-ink">
                     Compose — <span className="font-mono text-orange-500">{composeService}</span>
                   </h3>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] ${
                       composeSource === 'stored'
                         ? 'bg-emerald-500/15 text-emerald-500'
-                        : 'bg-[#2E2A27] text-stone-400'
+                        : 'bg-control text-muted'
                     }`}
                   >
                     {composeSource === 'stored' ? t('enregistré', 'stored') : t('généré', 'generated')}
@@ -3216,7 +3218,7 @@ export default function App() {
                 </div>
                 <button
                   onClick={() => setComposeOpen(false)}
-                  className="text-stone-400 hover:text-white transition-colors"
+                  className="text-muted hover:text-ink transition-colors"
                 >
                   ✕
                 </button>
@@ -3225,19 +3227,19 @@ export default function App() {
                 {composeLoading ? (
                   <div className="flex items-center justify-center py-8">
                     <RefreshCw className="w-6 h-6 animate-spin text-orange-500" />
-                    <span className="ml-2 text-stone-400">
+                    <span className="ml-2 text-muted">
                       {t('Chargement du compose...', 'Loading compose...')}
                     </span>
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-1 mb-3 border-b border-[#2E2A27]">
+                    <div className="flex items-center gap-1 mb-3 border-b border-line">
                       <button
                         onClick={() => setComposeTab('compose')}
                         className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                           composeTab === 'compose'
                             ? 'border-orange-500 text-orange-500'
-                            : 'border-transparent text-stone-400 hover:text-stone-200'
+                            : 'border-transparent text-muted hover:text-ink'
                         }`}
                       >
                         <FileCode className="w-3.5 h-3.5" /> docker-compose.yml
@@ -3248,7 +3250,7 @@ export default function App() {
                           className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
                             composeTab === 'env'
                               ? 'border-orange-500 text-orange-500'
-                              : 'border-transparent text-stone-400 hover:text-stone-200'
+                              : 'border-transparent text-muted hover:text-ink'
                           }`}
                         >
                           <FileText className="w-3.5 h-3.5" /> .env
@@ -3260,7 +3262,7 @@ export default function App() {
                             setComposeTab('env');
                           }}
                           title={t('Créer un fichier .env associé', 'Create an associated .env file')}
-                          className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-stone-500 hover:text-orange-500 transition-colors"
+                          className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border-b-2 border-transparent -mb-px text-faint hover:text-orange-500 transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" /> .env
                         </button>
@@ -3268,11 +3270,11 @@ export default function App() {
                       <EnvGapBadge validation={composeValidation} />
                       {(composeValidation?.services.length ?? 0) > 1 && (
                         <div className="ml-auto flex items-center gap-2 mb-1">
-                          <span className="text-[11px] text-stone-500">{t('Service', 'Service')}</span>
+                          <span className="text-[11px] text-faint">{t('Service', 'Service')}</span>
                           <select
                             value={applyService}
                             onChange={(e) => setApplyService(e.target.value)}
-                            className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1 font-mono text-xs text-orange-300 focus:border-orange-500 focus:outline-none"
+                            className="rounded-md border border-line bg-app px-2 py-1 font-mono text-xs text-orange-300 focus:border-orange-500 focus:outline-none"
                           >
                             <option value="">{t('— sélectionner —', '— select —')}</option>
                             {composeValidation?.services.map((svc) => (
@@ -3335,7 +3337,7 @@ export default function App() {
                           </p>
                         )}
                         {composeApplyResult.logs && (
-                          <pre className="mt-2 max-h-32 overflow-auto rounded bg-[#121110] p-2 font-mono text-[10px] text-stone-300 whitespace-pre-wrap">
+                          <pre className="mt-2 max-h-32 overflow-auto rounded bg-app p-2 font-mono text-[10px] text-ink-soft whitespace-pre-wrap">
                             {composeApplyResult.logs}
                           </pre>
                         )}
@@ -3345,8 +3347,8 @@ export default function App() {
                 )}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#2E2A27] p-4">
-                <p className="text-xs text-stone-500">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line p-4">
+                <p className="text-xs text-faint">
                   {composeTab === 'env'
                     ? t(
                         'Fichier .env associé au service. Enregistrez pour le conserver.',
@@ -3360,11 +3362,11 @@ export default function App() {
                     : t('Définition enregistrée pour ce service.', 'Saved definition for this service.')}
                 </p>
                 <div className="flex items-center gap-3">
-                  {composeMsg && <span className="text-xs text-stone-300">{composeMsg}</span>}
+                  {composeMsg && <span className="text-xs text-ink-soft">{composeMsg}</span>}
                   <button
                     onClick={saveCompose}
                     disabled={composeSaving || composeApplying}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#2E2A27] hover:bg-[#3a3531] text-sm font-medium disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-control hover:bg-control-hover text-sm font-medium disabled:opacity-50 transition-colors"
                   >
                     <Save className="w-4 h-4" />
                     {composeSaving ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}

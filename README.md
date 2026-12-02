@@ -12,6 +12,7 @@
 * **🔐 WebUI SSH Bastion & Key Vault**: Browser-based terminal (`xterm.js`) backed by an encrypted Ed25519 key vault—zero passwords, zero private keys exposed to the client browser. Admin-only public-key re-display with SHA256 fingerprint and `.pub` export.
 * **🛡 Critical Service Guard**: User-defined critical types (DNS, auth, proxy, tunnel…) detected by image/name. Protected containers require explicit confirmation and never update automatically; `guard.critical` labels are injected into composes.
 * **🌍 Bilingual UI (FR / EN)**: Built-in language switcher, browser-language detection, and persisted preference.
+* **🌗 Day / Night / System themes**: Sidebar and login-page switcher, persisted preference, system mode follows the OS.
 * **🤖 Autonomous AI Ops Agent**: Multi-endpoint OpenAI-compatible console and Compose generator (local **Ollama / LiteLLM**, OpenRouter, Open WebUI, OpenAI), with Guard management tools, mandatory approval for write actions, model discovery, and isolated non-regression tests before promoting container updates.
 
 ## 📚 Documentation
@@ -34,7 +35,7 @@
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
-| Design system (Industrial Vigilance) | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
+| Design system (Industrial Vigilance) et thèmes jour/nuit/système | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
 
 ### 🔐 Lecture des fichiers compose et sécurité
 

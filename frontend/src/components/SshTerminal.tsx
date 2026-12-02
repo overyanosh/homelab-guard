@@ -120,14 +120,14 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)',
 
   return (
     <div className="flex flex-col gap-2" style={{ height, minHeight: '320px' }}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[#2E2A27] bg-[#121110] p-2 shadow-inner">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-app p-2 shadow-inner">
         <div ref={containerRef} className="min-h-0 w-full flex-1" />
       </div>
       <div className="flex shrink-0 justify-end">
         <button
           type="button"
           onClick={disconnect}
-          className="inline-flex items-center gap-2 rounded-md bg-[#2E2A27] px-3 py-1.5 text-sm text-stone-300 transition-colors hover:bg-red-600 hover:text-white"
+          className="inline-flex items-center gap-2 rounded-md bg-control px-3 py-1.5 text-sm text-ink-soft transition-colors hover:bg-red-600 hover:text-white"
         >
           <LogOut className="h-4 w-4" />
           {t('Déconnecter', 'Disconnect')}

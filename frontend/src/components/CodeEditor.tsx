@@ -37,19 +37,19 @@ export function CodeEditor({
 
   return (
     <div
-      className="flex overflow-hidden rounded-lg border border-[#2E2A27] bg-[#121110] focus-within:border-orange-500"
+      className="flex overflow-hidden rounded-lg border border-line bg-app focus-within:border-orange-500"
       style={{ height }}
     >
       <div
         ref={gutterRef}
         aria-hidden
-        className="w-12 shrink-0 select-none overflow-hidden border-r border-[#2E2A27] bg-[#161412] py-4 pr-2 text-right"
+        className="w-12 shrink-0 select-none overflow-hidden border-r border-line bg-panel py-4 pr-2 text-right"
       >
         {lines.map((_, i) => (
           <div
             key={i}
             className={`font-mono text-xs leading-5 ${
-              errors.has(i + 1) ? 'font-bold text-red-400' : 'text-stone-600'
+              errors.has(i + 1) ? 'font-bold text-red-400' : 'text-faint'
             }`}
           >
             {i + 1}

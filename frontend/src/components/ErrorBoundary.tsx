@@ -13,24 +13,24 @@ interface State {
 function ErrorFallback({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useI18n();
   return (
-    <div className="min-h-screen bg-[#121110] text-stone-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-2xl rounded-xl border border-red-500/30 bg-[#1C1A18] p-6">
+    <div className="min-h-screen bg-app text-ink flex items-center justify-center p-6">
+      <div className="w-full max-w-2xl rounded-xl border border-red-500/30 bg-panel p-6">
         <h1 className="text-lg font-semibold text-red-300 mb-2">
           {t("Erreur d'affichage de l'interface", 'UI rendering error')}
         </h1>
-        <p className="text-sm text-stone-400 mb-4">
+        <p className="text-sm text-muted mb-4">
           {t(
             'Un composant a levé une exception. Les données du serveur ne sont pas affectées.',
             'A component threw an exception. Server data is not affected.'
           )}
         </p>
-        <pre className="rounded-lg bg-[#121110] p-3 font-mono text-xs text-red-300 whitespace-pre-wrap break-all max-h-48 overflow-auto">
+        <pre className="rounded-lg bg-app p-3 font-mono text-xs text-red-300 whitespace-pre-wrap break-all max-h-48 overflow-auto">
           {message}
         </pre>
         <div className="mt-4 flex items-center gap-3">
           <button
             onClick={onRetry}
-            className="px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors"
+            className="px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors"
           >
             {t('Réessayer', 'Try again')}
           </button>

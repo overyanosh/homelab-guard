@@ -20,16 +20,16 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
-const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
+const cardCls = 'rounded-xl border border-line bg-panel/40 p-5';
 const inputCls =
-  'w-full rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none';
-const labelCls = 'block text-xs font-medium text-stone-400 mb-1';
+  'w-full rounded-lg border border-line bg-app px-3 py-2 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none';
+const labelCls = 'block text-xs font-medium text-muted mb-1';
 const primaryBtn =
   'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors';
 const dangerBtn =
   'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 const ghostBtn =
-  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors';
+  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors';
 
 function ErrorNote({ message }: { message: string }) {
   return (
@@ -112,8 +112,8 @@ function SectionTitle({ icon: Icon, title, subtitle }: { icon: typeof Box; title
         <Icon className="w-4 h-4" />
       </div>
       <div>
-        <h2 className="font-semibold text-stone-100">{title}</h2>
-        {subtitle && <p className="text-xs text-stone-500 mt-0.5">{subtitle}</p>}
+        <h2 className="font-semibold text-ink">{title}</h2>
+        {subtitle && <p className="text-xs text-faint mt-0.5">{subtitle}</p>}
       </div>
     </div>
   );
@@ -463,12 +463,12 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
               )}
             </p>
             <div className="flex items-start gap-3">
-              <pre className="flex-1 font-mono text-xs text-stone-200 bg-[#121110] p-3 rounded-lg overflow-x-auto whitespace-pre">
+              <pre className="flex-1 font-mono text-xs text-ink bg-app p-3 rounded-lg overflow-x-auto whitespace-pre">
                 {deployCmd}
               </pre>
               <CopyButton text={deployCmd} />
             </div>
-            <p className="text-xs text-stone-500 mt-2">
+            <p className="text-xs text-faint mt-2">
               {t(
                 "Collez cette commande sur la machine cible. L'agent se connectera automatiquement au hub.",
                 'Paste this command on the target machine. The agent will connect to the hub automatically.'
@@ -487,9 +487,9 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
             <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#2E2A27] text-stone-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="p-3">{t('Nom', 'Name')}</th>
                 <th className="p-3">{t('État', 'State')}</th>
@@ -497,10 +497,10 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {nodes.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-4 text-center text-stone-500 text-xs">
+                  <td colSpan={4} className="p-4 text-center text-faint text-xs">
                     {t('Aucun agent enregistré.', 'No registered agent.')}
                   </td>
                 </tr>
@@ -508,13 +508,13 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
               {nodes.map((n) => {
                 const local = Boolean(n.local);
                 return (
-                  <tr key={n.id} className="hover:bg-[#1C1A18]/70">
+                  <tr key={n.id} className="hover:bg-panel/70">
                     <td className="p-3">
                       {editingId === n.id ? (
                         <div className="flex items-center gap-2">
                           <input
                             autoFocus
-                            className="w-52 rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1 text-sm text-stone-100 focus:border-orange-500 focus:outline-none"
+                            className="w-52 rounded-md border border-line bg-app px-2 py-1 text-sm text-ink focus:border-orange-500 focus:outline-none"
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             onKeyDown={(e) => {
@@ -533,7 +533,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                           <button
                             onClick={cancelRename}
                             disabled={renaming}
-                            className="p-1.5 rounded bg-[#2E2A27] text-stone-400 hover:bg-[#3a3531] disabled:opacity-40"
+                            className="p-1.5 rounded bg-control text-muted hover:bg-control-hover disabled:opacity-40"
                             title={t('Annuler', 'Cancel')}
                           >
                             <X className="w-3.5 h-3.5" />
@@ -543,7 +543,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                         <div className="flex items-center gap-2">
                           <span className="font-medium">{n.name}</span>
                           {local && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#2E2A27] text-stone-400">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-control text-muted">
                               <Lock className="w-3 h-3" /> {t('local', 'local')}
                             </span>
                           )}
@@ -555,13 +555,13 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                         className={`px-2 py-0.5 rounded-full text-xs ${
                           n.online
                             ? 'bg-emerald-500/15 text-emerald-500'
-                            : 'bg-[#2E2A27] text-stone-400'
+                            : 'bg-control text-muted'
                         }`}
                       >
                         {n.online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
                       </span>
                     </td>
-                    <td className="p-3 text-xs text-stone-500">{n.created_at || '—'}</td>
+                    <td className="p-3 text-xs text-faint">{n.created_at || '—'}</td>
                     <td className="p-3 text-right">
                       <div className="inline-flex items-center gap-2">
                         {editingId !== n.id && (
@@ -622,11 +622,11 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
         </div>
 
         {!critical ? (
-          <p className="text-xs text-stone-500">{t('Chargement…', 'Loading…')}</p>
+          <p className="text-xs text-faint">{t('Chargement…', 'Loading…')}</p>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 mb-4">
-              <label className="flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs text-stone-300">
+              <label className="flex items-start gap-2 rounded-lg border border-line bg-app p-3 text-xs text-ink-soft">
                 <input
                   type="checkbox"
                   className="mt-0.5 h-4 w-4 accent-orange-500"
@@ -636,7 +636,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                   }
                 />
                 <span>
-                  <strong className="text-stone-100">
+                  <strong className="text-ink">
                     {t('Détection automatique', 'Automatic detection')}
                   </strong>
                   <br />
@@ -646,7 +646,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                   )}
                 </span>
               </label>
-              <label className="flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-xs text-stone-300">
+              <label className="flex items-start gap-2 rounded-lg border border-line bg-app p-3 text-xs text-ink-soft">
                 <input
                   type="checkbox"
                   className="mt-0.5 h-4 w-4 accent-orange-500"
@@ -656,7 +656,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                   }
                 />
                 <span>
-                  <strong className="text-stone-100">
+                  <strong className="text-ink">
                     {t('Déclarer dans les composes', 'Declare in composes')}
                   </strong>
                   <br />
@@ -670,9 +670,9 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
               </label>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+            <div className="overflow-x-auto rounded-lg border border-line">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#2E2A27] text-stone-400">
+                <thead className="border-b border-line text-muted">
                   <tr>
                     <th className="p-3 w-16">{t('Actif', 'Enabled')}</th>
                     <th className="p-3 w-48">{t('Type', 'Type')}</th>
@@ -680,7 +680,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                     <th className="p-3 w-16 text-right">—</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2E2A27]/60">
+                <tbody className="divide-y divide-line/60">
                   {critical.categories.map((c) => (
                     <tr key={c.id} className="align-top">
                       <td className="p-3">
@@ -698,7 +698,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                           onChange={(e) => updateCategory(c.id, { label: e.target.value })}
                           placeholder="DNS"
                         />
-                        <span className="mt-1 block font-mono text-[10px] text-stone-500">{c.id}</span>
+                        <span className="mt-1 block font-mono text-[10px] text-faint">{c.id}</span>
                       </td>
                       <td className="p-3">
                         <input
@@ -728,7 +728,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
               <button onClick={addCategory} className={ghostBtn} type="button">
                 <Plus className="w-4 h-4" /> {t('Ajouter un type', 'Add a type')}
               </button>
-              <p className="text-[11px] text-stone-500">
+              <p className="text-[11px] text-faint">
                 {t(
                   'Un motif avec ',
                   'A pattern with '
@@ -999,7 +999,7 @@ export function ProxmoxSettings() {
               placeholder="https://guard.example.com"
             />
           </div>
-          <label className="md:col-span-2 flex items-center gap-2 text-sm text-stone-300">
+          <label className="md:col-span-2 flex items-center gap-2 text-sm text-ink-soft">
             <input
               type="checkbox"
               checked={form.insecure_tls}
@@ -1011,7 +1011,7 @@ export function ProxmoxSettings() {
               'Skip TLS verification (self-signed Proxmox certificate)'
             )}
           </label>
-          <p className="md:col-span-2 text-[11px] text-stone-500">
+          <p className="md:col-span-2 text-[11px] text-faint">
             {t(
               "Le token Proxmox est intégré à la commande d'installation, affichée une seule fois, sans passer par Guard.",
               'The Proxmox token is embedded in the one-time install command and never sent to Guard.'
@@ -1047,12 +1047,12 @@ export function ProxmoxSettings() {
               )}
             </p>
             <div className="flex items-start gap-3">
-              <pre className="flex-1 font-mono text-xs text-stone-200 bg-[#121110] p-3 rounded-lg overflow-x-auto whitespace-pre">
+              <pre className="flex-1 font-mono text-xs text-ink bg-app p-3 rounded-lg overflow-x-auto whitespace-pre">
                 {deployCmd}
               </pre>
               <CopyButton text={deployCmd} />
             </div>
-            <p className="text-xs text-stone-500 mt-2">
+            <p className="text-xs text-faint mt-2">
               {t(
                 "Collez cette commande en root sur le nœud Proxmox (ou une machine qui joint l'API Proxmox). L'agent apparaîtra en ligne dans Guard.",
                 'Paste this command as root on the Proxmox node (or a machine that can reach the Proxmox API). The agent will appear online in Guard.'
@@ -1078,9 +1078,9 @@ export function ProxmoxSettings() {
             <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#2E2A27] text-stone-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="p-3">{t('Cluster', 'Cluster')}</th>
                 <th className="p-3">Proxmox</th>
@@ -1089,10 +1089,10 @@ export function ProxmoxSettings() {
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {clusters.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="p-4 text-center text-stone-500 text-xs">
+                  <td colSpan={5} className="p-4 text-center text-faint text-xs">
                     {t('Aucune connexion Proxmox VE.', 'No Proxmox VE connection.')}
                   </td>
                 </tr>
@@ -1100,10 +1100,10 @@ export function ProxmoxSettings() {
               {clusters.map((c) => {
                 const agent = c.node_id > 0 ? agentFor(c.node_id) : undefined;
                 return (
-                  <tr key={c.id} className="hover:bg-[#1C1A18]/70 align-top">
+                  <tr key={c.id} className="hover:bg-panel/70 align-top">
                     <td className="p-3 font-medium">{c.name}</td>
-                    <td className="p-3 font-mono text-xs text-stone-400">{c.endpoint}</td>
-                    <td className="p-3 text-xs text-stone-300">
+                    <td className="p-3 font-mono text-xs text-muted">{c.endpoint}</td>
+                    <td className="p-3 text-xs text-ink-soft">
                       {c.node_id > 0 ? (
                         <span>
                           {agent ? `${agent.online ? '🟢' : '🟠'} ${agent.name}` : `Agent #${c.node_id}`}
@@ -1114,7 +1114,7 @@ export function ProxmoxSettings() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3 font-mono text-xs text-stone-400">{c.token_id}</td>
+                    <td className="p-3 font-mono text-xs text-muted">{c.token_id}</td>
                     <td className="p-3 text-right whitespace-nowrap">
                       <div className="flex flex-col items-end gap-1">
                         <div className="flex items-center gap-2">
@@ -1131,7 +1131,7 @@ export function ProxmoxSettings() {
                           </button>
                         </div>
                         {testResults[c.id] && (
-                          <span className="max-w-64 text-right text-[11px] text-stone-400 break-words">
+                          <span className="max-w-64 text-right text-[11px] text-muted break-words">
                             {testResults[c.id]}
                           </span>
                         )}
@@ -1328,7 +1328,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
               <code className="font-mono">~/.ssh/authorized_keys</code> :
             </p>
             <div className="flex items-start gap-3">
-              <pre className="flex-1 font-mono text-xs text-stone-200 bg-[#121110] p-3 rounded-lg overflow-x-auto whitespace-pre-wrap break-all">
+              <pre className="flex-1 font-mono text-xs text-ink bg-app p-3 rounded-lg overflow-x-auto whitespace-pre-wrap break-all">
                 {createdKey.publicKey}
               </pre>
               <CopyButton text={createdKey.publicKey} />
@@ -1346,9 +1346,9 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
             <RefreshCw className="w-4 h-4" /> {t('Actualiser', 'Refresh')}
           </button>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#2E2A27] text-stone-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="p-3">{t('Nom', 'Name')}</th>
                 <th className="p-3">{t('Adresse', 'Address')}</th>
@@ -1356,21 +1356,21 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {hosts.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-4 text-center text-stone-500 text-xs">
+                  <td colSpan={4} className="p-4 text-center text-faint text-xs">
                     {t('Aucun hôte SSH enregistré.', 'No SSH host saved.')}
                   </td>
                 </tr>
               )}
               {hosts.map((h) => (
-                <tr key={h.id} className="hover:bg-[#1C1A18]/70">
+                <tr key={h.id} className="hover:bg-panel/70">
                   <td className="p-3 font-medium">{h.name}</td>
-                  <td className="p-3 font-mono text-xs text-stone-400">
+                  <td className="p-3 font-mono text-xs text-muted">
                     {h.host}:{h.port}
                   </td>
-                  <td className="p-3 text-xs text-stone-300">{h.username}</td>
+                  <td className="p-3 text-xs text-ink-soft">{h.username}</td>
                   <td className="p-3 text-right">
                     <div className="inline-flex items-center gap-2">
                       {isAdmin && (
@@ -1399,7 +1399,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
           </table>
         </div>
         {!isAdmin && (
-          <p className="mt-3 text-[11px] text-stone-500">
+          <p className="mt-3 text-[11px] text-faint">
             {t(
               "L'affichage des clés publiques est réservé aux administrateurs OIDC.",
               'Public key display is restricted to OIDC administrators.'
@@ -1414,24 +1414,24 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
           onClick={() => setViewedKey(null)}
         >
           <div
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[#2E2A27] bg-[#1C1A18] shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-line bg-panel shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3 border-b border-[#2E2A27] p-4">
+            <div className="flex items-center gap-3 border-b border-line p-4">
               <div className="rounded-lg bg-orange-500/10 p-2 text-orange-500">
                 <KeyRound className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-semibold text-stone-100">
+                <h3 className="font-semibold text-ink">
                   {t('Clé publique — {name}', 'Public key — {name}', { name: viewedKey.name })}
                 </h3>
-                <p className="truncate font-mono text-[11px] text-stone-500">
+                <p className="truncate font-mono text-[11px] text-faint">
                   {viewedKey.fingerprint}
                 </p>
               </div>
               <button
                 onClick={() => setViewedKey(null)}
-                className="ml-auto text-stone-400 transition-colors hover:text-white"
+                className="ml-auto text-muted transition-colors hover:text-ink"
                 aria-label={t('Fermer', 'Close')}
               >
                 <X className="w-5 h-5" />
@@ -1439,7 +1439,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <p className="mb-3 text-xs text-stone-400">
+              <p className="mb-3 text-xs text-muted">
                 {t('Ajoutez cette clé dans', 'Add this key to')}{' '}
                 <code className="font-mono">~/.ssh/authorized_keys</code>{' '}
                 {t(
@@ -1447,16 +1447,16 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                   'for the target user on the host.'
                 )}
               </p>
-              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[#2E2A27] bg-[#121110] p-3 font-mono text-xs text-stone-200">
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-line bg-app p-3 font-mono text-xs text-ink">
                 {viewedKey.publicKey}
               </pre>
-              <p className="mt-3 text-[11px] text-stone-500">
+              <p className="mt-3 text-[11px] text-faint">
                 {t('Empreinte SHA256 :', 'SHA256 fingerprint:')}{' '}
                 <span className="font-mono">{viewedKey.fingerprint}</span>
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#2E2A27] p-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-4">
               <CopyButton text={viewedKey.publicKey} />
               <button onClick={downloadKey} className={primaryBtn} type="button">
                 <Download className="w-4 h-4" /> {t('Télécharger .pub', 'Download .pub')}
@@ -1707,8 +1707,8 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
-            <p className="text-xs text-stone-500 mb-1">{t('État du worker', 'Worker status')}</p>
+          <div className="rounded-lg border border-line bg-app p-4">
+            <p className="text-xs text-faint mb-1">{t('État du worker', 'Worker status')}</p>
             {config ? (
               <span
                 className={`inline-flex items-center gap-2 px-2 py-0.5 rounded-full text-xs ${
@@ -1725,12 +1725,12 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
                 {config.worker_online ? t('en ligne', 'online') : t('hors ligne', 'offline')}
               </span>
             ) : (
-              <span className="text-xs text-stone-500">—</span>
+              <span className="text-xs text-faint">—</span>
             )}
           </div>
-          <div className="rounded-lg border border-[#2E2A27] bg-[#121110] p-4">
-            <p className="text-xs text-stone-500 mb-1">{t('Endpoint par défaut', 'Default endpoint')}</p>
-            <p className="font-mono text-sm text-stone-200">
+          <div className="rounded-lg border border-line bg-app p-4">
+            <p className="text-xs text-faint mb-1">{t('Endpoint par défaut', 'Default endpoint')}</p>
+            <p className="font-mono text-sm text-ink">
               {config?.endpoints.find((e) => e.id === defaultEndpointID)?.name ||
                 config?.endpoints[0]?.name ||
                 '—'}
@@ -1750,8 +1750,8 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
       <div className={cardCls}>
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-stone-100">{t('Endpoints IA', 'AI endpoints')}</h2>
-            <p className="mt-1 text-xs text-stone-500">
+            <h2 className="font-semibold text-ink">{t('Endpoints IA', 'AI endpoints')}</h2>
+            <p className="mt-1 text-xs text-faint">
               {t(
                 'LiteLLM, OpenRouter, Open WebUI, Ollama ou tout endpoint OpenAI-compatible.',
                 'LiteLLM, OpenRouter, Open WebUI, Ollama or any OpenAI-compatible endpoint.'
@@ -1764,7 +1764,7 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
         </div>
 
         {drafts.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#2E2A27] p-8 text-center text-sm text-stone-500">
+          <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-faint">
             {t(
               'Aucun endpoint IA. Ajoutez LiteLLM, OpenRouter, Open WebUI ou Ollama.',
               'No AI endpoint. Add LiteLLM, OpenRouter, Open WebUI or Ollama.'
@@ -1775,11 +1775,11 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
             {drafts.map((draft, index) => {
               const isDefault = Boolean(draft.id) && draft.id === defaultEndpointID;
               return (
-                <div key={`${draft.id || 'new'}-${index}`} className="rounded-xl border border-[#2E2A27] bg-[#121110]/50 p-4">
+                <div key={`${draft.id || 'new'}-${index}`} className="rounded-xl border border-line bg-app/50 p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Server className="w-4 h-4 text-orange-500" />
-                      <span className="font-medium text-stone-100">{draft.name || t('Nouvel endpoint', 'New endpoint')}</span>
+                      <span className="font-medium text-ink">{draft.name || t('Nouvel endpoint', 'New endpoint')}</span>
                       {isDefault && (
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-400">
                           {t('par défaut', 'default')}
@@ -1791,7 +1791,7 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
                         </span>
                       )}
                     </div>
-                    <label className="inline-flex items-center gap-2 text-xs text-stone-400">
+                    <label className="inline-flex items-center gap-2 text-xs text-muted">
                       <input
                         type="checkbox"
                         checked={draft.enabled}
@@ -1864,13 +1864,13 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
                           key={model}
                           type="button"
                           onClick={() => updateDraft(index, { default_model: model })}
-                          className="rounded border border-[#2E2A27] bg-[#1C1A18] px-1.5 py-0.5 font-mono text-[10px] text-stone-300 hover:border-orange-500/50 hover:text-orange-300"
+                          className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-soft hover:border-orange-500/50 hover:text-orange-300"
                         >
                           {model}
                         </button>
                       ))}
                       {draft.models!.length > 24 && (
-                        <span className="text-[10px] text-stone-500">+{draft.models!.length - 24}</span>
+                        <span className="text-[10px] text-faint">+{draft.models!.length - 24}</span>
                       )}
                     </div>
                   )}
@@ -1900,7 +1900,7 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
           </div>
         )}
 
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#2E2A27] bg-[#1C1A18]/60 p-3 text-xs text-stone-400">
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-line bg-panel/60 p-3 text-xs text-muted">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-500" />
           <p>
             {t(

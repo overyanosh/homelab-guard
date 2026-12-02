@@ -15,14 +15,14 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
-const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
+const cardCls = 'rounded-xl border border-line bg-panel/40 p-5';
 const inputCls =
-  'w-full rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none';
-const labelCls = 'block text-xs font-medium text-stone-400 mb-1';
+  'w-full rounded-lg border border-line bg-app px-3 py-2 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none';
+const labelCls = 'block text-xs font-medium text-muted mb-1';
 const primaryBtn =
   'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors';
 const ghostBtn =
-  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors disabled:opacity-50';
+  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors disabled:opacity-50';
 
 interface CloudflareConfig {
   account_id: string;
@@ -144,7 +144,7 @@ function statusBadge(value: string) {
   if (value === 'ok') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
   if (value === 'conflict' || value === 'error') return 'bg-red-500/15 text-red-400 border-red-500/30';
   if (value === 'different' || value === 'disabled') return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-  return 'bg-[#2E2A27] text-stone-400 border-[#3a3531]';
+  return 'bg-control text-muted border-control-hover';
 }
 
 function statusIcon(value: string) {
@@ -715,7 +715,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold">{t('Tunnel Cloudflare', 'Cloudflare tunnel')}</h1>
-            <p className="text-xs text-stone-500 mt-1">
+            <p className="text-xs text-faint mt-1">
               {t(
                 'Publications NPM, CNAME DNS et règles ingress du tunnel.',
                 'NPM publications, DNS CNAMEs and tunnel ingress rules.'
@@ -759,10 +759,10 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Cloud className="w-5 h-5 text-orange-500" />
-            <h2 className="font-semibold text-stone-100">{t('Connexions', 'Connections')}</h2>
+            <h2 className="font-semibold text-ink">{t('Connexions', 'Connections')}</h2>
           </div>
           {config && (
-            <span className="text-[11px] text-stone-500">
+            <span className="text-[11px] text-faint">
               {config.source === 'db' ? t('base Guard', 'Guard database') : t('variables d’environnement', 'environment variables')}
             </span>
           )}
@@ -820,9 +820,9 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
             <label className={labelCls}>{t('DNS AdGuard pour WARP', 'AdGuard DNS for WARP')}</label>
             <input className={inputCls} value={form.adguard_dns} onChange={(e) => setForm({ ...form, adguard_dns: e.target.value })} placeholder="192.0.2.20" />
           </div>
-          <div className="md:col-span-2 border-t border-[#2E2A27] pt-3 mt-1">
-            <h3 className="text-sm font-semibold text-stone-200">{t('DNS interne (AdGuard main)', 'Internal DNS (AdGuard main)')}</h3>
-            <p className="text-[11px] text-stone-500 mt-1">
+          <div className="md:col-span-2 border-t border-line pt-3 mt-1">
+            <h3 className="text-sm font-semibold text-ink">{t('DNS interne (AdGuard main)', 'Internal DNS (AdGuard main)')}</h3>
+            <p className="text-[11px] text-faint mt-1">
               {t(
                 'AdGuardHome-sync propage les rewrites du main vers le réplica. Guard ne modifie que le main.',
                 'AdGuardHome-sync propagates rewrites from the main to the replica. Guard only changes the main.'
@@ -868,8 +868,8 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="font-semibold text-stone-100">{t('Publications NPM → tunnel', 'NPM → tunnel publications')}</h2>
-            <p className="text-xs text-stone-500 mt-1">
+            <h2 className="font-semibold text-ink">{t('Publications NPM → tunnel', 'NPM → tunnel publications')}</h2>
+            <p className="text-xs text-faint mt-1">
               {publications?.tunnel?.name} · {publications?.tunnel?.status} ·{' '}
               {publications?.tunnel?.connections?.length ?? 0} {t('connexions', 'connections')}
             </p>
@@ -900,9 +900,9 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#2E2A27] text-stone-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="p-3">{t('Service', 'Service')}</th>
                 <th className="p-3">{t('Cible NPM', 'NPM target')}</th>
@@ -912,7 +912,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {publications?.hosts?.map((host) =>
                 host.domains.map((domain) => {
                   const status = host.domain_status.find((s) => s.domain === domain);
@@ -920,10 +920,10 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   const tunnel = status?.tunnel ?? 'missing';
                   const published = dns === 'ok' && tunnel === 'ok';
                   return (
-                    <tr key={`${host.id}:${domain}`} className="hover:bg-[#1C1A18]/70 align-top">
+                    <tr key={`${host.id}:${domain}`} className="hover:bg-panel/70 align-top">
                       <td className="p-3">
                         {domain.includes('*') ? (
-                          <div className="font-medium text-stone-100">{domain}</div>
+                          <div className="font-medium text-ink">{domain}</div>
                         ) : (
                           <a
                             href={`https://${domain}`}
@@ -933,22 +933,22 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                               `Ouvrir https://${domain} dans un nouvel onglet`,
                               `Open https://${domain} in a new tab`
                             )}
-                            className="inline-flex items-center gap-1 font-medium text-stone-100 hover:text-orange-300 hover:underline"
+                            className="inline-flex items-center gap-1 font-medium text-ink hover:text-orange-300 hover:underline"
                           >
                             {domain}
-                            <ExternalLink className="w-3 h-3 shrink-0 text-stone-500" />
+                            <ExternalLink className="w-3 h-3 shrink-0 text-faint" />
                           </a>
                         )}
-                        <div className="text-[11px] text-stone-500">#{host.id}</div>
+                        <div className="text-[11px] text-faint">#{host.id}</div>
                       </td>
-                      <td className="p-3 font-mono text-[11px] text-stone-400">{host.forward}</td>
+                      <td className="p-3 font-mono text-[11px] text-muted">{host.forward}</td>
                       <td className="p-3 text-xs">
                         <select
                           value={host.access_list_id > 0 ? 'local' : 'public'}
                           onChange={(e) => changeAccess(host, e.target.value as 'public' | 'local')}
                           disabled={accessBusy === host.id}
                           title={host.access_list_name || undefined}
-                          className="rounded border border-[#2E2A27] bg-[#121110] px-2 py-1 text-xs text-stone-200 focus:border-orange-500 focus:outline-none disabled:opacity-50"
+                          className="rounded border border-line bg-app px-2 py-1 text-xs text-ink focus:border-orange-500 focus:outline-none disabled:opacity-50"
                         >
                           <option value="public">{t('Public', 'Public')}</option>
                           <option value="local">{t('Local Only (WARP/LAN)', 'Local Only (WARP/LAN)')}</option>
@@ -970,7 +970,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                             {statusIcon(status?.internal_dns ?? 'missing')} {status?.internal_dns ?? 'missing'}
                           </span>
                           {status?.internal_dns === 'unconfigured' && (
-                            <span className="text-[10px] text-stone-500">{t('AdGuard non configuré', 'AdGuard not configured')}</span>
+                            <span className="text-[10px] text-faint">{t('AdGuard non configuré', 'AdGuard not configured')}</span>
                           )}
                           {status?.internal_dns === 'error' && (
                             <span className="max-w-40 text-[10px] text-red-400" title={publications?.adguard_error}>
@@ -1023,7 +1023,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                             )}
                           </div>
                         ) : (
-                          <span className="text-[11px] text-stone-500" title={host.blocked_reason}>
+                          <span className="text-[11px] text-faint" title={host.blocked_reason}>
                             {host.blocked_reason || t('Non publiable', 'Not publishable')}
                           </span>
                         )}
@@ -1035,7 +1035,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-[11px] text-stone-500">
+        <p className="mt-3 text-[11px] text-faint">
           {t(
             'Les proxy hosts protégés par une access list NPM restent internes/WARP uniquement. Retirez l’access list dans NPM pour les exposer publiquement.',
             'NPM proxy hosts protected by an access list stay internal/WARP-only. Remove the access list in NPM to expose them publicly.'
@@ -1051,8 +1051,8 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           <div className="flex items-center gap-2">
             <Lock className="w-5 h-5 text-orange-500" />
             <div>
-              <h2 className="font-semibold text-stone-100">{t('SSO WARP', 'WARP SSO')}</h2>
-              <p className="mt-1 text-xs text-stone-500">
+              <h2 className="font-semibold text-ink">{t('SSO WARP', 'WARP SSO')}</h2>
+              <p className="mt-1 text-xs text-faint">
                 {t(
                   'Authentification du client WARP via le fournisseur d’identité Cloudflare Access.',
                   'WARP client authentication through the Cloudflare Access identity provider.'
@@ -1080,44 +1080,44 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
           <>
             <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
               <div>
-                <span className="text-stone-500">{t('Fournisseur', 'Provider')} : </span>
-                <span className="text-stone-100">{sso.provider?.name || t('tous les IdP', 'all IdPs')}</span>
-                {sso.provider?.type && <span className="ml-2 rounded bg-[#2E2A27] px-1.5 py-0.5 text-[10px] uppercase text-stone-400">{sso.provider.type}</span>}
+                <span className="text-faint">{t('Fournisseur', 'Provider')} : </span>
+                <span className="text-ink">{sso.provider?.name || t('tous les IdP', 'all IdPs')}</span>
+                {sso.provider?.type && <span className="ml-2 rounded bg-control px-1.5 py-0.5 text-[10px] uppercase text-muted">{sso.provider.type}</span>}
               </div>
               <div>
-                <span className="text-stone-500">{t('Redirection directe', 'Direct redirect')} : </span>
-                <span className="text-stone-100">{sso.auto_redirect ? t('oui', 'yes') : t('non', 'no')}</span>
+                <span className="text-faint">{t('Redirection directe', 'Direct redirect')} : </span>
+                <span className="text-ink">{sso.auto_redirect ? t('oui', 'yes') : t('non', 'no')}</span>
               </div>
               <div>
-                <span className="text-stone-500">{t('Session', 'Session')} : </span>
-                <span className="font-mono text-stone-100">{sso.session_duration || '—'}</span>
+                <span className="text-faint">{t('Session', 'Session')} : </span>
+                <span className="font-mono text-ink">{sso.session_duration || '—'}</span>
               </div>
               <div>
-                <span className="text-stone-500">{t('WARP auth Access', 'WARP auth Access')} : </span>
-                <span className="text-stone-100">{sso.allow_authenticate_via_warp ? t('activé', 'enabled') : t('désactivé', 'disabled')}</span>
+                <span className="text-faint">{t('WARP auth Access', 'WARP auth Access')} : </span>
+                <span className="text-ink">{sso.allow_authenticate_via_warp ? t('activé', 'enabled') : t('désactivé', 'disabled')}</span>
               </div>
               <div className="md:col-span-2">
-                <span className="text-stone-500">{t('URL de connexion WARP', 'WARP login URL')} : </span>
+                <span className="text-faint">{t('URL de connexion WARP', 'WARP login URL')} : </span>
                 {sso.login_url ? (
                   <a href={sso.login_url} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-orange-400 hover:text-orange-300">
                     {sso.login_url}
                   </a>
                 ) : (
-                  <span className="text-stone-500">—</span>
+                  <span className="text-faint">—</span>
                 )}
               </div>
               <div className="md:col-span-2">
-                <span className="text-stone-500">{t('Endpoint OIDC', 'OIDC endpoint')} : </span>
-                <span className="font-mono text-[11px] text-stone-300">{sso.provider?.auth_url || '—'}</span>
+                <span className="text-faint">{t('Endpoint OIDC', 'OIDC endpoint')} : </span>
+                <span className="font-mono text-[11px] text-ink-soft">{sso.provider?.auth_url || '—'}</span>
               </div>
               <div className="md:col-span-2">
-                <span className="text-stone-500">{t('IdP du compte', 'Account IdPs')} : </span>
-                <span className="text-stone-100">
+                <span className="text-faint">{t('IdP du compte', 'Account IdPs')} : </span>
+                <span className="text-ink">
                   {sso.providers.length ? sso.providers.map((p) => p.name || p.type).join(', ') : '—'}
                 </span>
               </div>
             </div>
-            <p className="mt-3 text-[11px] text-stone-500">
+            <p className="mt-3 text-[11px] text-faint">
               {t(
                 'Le client WARP doit être reconnecté pour utiliser ce fournisseur. L’email Authentik doit être autorisé par les politiques de la Warp Login App.',
                 'The WARP client must reconnect to use this provider. The Authentik email must be allowed by the Warp Login App policies.'
@@ -1125,7 +1125,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
             </p>
           </>
         ) : (
-          <p className="text-sm text-stone-500">{t('Informations SSO indisponibles.', 'SSO information unavailable.')}</p>
+          <p className="text-sm text-faint">{t('Informations SSO indisponibles.', 'SSO information unavailable.')}</p>
         )}
       </div>
       )}
@@ -1134,8 +1134,8 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="font-semibold text-stone-100">{t('Profils WARP Zero Trust', 'Zero Trust WARP profiles')}</h2>
-            <p className="text-xs text-stone-500 mt-1">
+            <h2 className="font-semibold text-ink">{t('Profils WARP Zero Trust', 'Zero Trust WARP profiles')}</h2>
+            <p className="text-xs text-faint mt-1">
               {t(
                 'Le profil effectif est celui de plus faible précédence parmi les profils activés.',
                 'The effective profile is the lowest precedence among enabled profiles.'
@@ -1169,21 +1169,21 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   key={profile.policy_id}
                   onClick={() => selectProfile(profile, warp)}
                   className={`w-full rounded-lg border p-3 text-left transition-colors ${
-                    selected ? 'border-orange-500/60 bg-orange-500/10' : 'border-[#2E2A27] hover:bg-[#2E2A27]/40'
+                    selected ? 'border-orange-500/60 bg-orange-500/10' : 'border-line hover:bg-control/40'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-stone-100">
+                    <span className="truncate text-sm font-medium text-ink">
                       {profile.name || (profile.default ? t('Profil par défaut', 'Default profile') : profile.policy_id.slice(0, 8))}
                     </span>
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] ${profile.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[#2E2A27] text-stone-500'}`}>
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] ${profile.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-control text-faint'}`}>
                       {profile.enabled ? t('actif', 'active') : t('inactif', 'inactive')}
                     </span>
                   </div>
-                  <div className="mt-1 text-[11px] text-stone-500">
+                  <div className="mt-1 text-[11px] text-faint">
                     {profile.default ? t('par défaut', 'default') : `${t('précédence', 'precedence')} ${profile.precedence}`}
                   </div>
-                  {profile.match && <div className="mt-1 truncate font-mono text-[10px] text-stone-500">{profile.match}</div>}
+                  {profile.match && <div className="mt-1 truncate font-mono text-[10px] text-faint">{profile.match}</div>}
                 </button>
               );
             })}
@@ -1193,7 +1193,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
             {active ? (
               <>
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center gap-2 text-sm text-stone-300">
+                  <label className="inline-flex items-center gap-2 text-sm text-ink-soft">
                     <input
                       type="checkbox"
                       checked={profileDraft.enabled}
@@ -1203,7 +1203,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                     />
                     {t('Profil activé', 'Profile enabled')}
                   </label>
-                  {active.default && <span className="text-[11px] text-stone-500">{t('Profil par défaut non désactivable', 'Default profile cannot be disabled')}</span>}
+                  {active.default && <span className="text-[11px] text-faint">{t('Profil par défaut non désactivable', 'Default profile cannot be disabled')}</span>}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -1241,7 +1241,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                     onChange={(e) => setProfileDraft({ ...profileDraft, fallback: e.target.value })}
                     placeholder="example.com=192.0.2.20"
                   />
-                  <p className="mt-1 text-[11px] text-stone-500">
+                  <p className="mt-1 text-[11px] text-faint">
                     {t(
                       'Un suffixe par ligne. Exemple : example.com=192.0.2.20. Les autres domaines utilisent le DNS Cloudflare.',
                       'One suffix per line. Example: example.com=192.0.2.20. Other domains use Cloudflare DNS.'
@@ -1252,7 +1252,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   <button onClick={saveProfile} disabled={saving} className={primaryBtn}>
                     <Save className="w-4 h-4" /> {saving ? t('Enregistrement...', 'Saving...') : t('Enregistrer le profil', 'Save profile')}
                   </button>
-                  <span className="text-[11px] text-stone-500">
+                  <span className="text-[11px] text-faint">
                     {t(
                       'Le client WARP doit être reconnecté pour appliquer le profil.',
                       'The WARP client must reconnect to apply the profile.'
@@ -1261,7 +1261,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                 </div>
               </>
             ) : (
-              <div className="text-sm text-stone-500">{t('Sélectionnez un profil.', 'Select a profile.')}</div>
+              <div className="text-sm text-faint">{t('Sélectionnez un profil.', 'Select a profile.')}</div>
             )}
           </div>
         </div>
@@ -1272,17 +1272,17 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <form
             onSubmit={createService}
-            className="w-full max-w-2xl rounded-xl border border-[#2E2A27] bg-[#1C1A18] p-5 shadow-2xl"
+            className="w-full max-w-2xl rounded-xl border border-line bg-panel p-5 shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-stone-100">{t('Nouveau service NPM', 'New NPM service')}</h3>
+              <h3 className="text-lg font-semibold text-ink">{t('Nouveau service NPM', 'New NPM service')}</h3>
               <button
                 type="button"
                 onClick={() => {
                   setCreateOpen(false);
                   setError(null);
                 }}
-                className="text-stone-400 hover:text-white"
+                className="text-muted hover:text-ink"
               >
                 ✕
               </button>
@@ -1298,7 +1298,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                     placeholder="mon-service"
                     required
                   />
-                  <span className="shrink-0 font-mono text-sm text-stone-400">.{publications?.zone_name || 'example.com'}</span>
+                  <span className="shrink-0 font-mono text-sm text-muted">.{publications?.zone_name || 'example.com'}</span>
                 </div>
               </div>
               <div>
@@ -1347,7 +1347,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                   <option value="local">{t('Local Only (WARP/LAN)', 'Local Only (WARP/LAN)')}</option>
                 </select>
               </div>
-              <label className="flex items-center gap-2 text-sm text-stone-300">
+              <label className="flex items-center gap-2 text-sm text-ink-soft">
                 <input
                   type="checkbox"
                   checked={createForm.allow_websocket_upgrade}
@@ -1356,7 +1356,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                 />
                 {t('Websockets', 'WebSockets')}
               </label>
-              <label className={`flex items-center gap-2 text-sm ${createForm.access_mode === 'local' ? 'text-stone-600' : 'text-stone-300'}`}>
+              <label className={`flex items-center gap-2 text-sm ${createForm.access_mode === 'local' ? 'text-faint' : 'text-ink-soft'}`}>
                 <input
                   type="checkbox"
                   checked={createForm.publish}
@@ -1366,7 +1366,7 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                 />
                 {t('Publier dans le tunnel', 'Publish to the tunnel')}
               </label>
-              <label className={`md:col-span-2 flex items-center gap-2 text-sm ${publications?.adguard_configured === false ? 'text-stone-600' : 'text-stone-300'}`}>
+              <label className={`md:col-span-2 flex items-center gap-2 text-sm ${publications?.adguard_configured === false ? 'text-faint' : 'text-ink-soft'}`}>
                 <input
                   type="checkbox"
                   checked={createForm.internal_dns}
@@ -1376,11 +1376,11 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
                 />
                 {t('Créer le rewrite DNS interne AdGuard', 'Create internal AdGuard DNS rewrite')}
                 {publications?.adguard_configured === false && (
-                  <span className="text-[11px] text-stone-500">({t('AdGuard non configuré', 'AdGuard not configured')})</span>
+                  <span className="text-[11px] text-faint">({t('AdGuard non configuré', 'AdGuard not configured')})</span>
                 )}
               </label>
             </div>
-            <p className="mt-3 text-[11px] text-stone-500">
+            <p className="mt-3 text-[11px] text-faint">
               {t(
                 'Le certificat wildcard de la zone est sélectionné automatiquement. Le mode Local Only ne crée pas de DNS public ; pensez au rewrite DNS interne AdGuard.',
                 'The zone wildcard certificate is selected automatically. Local Only does not create public DNS; remember the internal AdGuard DNS rewrite.'

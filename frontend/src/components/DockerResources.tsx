@@ -13,17 +13,17 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
-const cardCls = 'rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-5';
+const cardCls = 'rounded-xl border border-line bg-panel/40 p-5';
 const inputCls =
-  'w-full rounded-lg border border-[#2E2A27] bg-[#121110] px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none';
-const labelCls = 'block text-xs font-medium text-stone-400 mb-1';
+  'w-full rounded-lg border border-line bg-app px-3 py-2 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none';
+const labelCls = 'block text-xs font-medium text-muted mb-1';
 const primaryBtn =
   'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 transition-colors';
 const ghostBtn =
-  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#2E2A27] hover:bg-[#3a3531] text-sm transition-colors';
+  'inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-control hover:bg-control-hover text-sm transition-colors';
 const dangerBtn =
   'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
-const tableHead = 'border-b border-[#2E2A27] text-stone-400';
+const tableHead = 'border-b border-line text-muted';
 
 export function formatBytes(n: number): string {
   if (!n || n < 0) return '0 B';
@@ -43,7 +43,7 @@ function ErrorNote({ message, onClose }: { message: string; onClose?: () => void
       <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
       <pre className="whitespace-pre-wrap font-sans flex-1">{message}</pre>
       {onClose && (
-        <button onClick={onClose} className="text-xs text-stone-400 hover:text-white">
+        <button onClick={onClose} className="text-xs text-muted hover:text-ink">
           ✕
         </button>
       )}
@@ -229,12 +229,12 @@ export function DiskUsageBar({ refreshKey, base }: { refreshKey: number; base: s
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {stats.map(({ icon: Icon, label, value, sub }) => (
-          <div key={label} className="rounded-lg border border-[#2E2A27] bg-[#121110] p-3">
-            <div className="flex items-center gap-2 text-xs text-stone-400 mb-1">
+          <div key={label} className="rounded-lg border border-line bg-app p-3">
+            <div className="flex items-center gap-2 text-xs text-muted mb-1">
               <Icon className="w-3.5 h-3.5" /> {label}
             </div>
-            <p className="text-lg font-semibold text-stone-100">{formatBytes(value)}</p>
-            <p className="text-[11px] text-stone-500">{sub}</p>
+            <p className="text-lg font-semibold text-ink">{formatBytes(value)}</p>
+            <p className="text-[11px] text-faint">{sub}</p>
           </div>
         ))}
       </div>
@@ -397,7 +397,7 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
               placeholder="172.30.0.0/24"
             />
           </div>
-          <label className="flex items-end gap-2 pb-2 text-sm text-stone-300">
+          <label className="flex items-end gap-2 pb-2 text-sm text-ink-soft">
             <input
               type="checkbox"
               checked={form.internal}
@@ -434,7 +434,7 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
             </button>
           </div>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
             <thead className={tableHead}>
               <tr>
@@ -446,20 +446,20 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {shownNetworks.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
+                  <td colSpan={6} className="p-4 text-center text-faint text-xs">
                     {networkQuery ? t('Aucun réseau ne correspond à la recherche.', 'No network matches the search.') : t('Aucun réseau.', 'No network.')}
                   </td>
                 </tr>
               )}
               {shownNetworks.map((n) => (
-                <tr key={n.id} className="hover:bg-[#1C1A18]/70">
+                <tr key={n.id} className="hover:bg-panel/70">
                   <td className="p-3 font-medium">
                     {n.name}
                     {n.internal && (
-                      <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-[#2E2A27] text-stone-400">
+                      <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-control text-muted">
                         {t('interne', 'internal')}
                       </span>
                     )}
@@ -469,10 +469,10 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
                       </span>
                     )}
                   </td>
-                  <td className="p-3 font-mono text-xs text-stone-400">{n.driver}</td>
-                  <td className="p-3 text-xs text-stone-400">{n.scope}</td>
+                  <td className="p-3 font-mono text-xs text-muted">{n.driver}</td>
+                  <td className="p-3 text-xs text-muted">{n.scope}</td>
                   <td
-                    className="p-3 text-xs text-stone-300"
+                    className="p-3 text-xs text-ink-soft"
                     title={n.container_names?.length ? n.container_names.join('\n') : undefined}
                   >
                     {n.containers > 0 ? (
@@ -488,7 +488,7 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
                       className={`px-2 py-0.5 rounded-full text-xs ${
                         n.in_use
                           ? 'bg-emerald-500/15 text-emerald-500'
-                          : 'bg-[#2E2A27] text-stone-400'
+                          : 'bg-control text-muted'
                       }`}
                     >
                       {n.in_use ? t('utilisé', 'in use') : t('inutilisé', 'unused')}
@@ -634,7 +634,7 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
           <h2 className="text-sm font-semibold">
             {t('Images ({n})', 'Images ({n})', { n: images.length })}
           </h2>
-          <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#2E2A27] text-stone-300">
+          <span className="px-2 py-0.5 rounded-full text-[10px] bg-control text-ink-soft">
             {t('{n} inutilisée(s) · {size}', '{n} unused · {size}', {
               n: unused.length,
               size: formatBytes(unusedSize),
@@ -642,7 +642,7 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-2 text-xs text-stone-300 mr-1">
+          <label className="inline-flex items-center gap-2 text-xs text-ink-soft mr-1">
             <input
               type="checkbox"
               checked={onlyUnused}
@@ -665,7 +665,7 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+      <div className="overflow-x-auto rounded-lg border border-line">
         <table className="w-full text-left text-sm">
           <thead className={tableHead}>
             <tr>
@@ -677,10 +677,10 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
               <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#2E2A27]/60">
+          <tbody className="divide-y divide-line/60">
             {shown.length === 0 && (
               <tr>
-                <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
+                <td colSpan={6} className="p-4 text-center text-faint text-xs">
                   {imageQuery
                     ? t('Aucune image ne correspond à la recherche.', 'No image matches the search.')
                     : onlyUnused && images.length > 0
@@ -695,18 +695,18 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
             {shown.map((img) => {
               const tags = (img.tags || []).filter((t) => t !== '<none>:<none>');
               return (
-                <tr key={img.id} className="hover:bg-[#1C1A18]/70">
-                  <td className="p-3 font-mono text-xs text-stone-200">
-                    {tags.length ? tags.join(', ') : <span className="text-stone-500">&lt;none&gt;</span>}
+                <tr key={img.id} className="hover:bg-panel/70">
+                  <td className="p-3 font-mono text-xs text-ink">
+                    {tags.length ? tags.join(', ') : <span className="text-faint">&lt;none&gt;</span>}
                     {img.dangling && (
                       <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-orange-500/15 text-orange-400">
                         dangling
                       </span>
                     )}
                   </td>
-                  <td className="p-3 font-mono text-xs text-stone-500">{img.short_id}</td>
-                  <td className="p-3 text-xs text-stone-300">{formatBytes(img.size)}</td>
-                  <td className="p-3 text-xs text-stone-400">
+                  <td className="p-3 font-mono text-xs text-faint">{img.short_id}</td>
+                  <td className="p-3 text-xs text-ink-soft">{formatBytes(img.size)}</td>
+                  <td className="p-3 text-xs text-muted">
                     {img.created ? new Date(img.created * 1000).toLocaleDateString() : '—'}
                   </td>
                   <td className="p-3">
@@ -714,7 +714,7 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
                       className={`px-2 py-0.5 rounded-full text-xs ${
                         img.in_use
                           ? 'bg-emerald-500/15 text-emerald-500'
-                          : 'bg-[#2E2A27] text-stone-400'
+                          : 'bg-control text-muted'
                       }`}
                     >
                       {img.in_use ? t('utilisée', 'in use') : t('inutilisée', 'unused')}
@@ -910,7 +910,7 @@ export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () =
             <h2 className="text-sm font-semibold">
               {t('Volumes ({n})', 'Volumes ({n})', { n: volumes.length })}
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#2E2A27] text-stone-300">
+            <span className="px-2 py-0.5 rounded-full text-[10px] bg-control text-ink-soft">
               {t('{n} non utilisé(s) · {size}', '{n} unused · {size}', {
                 n: unused.length,
                 size: formatBytes(unusedSize),
@@ -931,7 +931,7 @@ export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () =
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-[#2E2A27]">
+        <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-sm">
             <thead className={tableHead}>
               <tr>
@@ -943,26 +943,26 @@ export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () =
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2E2A27]/60">
+            <tbody className="divide-y divide-line/60">
               {shownVolumes.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-4 text-center text-stone-500 text-xs">
+                  <td colSpan={6} className="p-4 text-center text-faint text-xs">
                     {volumeQuery ? t('Aucun volume ne correspond à la recherche.', 'No volume matches the search.') : t('Aucun volume.', 'No volume.')}
                   </td>
                 </tr>
               )}
               {shownVolumes.map((v) => (
-                <tr key={v.name} className="hover:bg-[#1C1A18]/70">
+                <tr key={v.name} className="hover:bg-panel/70">
                   <td className="p-3 font-medium font-mono text-xs">{v.name}</td>
-                  <td className="p-3 font-mono text-xs text-stone-400">{v.driver}</td>
-                  <td className="p-3 text-xs text-stone-300">{formatBytes(v.size)}</td>
-                  <td className="p-3 text-xs text-stone-300">{v.ref_count}</td>
+                  <td className="p-3 font-mono text-xs text-muted">{v.driver}</td>
+                  <td className="p-3 text-xs text-ink-soft">{formatBytes(v.size)}</td>
+                  <td className="p-3 text-xs text-ink-soft">{v.ref_count}</td>
                   <td className="p-3">
                     <span
                       className={`px-2 py-0.5 rounded-full text-xs ${
                         v.in_use
                           ? 'bg-emerald-500/15 text-emerald-500'
-                          : 'bg-[#2E2A27] text-stone-400'
+                          : 'bg-control text-muted'
                       }`}
                     >
                       {v.in_use ? t('utilisé', 'in use') : t('inutilisé', 'unused')}

@@ -12,11 +12,11 @@ export function LanguageSwitcher({ className = '' }: { className?: string }) {
   const { lang, setLang } = useI18n();
   return (
     <div
-      className={`inline-flex items-center gap-1 rounded-lg border border-[#2E2A27] bg-[#121110] p-1 ${className}`}
+      className={`inline-flex items-center gap-1 rounded-lg border border-line bg-app p-1 ${className}`}
       role="group"
       aria-label="Language"
     >
-      <Globe className="mx-1 h-3.5 w-3.5 text-stone-500" aria-hidden="true" />
+      <Globe className="mx-1 h-3.5 w-3.5 text-faint" aria-hidden="true" />
       {LANGUAGES.map((l) => (
         <button
           key={l.id}
@@ -27,7 +27,7 @@ export function LanguageSwitcher({ className = '' }: { className?: string }) {
           className={`rounded px-2 py-0.5 text-[10px] font-semibold tracking-wide transition-colors ${
             lang === l.id
               ? 'bg-orange-500/20 text-orange-400'
-              : 'text-stone-500 hover:text-stone-200'
+              : 'text-faint hover:text-ink'
           }`}
         >
           {l.label}

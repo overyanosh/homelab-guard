@@ -134,16 +134,16 @@ export function AiConsole({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel/40 p-3">
         <div className="flex items-center gap-2 text-xs">
           <span className={`h-2 w-2 rounded-full ${workerOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
-          <span className="text-stone-400">{workerOnline ? t('worker en ligne', 'worker online') : t('worker hors ligne', 'worker offline')}</span>
+          <span className="text-muted">{workerOnline ? t('worker en ligne', 'worker online') : t('worker hors ligne', 'worker offline')}</span>
         </div>
-        <div className="h-4 w-px bg-[#2E2A27]" />
+        <div className="h-4 w-px bg-control" />
         <select
           value={endpointID}
           onChange={(e) => onEndpointChange(e.target.value)}
-          className="rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 text-xs text-stone-200 focus:border-orange-500 focus:outline-none"
+          className="rounded-md border border-line bg-app px-2 py-1.5 text-xs text-ink focus:border-orange-500 focus:outline-none"
         >
           {!endpoints.length && <option value="">{t('Aucun endpoint', 'No endpoint')}</option>}
           {endpoints.map((endpoint) => (
@@ -157,7 +157,7 @@ export function AiConsole({
           value={model}
           onChange={(e) => onModelChange(e.target.value)}
           placeholder={t('modèle', 'model')}
-          className="w-48 rounded-md border border-[#2E2A27] bg-[#121110] px-2 py-1.5 font-mono text-xs text-stone-200 focus:border-orange-500 focus:outline-none"
+          className="w-48 rounded-md border border-line bg-app px-2 py-1.5 font-mono text-xs text-ink focus:border-orange-500 focus:outline-none"
         />
         <datalist id="ai-console-models">
           {models.map((item) => (
@@ -168,14 +168,14 @@ export function AiConsole({
           <button
             onClick={() => onRefresh()}
             title={t('Actualiser les endpoints', 'Refresh endpoints')}
-            className="rounded-md bg-[#2E2A27] p-1.5 text-stone-400 hover:text-stone-100"
+            className="rounded-md bg-control p-1.5 text-muted hover:text-ink"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={clear}
             title={t('Vider la conversation', 'Clear conversation')}
-            className="rounded-md bg-[#2E2A27] p-1.5 text-stone-400 hover:text-red-300"
+            className="rounded-md bg-control p-1.5 text-muted hover:text-red-300"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -194,15 +194,15 @@ export function AiConsole({
 
       <div
         ref={scrollRef}
-        className="h-[calc(100vh-390px)] min-h-[300px] space-y-3 overflow-y-auto rounded-xl border border-[#2E2A27] bg-[#121110] p-4"
+        className="h-[calc(100vh-390px)] min-h-[300px] space-y-3 overflow-y-auto rounded-xl border border-line bg-app p-4"
       >
         {messages.length === 0 && (
           <div className="mx-auto max-w-xl py-10 text-center">
             <Bot className="mx-auto h-10 w-10 text-orange-500" />
-            <h2 className="mt-3 text-lg font-semibold text-stone-100">
+            <h2 className="mt-3 text-lg font-semibold text-ink">
               {t('Console Homelab Guard', 'Homelab Guard console')}
             </h2>
-            <p className="mt-1 text-sm text-stone-500">
+            <p className="mt-1 text-sm text-faint">
               {t(
                 'Posez une question ou demandez une action sur Guard : conteneurs, WARP, Tailscale, SSH, endpoints IA…',
                 'Ask a question or request an action on Guard: containers, WARP, Tailscale, SSH, AI endpoints…'
@@ -213,7 +213,7 @@ export function AiConsole({
                 <button
                   key={prompt}
                   onClick={() => setInput(prompt)}
-                  className="rounded-full border border-[#2E2A27] px-2.5 py-1 text-[11px] text-stone-400 hover:border-orange-500/50 hover:text-orange-300"
+                  className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted hover:border-orange-500/50 hover:text-orange-300"
                 >
                   {prompt}
                 </button>
@@ -233,7 +233,7 @@ export function AiConsole({
                   className={`max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap ${
                     isUser
                       ? 'bg-orange-600/90 text-white'
-                      : 'border border-[#2E2A27] bg-[#1C1A18] text-stone-200'
+                      : 'border border-line bg-panel text-ink'
                   }`}
                 >
                   {message.content}
@@ -247,12 +247,12 @@ export function AiConsole({
             <div className="flex items-center gap-2 text-sm font-medium text-amber-300">
               <ShieldCheck className="h-4 w-4" /> {t('Action en attente d’approbation', 'Action awaiting approval')}
             </div>
-            <p className="mt-2 text-sm text-stone-200">{pending.summary}</p>
-            <div className="mt-2 flex items-center gap-2 text-[11px] text-stone-500">
+            <p className="mt-2 text-sm text-ink">{pending.summary}</p>
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-faint">
               <Wrench className="h-3.5 w-3.5" />
               <span className="font-mono">{pending.tool}</span>
             </div>
-            <pre className="mt-2 max-h-40 overflow-auto rounded bg-[#121110] p-2 font-mono text-[10px] text-stone-400">
+            <pre className="mt-2 max-h-40 overflow-auto rounded bg-app p-2 font-mono text-[10px] text-muted">
               {JSON.stringify(maskedArguments(pending.arguments), null, 2)}
             </pre>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -266,7 +266,7 @@ export function AiConsole({
               <button
                 onClick={() => approve(false)}
                 disabled={sending}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#2E2A27] px-3 py-1.5 text-sm text-stone-300 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md bg-control px-3 py-1.5 text-sm text-ink-soft hover:bg-red-600 hover:text-white disabled:opacity-50"
               >
                 <X className="h-4 w-4" /> {t('Refuser', 'Reject')}
               </button>
@@ -275,7 +275,7 @@ export function AiConsole({
         )}
 
         {sending && (
-          <div className="flex items-center gap-2 text-xs text-stone-500">
+          <div className="flex items-center gap-2 text-xs text-faint">
             <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
             {t('Guard réfléchit…', 'Guard is thinking…')}
           </div>
@@ -289,7 +289,7 @@ export function AiConsole({
         </div>
       )}
 
-      <div className="rounded-xl border border-[#2E2A27] bg-[#1C1A18]/40 p-3">
+      <div className="rounded-xl border border-line bg-panel/40 p-3">
         <div className="flex items-end gap-2">
           <textarea
             rows={2}
@@ -305,7 +305,7 @@ export function AiConsole({
               'Ex: quels conteneurs sont arrêtés ? Ajoute 192.168.0.0/24 aux réseaux inclus WARP…',
               'E.g. which containers are stopped? Add 192.168.0.0/24 to WARP included networks…'
             )}
-            className="min-h-16 flex-1 resize-none rounded-lg border border-[#2E2A27] bg-[#121110] p-3 text-sm text-stone-100 placeholder-stone-600 focus:border-orange-500 focus:outline-none"
+            className="min-h-16 flex-1 resize-none rounded-lg border border-line bg-app p-3 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none"
           />
           <button
             onClick={send}
@@ -316,7 +316,7 @@ export function AiConsole({
             {t('Envoyer', 'Send')}
           </button>
         </div>
-        <p className="mt-2 text-[10px] text-stone-600">
+        <p className="mt-2 text-[10px] text-faint">
           {t(
             'Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne. Les actions d’écriture demandent une approbation.',
             'Enter to send, Shift+Enter for a new line. Write actions require approval.'
