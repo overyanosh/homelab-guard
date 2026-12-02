@@ -146,11 +146,11 @@ socket Docker** de sa machine : le conteneur agent a été lancé **sans le mont
 docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \   # ← indispensable
   -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
-  -e GUARD_ENROLL_TOKEN=<jeton du NAS> \
+  -e GUARD_ENROLL_TOKEN=<jeton de l'instance> \
   ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
 
-Depuis la version 0.9.19, l'agent :
+L'agent actuel :
 
 - **détecte automatiquement** le socket (`/var/run/docker.sock`, socket rootless
   `/run/user/<uid>/docker.sock`, socket Podman…) sauf si `DOCKER_HOST` est défini ;
@@ -174,12 +174,12 @@ sudo docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   --group-add <gid> \
   -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
-  -e GUARD_ENROLL_TOKEN=<jeton du NAS> \
+  -e GUARD_ENROLL_TOKEN=<jeton de l'instance> \
   ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
 
 L'agent doit journaliser `Docker API reachable (unix:///var/run/docker.sock)`
-(version 0.9.20+). Sinon il indique précisément s'il manque le montage ou les
+dans les versions récentes. Sinon il indique précisément s'il manque le montage ou les
 droits.
 
 ## Ce qu'un agent distant permet de faire
@@ -187,9 +187,9 @@ droits.
 | Action | Disponible |
 |---|---|
 | Lister les conteneurs (exécution, réseaux, ports) | ✅ |
-| Démarrer / arrêter / redémarrer / suspendre / reprendre | ✅ (0.9.21+) |
-| Voir les journaux | ✅ (0.9.21+) |
-| Supprimer un conteneur | ✅ (0.9.21+) |
+| Démarrer / arrêter / redémarrer / suspendre / reprendre | ✅ |
+| Voir les journaux | ✅ |
+| Supprimer un conteneur | ✅ |
 | Test et mise à jour (pipeline en bac à sable) | ✅ |
 | Éditer / redéployer une stack | ✅ |
 | Éditer le compose | ✅ (local et distant) |
@@ -200,7 +200,7 @@ ou, à défaut, via les labels compose natifs
 hors Homelab Guard).
 
 L'agent refuse toute action sur **son propre conteneur** pour éviter de se couper
-en pleine requête. L'image de l'agent doit être ≥ **0.9.50** (`:latest`) pour ces fonctions.
+en pleine requête. L'image de l'agent doit être à jour (`:latest`) et compatible avec la version du serveur.
 
 ## Lire les fichiers compose/.env d'origine
 

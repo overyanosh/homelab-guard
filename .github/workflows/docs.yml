@@ -1,0 +1,31 @@
+name: Docs
+
+# Vérifie les liens Markdown et les ancres internes.
+# Ne publie aucune image : ce workflow est indépendant de Test/latest.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.md"
+      - "scripts/check-docs-links.py"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "**/*.md"
+      - "scripts/check-docs-links.py"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check Markdown links and anchors
+        run: python3 scripts/check-docs-links.py

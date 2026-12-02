@@ -1,3 +1,27 @@
+> **Journal technique.** Les résumés orientés utilisateur, version par version,
+> sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
+> lorsque les deux entrées existent.
+
+## Documentation (2026-12-02) — Maturité documentaire
+
+- Nouveau **`docs/DOCUMENTATION.md`** : langue de référence, trois niveaux de
+  documentation (produit, déploiement de référence, notes d'instance), variables
+  de chemins/domaines, politique de versions, liens et résumés.
+- Nouveau **`docs/i18n/README.md`** : organisation des traductions, français
+  langue de référence, anglais à venir.
+- Nouveau **`docs/INSTANCE-NOTES.md`** : valeurs de l'installation de référence
+  (domaine, chemins NAS, nœuds, versions), explicitement non obligatoires.
+- Nouveau **`docs/RELEASES.md`** : résumé utilisateur par version, à partir de
+  0.9.50, et modèle pour les versions suivantes.
+- Nouveau **`scripts/check-docs-links.py`** et workflow **`.github/workflows/docs.yml`** :
+  vérification automatique des liens Markdown et des ancres internes.
+- `CLOUDFLARE.md`, `TAILSCALE.md` et `PUBLICATION.md` : portée explicite,
+  variables d'exemple, séparation avec les notes d'instance.
+- `BACKUP-RESTORE.md`, `SECURITY.md` et `COMPOSE-FILES.md` : chemins NAS
+  remplacés par des variables ou des exemples génériques.
+- README : langue de référence et liens vers la politique, les notes d'instance
+  et les résumés de version.
+
 ## Documentation (2026-12-02) — Architecture réelle et limites de sécurité
 
 - Nouveau **`docs/ARCHITECTURE.md`** : architecture actuelle vs cible,
@@ -249,10 +273,10 @@ transparent). Il sert aussi de favicon.
 Ajout des trois pages demandées par les plateformes de publication
 d’applications :
 
-- `https://guard.lebas.me/` — page d’accueil publique (présentation, bouton de
+- `https://guard.example.com/` — page d’accueil publique (présentation, bouton de
   connexion, liens légaux) servie quand aucune session valide n’est présente ;
-- `https://guard.lebas.me/privacy` — politique de confidentialité ;
-- `https://guard.lebas.me/terms` — conditions d’utilisation.
+- `https://guard.example.com/privacy` — politique de confidentialité ;
+- `https://guard.example.com/terms` — conditions d’utilisation.
 
 Les pages sont en HTML statique (sans JavaScript), en français avec un résumé
 anglais. Elles restent accessibles aux robots de vérification et n’exposent

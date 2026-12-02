@@ -1,12 +1,24 @@
 # Pages publiques (publication d’application)
 
+> **Portée.** Guide produit. Les URL ci-dessous utilisent la variable
+> `GUARD_PUBLIC_URL` avec l’exemple `https://guard.example.com`. Les valeurs de
+> l’installation de référence sont dans [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md).
+> Voir aussi [`DOCUMENTATION.md`](DOCUMENTATION.md).
+
+## Variables d’exemple
+
+```bash
+export GUARD_PUBLIC_URL=https://guard.example.com
+export EXAMPLE_DOMAIN=example.com
+```
+
 ## URLs
 
 | Page | URL | Contenu |
 |------|-----|---------|
-| Accueil | `https://guard.lebas.me/` | Mire de connexion (logo + bouton **Se connecter avec OIDC**), avec liens légaux en pied de carte |
-| Confidentialité | `https://guard.lebas.me/privacy` | Politique de confidentialité détaillée (RGPD) |
-| Conditions | `https://guard.lebas.me/terms` | Conditions d’utilisation |
+| Accueil | `${GUARD_PUBLIC_URL}/` | Mire de connexion (logo + bouton **Se connecter avec OIDC**), avec liens légaux en pied de carte |
+| Confidentialité | `${GUARD_PUBLIC_URL}/privacy` | Politique de confidentialité détaillée (RGPD) |
+| Conditions | `${GUARD_PUBLIC_URL}/terms` | Conditions d’utilisation |
 
 ## Comportement
 
@@ -32,9 +44,9 @@ La vérification du domaine se fait dans **Google Search Console**, avec le
 compte Google utilisé pour la publication :
 
 1. ouvrir [Google Search Console](https://search.google.com/search-console) ;
-2. ajouter une propriété **Domaine** `lebas.me` (recommandé) et copier
+2. ajouter une propriété **Domaine** `example.com` (recommandé) et copier
    l’enregistrement **TXT** fourni dans Cloudflare → DNS ;
-3. ou ajouter une propriété **Préfixe d’URL** `https://guard.lebas.me/` et
+3. ou ajouter une propriété **Préfixe d’URL** `${GUARD_PUBLIC_URL}/` et
    utiliser la vérification par fichier HTML ou balise meta ;
 4. attendre la validation, puis jusqu’à **24 h** avant de relancer la
    vérification de marque.
@@ -42,7 +54,7 @@ compte Google utilisé pour la publication :
 ### Vérification par fichier HTML
 
 Déposer le fichier fourni par Google dans `frontend/public/` : il sera servi à la
-racine après rebuild (`https://guard.lebas.me/googleXXXX.html`).
+racine après rebuild (`${GUARD_PUBLIC_URL}/googleXXXX.html`).
 
 ### Vérification par balise meta
 
@@ -73,11 +85,16 @@ La page de connexion est dans
 ## Vérification
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code}\n' https://guard.lebas.me/
-curl -sS -o /dev/null -w '%{http_code}\n' https://guard.lebas.me/privacy
-curl -sS -o /dev/null -w '%{http_code}\n' https://guard.lebas.me/terms
-curl -sS -o /dev/null -w '%{http_code}\n' https://guard.lebas.me/robots.txt
-curl -sS -o /dev/null -w '%{http_code}\n' https://guard.lebas.me/sitemap.xml
+for path in / /privacy /terms /robots.txt /sitemap.xml; do
+  curl -sS -o /dev/null -w "%{http_code} ${GUARD_PUBLIC_URL}${path}\n" \
+    "${GUARD_PUBLIC_URL}${path}"
+done
 ```
 
 Les cinq doivent renvoyer `200` sans cookie.
+
+## Documents liés
+
+- [`DOCUMENTATION.md`](DOCUMENTATION.md) — conventions de chemins et de domaines.
+- [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md) — valeurs de l’installation de référence.
+- [`CLOUDFLARE.md`](CLOUDFLARE.md) — exposition via tunnel et NPM.

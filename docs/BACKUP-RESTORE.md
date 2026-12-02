@@ -15,6 +15,19 @@ façon cohérente, et dans quel ordre restaurer.
 
 Voir aussi [`SECURITY.md`](SECURITY.md).
 
+## Conventions de chemins
+
+Les exemples utilisent des variables, à adapter à votre hôte :
+
+```bash
+export DOCKER_DATA_DIR=/srv/docker  # composes, appdata, données Docker
+export BACKUP_DIR=/srv/backups
+export MEDIA_DIR=/srv/media         # si utilisé
+```
+
+Les valeurs réelles de l'installation de référence sont centralisées dans
+[`INSTANCE-NOTES.md`](INSTANCE-NOTES.md). Elles ne sont pas des prérequis.
+
 ---
 
 ## 1. Ce que contient la base Guard
@@ -42,12 +55,12 @@ peut donc être incomplète.
 
 | Élément | Emplacement typique | Pourquoi |
 |---|---|---|
-| Base Guard + WAL/SHM | volume `homelab-guard-data` ou bind mount `../data` (ex. `/volume1/.../volumes/homelab-guard-data/_data`) | Stacks, composes, `.env`, réglages |
+| Base Guard + WAL/SHM | volume `homelab-guard-data` ou bind mount `../data` (ex. `$DOCKER_DATA_DIR/.../volumes/homelab-guard-data/_data`) | Stacks, composes, `.env`, réglages |
 | `MASTER_KEY` | variable d’environnement du conteneur Guard | Déchiffre les secrets stockés |
 | Env Guard | `MASTER_KEY`, `OIDC_*`, éventuels réglages | Recréer le conteneur à l’identique |
 | Volumes de données | `.../volumes/<nom>/_data` (ex. `ciso_db_data`) | Bases, uploads, caches |
-| Bind mounts | `/volume1/Docker/...`, `/volume4/Media/...` | Données applicatives et médias |
-| NPM | `/volume1/Docker/appdata/npm` | Proxy hosts, certificats, listes d’accès |
+| Bind mounts | `$DOCKER_DATA_DIR/...`, `$MEDIA_DIR/...` | Données applicatives et médias |
+| NPM | `$DOCKER_DATA_DIR/appdata/npm` | Proxy hosts, certificats, listes d’accès |
 | Authentik | volume/données de votre déploiement | Comptes, fournisseur OIDC |
 | Cloudflare / Tailscale | configuration + jetons | Tunnel, DNS, VPN |
 | Agents distants | env du conteneur agent (`GUARD_SERVER_URL`, `GUARD_ENROLL_TOKEN`) | Reconnexion des nœuds |
@@ -81,7 +94,7 @@ docker stop homelab-guard
 
 docker run --rm \
   -v homelab-guard-data:/data:ro \
-  -v /volume1/Docker/backups:/backup \
+  -v "$BACKUP_DIR":/backup \
   alpine tar czf "/backup/homelab-guard-$(date +%F-%H%M).tgz" -C /data .
 
 docker start homelab-guard
@@ -98,7 +111,7 @@ docker exec homelab-guard python -c \
    d=sqlite3.connect('/data/homelab-guard-backup.db'); s.backup(d); d.close()"
 
 docker cp homelab-guard:/data/homelab-guard-backup.db \
-  "/volume1/Docker/backups/homelab-guard-$(date +%F-%H%M).db"
+  "$BACKUP_DIR/homelab-guard-$(date +%F-%H%M).db"
 
 docker exec homelab-guard rm -f /data/homelab-guard-backup.db
 ```
@@ -119,12 +132,12 @@ Pour un volume nommé :
 docker stop ciso-assistant-db
 docker run --rm \
   -v ciso_db_data:/data:ro \
-  -v /volume1/Docker/backups:/backup \
+  -v "$BACKUP_DIR":/backup \
   alpine tar czf "/backup/ciso_db_data-$(date +%F).tgz" -C /data .
 docker start ciso-assistant-db
 ```
 
-Pour un bind mount (`/volume1/Docker/...`, `/volume4/Media/...`), utiliser la
+Pour un bind mount (`$DOCKER_DATA_DIR/...`, `$MEDIA_DIR/...`), utiliser la
 sauvegarde de l’hôte (rsync, instantané, outil NAS) en excluant les caches.
 
 ### 3.4 Instantanés
@@ -222,7 +235,7 @@ podman unshare stat -c '%u:%g %n' data
 
    ```bash
    mkdir -p ../data
-   sudo tar xzf /volume1/Docker/backups/homelab-guard-AAAA-MM-JJ.tgz -C ../data
+   sudo tar xzf "$BACKUP_DIR/homelab-guard-AAAA-MM-JJ.tgz" -C ../data
 
    # Docker Compose : uid 10001
    sudo chown -R 10001:10001 ../data
@@ -238,7 +251,7 @@ podman unshare stat -c '%u:%g %n' data
    docker volume create homelab-guard-data
    docker run --rm \
      -v homelab-guard-data:/data \
-     -v /volume1/Docker/backups:/backup:ro \
+     -v "$BACKUP_DIR":/backup:ro \
      alpine sh -c 'tar xzf /backup/homelab-guard-AAAA-MM-JJ.tgz -C /data'
 
    docker run --rm -v homelab-guard-data:/data \
@@ -277,7 +290,7 @@ podman unshare stat -c '%u:%g %n' data
    docker run -d --name homelab-guard --restart unless-stopped \
      --user 0:0 -p 9015:9015 --env-file /root/guard.env \
      -v homelab-guard-data:/data \
-     -v /volume1/Docker:/host/volume1/Docker:ro \
+     -v "$DOCKER_DATA_DIR":/host/srv/docker:ro \
      -v /var/run/docker.sock:/var/run/docker.sock \
      homelab-guard:local
    ```
@@ -361,7 +374,7 @@ Un « rollback » ne désigne pas la même chose selon ce que l’on restaure :
 - [ ] `MASTER_KEY` sauvegardée séparément, dans un coffre
 - [ ] Env Guard sauvegardé (OIDC, réglages)
 - [ ] Volumes de données sauvegardés
-- [ ] Bind mounts (`/volume1/Docker`, `/volume4/Media`) sauvegardés
+- [ ] Bind mounts (`$DOCKER_DATA_DIR`, `$MEDIA_DIR`) sauvegardés
 - [ ] NPM/Authentik/Cloudflare/Tailscale sauvegardés
 - [ ] Config des agents sauvegardée
 - [ ] Cohérence vérifiée (`pragma integrity_check` → `ok`)

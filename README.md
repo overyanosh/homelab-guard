@@ -8,6 +8,9 @@
 
 **Homelab Guard** est un plan de contrôle unifié et auto-hébergé, conçu pour gérer toute votre infrastructure depuis une interface web unique — combinant l'orchestration Docker/Swarm, le contrôle de l'hyperviseur Proxmox VE, un bastion SSH web zéro confiance et un agent autonome d'opérations IA.
 
+> **Langue de référence :** français. Conventions, chemins et traductions :
+> [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md).
+
 ## ⚠️ Mode sans OIDC
 
 > [!WARNING]
@@ -62,7 +65,7 @@
 | **Nœuds et agents** : vue consolidée, pastilles, renommage, bascule en agent | [`docs/NODES.md`](docs/NODES.md) |
 | **Proxmox via agent** : binaire + service systemd, installation vérifiée et secrets hors argv | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |
 | **Cloudflare / WARP** : publications NPM → tunnel, listes d'accès et profils WARP | [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md) |
-| **Tailscale** : VPN de secours multi-nœuds (NAS + node-b), appareils, routes et clés | [`docs/TAILSCALE.md`](docs/TAILSCALE.md) |
+| **Tailscale** : VPN de secours multi-nœuds, appareils, routes et clés | [`docs/TAILSCALE.md`](docs/TAILSCALE.md) |
 | **Mises à jour d’images** : vérification quotidienne, tags, digests et colonne Mise à jour | [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md) |
 | **Pages publiques** : accueil, confidentialité et conditions pour la publication | [`docs/PUBLICATION.md`](docs/PUBLICATION.md) |
 | **Sécurité** : durcissement hôte/Docker, OIDC, secrets, exposition, réponse à incident | [`docs/SECURITY.md`](docs/SECURITY.md) |
@@ -75,6 +78,9 @@
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Étiquettes `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
 | Système de design (Vigilance industrielle) et thèmes jour/nuit/système | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
+| **Politique de documentation** : langue, chemins, domaines, versions et liens | [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) |
+| **Notes d'instance** : valeurs de l'installation de référence (exemple) | [`docs/INSTANCE-NOTES.md`](docs/INSTANCE-NOTES.md) |
+| **Résumés utilisateur** : ce qui change concrètement à chaque version | [`docs/RELEASES.md`](docs/RELEASES.md) |
 
 ### 🔐 Lecture des fichiers compose et sécurité
 

@@ -5,7 +5,7 @@ l'hôte ? **Cela dépend de ce que le conteneur peut voir.**
 
 Par défaut, le conteneur Homelab Guard ne dispose que du **socket Docker**
 (`/var/run/docker.sock`). Docker n'expose aucune API pour lire des fichiers : un
-chemin comme `/volume1/Docker/hermes/docker-compose.yml` **n'existe pas** dans le
+chemin comme `/srv/docker/hermes/docker-compose.yml` **n'existe pas** dans le
 conteneur. Un pont est donc nécessaire — et il est **optionnel**.
 
 ---

@@ -56,7 +56,7 @@ Il complète :
 - Comptes et ACL :
   - les répertoires de données ne doivent pas être accessibles en écriture à des
     utilisateurs non concernés ;
-  - ne pas exposer `/volume1/Docker` ou les `.env` via Samba/NFS.
+  - ne pas exposer le répertoire Docker ou les `.env` via Samba/NFS.
 
 ---
 
@@ -148,9 +148,9 @@ jetons Cloudflare/Tailscale, etc.). Elle **n’est pas dans la base**.
 ### 4.3 Lecture des composes
 
 - monter le répertoire des composes en **lecture seule** :
-  `-v /volume1/Docker:/host/volume1/Docker:ro` + `GUARD_HOST_ROOT=/host` ;
-- ne jamais monter `/`, `/volume1` en entier, ni les répertoires de données
-  sensibles (`/volume4/Media`, bases, uploads) ;
+  `-v /srv/docker:/host/srv/docker:ro` + `GUARD_HOST_ROOT=/host` ;
+- ne jamais monter `/`, le répertoire Docker en entier, ni les répertoires de
+  données sensibles (`/srv/media`, bases, uploads) ;
 - la lecture des fichiers réels est réservée aux administrateurs OIDC ;
 - sans OIDC, le compose est reconstruit et les secrets sont masqués.
 
@@ -317,7 +317,7 @@ restauration : [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
 - [ ] `OIDC_SESSION_SECRET` et `MASTER_KEY` aléatoires et sauvegardés
 - [ ] `MASTER_KEY` dans un coffre, hors Git et hors base
 - [ ] Guard non exposé directement sur Internet (NPM/Cloudflare/VPN)
-- [ ] `/volume1/Docker` monté en lecture seule uniquement
+- [ ] Répertoire Docker monté en lecture seule uniquement
 - [ ] Répertoires de données et médias non montés dans Guard
 - [ ] Bases sur réseaux `internal`, seul le frontend sur `proxy`
 - [ ] `cap_drop: ALL` + `no-new-privileges` sur les services

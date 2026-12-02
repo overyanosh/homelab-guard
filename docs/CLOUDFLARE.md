@@ -1,13 +1,27 @@
 # Cloudflare Tunnel, NPM et WARP
 
+> **Portée.** Guide produit. Les adresses `192.0.2.x`, le domaine `example.com`
+> et le sous-réseau `192.0.2.0/24` sont des exemples RFC 5737. Les valeurs de
+> l’installation de référence sont dans [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md).
+> Voir aussi [`DOCUMENTATION.md`](DOCUMENTATION.md).
+
 L'onglet **Cloudflare** de Guard pilote le tunnel et les publications Nginx
 Proxy Manager (NPM). Les **connexions** Cloudflare/NPM et les **profils WARP**
 sont dans **Réglages → Cloudflare & WARP** (icône engrenage).
 
+## Variables d’exemple
+
+```bash
+export NPM_URL=http://192.0.2.10:81
+export ADGUARD_URL=http://192.0.2.10:3000
+export EXAMPLE_DOMAIN=example.com
+export LAN_SUBNET=192.0.2.0/24
+```
+
 ## Prérequis
 
 - Un tunnel Cloudflare **géré à distance** (token, pas de `config.yml` local).
-- L'API NPM accessible depuis Guard (ex. `http://192.0.2.10:81`).
+- L'API NPM accessible depuis Guard (ex. `$NPM_URL`).
 - Un jeton API Cloudflare avec :
   - **Cloudflare Tunnel : Edit** (tunnel et routes réseau privé) ;
   - **Zone : Read** ;
@@ -68,10 +82,10 @@ Guard peut pousser les réécritures DNS du **AdGuard principal** lors de la
 création/publication d'un service. Le réplica est synchronisé par
 AdGuardHome-sync : Guard ne modifie que le main.
 
-- URL API : `http://192.0.2.10:3000` ;
+- URL API : `$ADGUARD_URL` ;
 - utilisateur/mot de passe AdGuard stockés chiffrés ;
-- réponse des réécritures : `192.0.2.10` (NPM) ;
-- mode **par service**, pour reproduire la configuration actuelle.
+- réponse des réécritures : `192.0.2.10` (adresse de NPM dans l’exemple) ;
+- mode **par service**, pour reproduire une configuration de référence.
 
 Dans **Réglages → Cloudflare & WARP**, la section **DNS interne (AdGuard main)**
 permet de saisir l'URL, l'utilisateur, le mot de passe et la réponse. Le bouton

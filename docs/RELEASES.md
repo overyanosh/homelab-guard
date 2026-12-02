@@ -1,0 +1,63 @@
+# Résumés utilisateur des versions
+
+Ce document donne, pour chaque version, ce qui change **concrètement** pour une
+personne qui exploite Homelab Guard. Le détail technique (cause, correctif,
+fichiers, tests) reste dans [`CHANGES.md`](../CHANGES.md).
+
+## Comment lire une entrée
+
+| Champ | Signification |
+|---|---|
+| **Version** | Version publiée. |
+| **Résumé** | Ce que l'utilisateur constate. |
+| **Action** | Ce qu'il faut faire après la mise à jour (redéploiement, vérification, migration). |
+
+Une version est considérée comme documentée lorsque `CHANGES.md` contient le
+détail technique et que ce fichier contient le résumé utilisateur.
+
+## Versions récentes
+
+| Version | Date | Résumé utilisateur | Action |
+|---|---|---|---|
+| **0.9.65** | 2026-12-02 | Le sélecteur de modèle IA devient filtrable et trié, pratique avec les fournisseurs à nombreux modèles (OpenRouter). | Aucune. |
+| **0.9.64** | 2026-12-02 | Le bastion SSH vérifie la clé d'hôte : mémorisation au premier contact, refus en cas de changement, pré-épinglage possible. | Vérifier les hôtes sensibles et pré-épingler leur empreinte SHA-256. |
+| **0.9.63** | 2026-12-02 | Thèmes Jour/Nuit/Système ; les déploiements de stacks n'attendent plus 3 minutes un contrôle de santé. | Aucune. |
+| **0.9.62** | 2026-12-02 | Dans l'onglet Cloudflare, le domaine d'un service devient un lien direct vers le site. | Aucune. |
+| **0.9.61** | 2026-12-01 | Les services d'une stack peuvent de nouveau se joindre par leur nom ; le déploiement attend jusqu'à 3 minutes un contrôle de santé. | Redéployer les stacks concernées si des services ne se résolvaient pas. |
+| **0.9.60** | 2026-12-01 | Retour à la mire de connexion : logo, bouton OIDC et liens légaux, tout en conservant les pages publiques. | Aucune. |
+| **0.9.59** | 2026-12-01 | La page d'accueil publique redevient une présentation courte avec bouton de connexion. | Aucune. |
+| **0.9.58** | 2026-12-01 | Accueil public pour la validation de marque, politique de confidentialité enrichie et vérification Google Search Console. | Configurer éventuellement `GOOGLE_SITE_VERIFICATION`. |
+| **0.9.57** | 2026-12-01 | La page de connexion habituelle revient ; nouveau logo robot sur la connexion, les pages légales et le favicon. | Aucune. |
+| **0.9.56** | 2026-12-01 | Ajout des pages publiques accueil, confidentialité et conditions, accessibles sans session. | Renseigner les URL publiques si une plateforme les demande. |
+| **0.9.55** | 2026-12-01 | Les déploiements longs (stacks, compose, mises à jour) ne renvoient plus de 504 : ils continuent en arrière-plan. | Aucune ; l'interface suit le job automatiquement. |
+| **0.9.54** | 2026-12-01 | Les stacks conservent `entrypoint`, `healthcheck`, `user`, capacités, `tmpfs`, etc. lors d'un redéploiement. | Redéployer les stacks pour restaurer les champs perdus. |
+| **0.9.53** | 2026-12-01 | Les stacks respectent leurs réseaux Compose, y compris les réseaux externes et les alias. | Redéployer les stacks pour rétablir les réseaux. |
+| **0.9.52** | 2026-12-01 | « Test et mise à jour » teste réellement la version cible ; le bouton des stacks applique le même pipeline. | Relancer une mise à jour si un badge restait incohérent. |
+| **0.9.51** | 2026-11-29 | Proxmox passe par un agent en WSS : Guard n'a plus besoin d'accéder directement à l'API Proxmox. | Recréer les clusters Proxmox créés avant 0.9.51 ; agent ≥ 0.9.51. |
+| **0.9.50** | 2026-11-29 | Vue « Tous les nœuds » : conteneurs de l'hôte et des agents dans un seul tableau. | Aucune. |
+
+## Versions antérieures
+
+Les versions `0.9.0` à `0.9.49` restent documentées dans `CHANGES.md` avec leur
+détail technique. Leur résumé utilisateur sera ajouté progressivement, sans
+réécrire l'historique.
+
+## Modèle pour une nouvelle version
+
+```markdown
+| **X.Y.Z** | AAAA-MM-JJ | Résumé en une ou deux phrases, orienté usage. | Action concrète ou « Aucune ». |
+```
+
+Règles :
+
+- ne pas recopier le titre technique de `CHANGES.md` ;
+- dire ce qui change pour l'utilisateur, pas comment le code est organisé ;
+- préciser toute action de migration, redémarrage, sauvegarde ou vérification ;
+- mentionner une limite ou un comportement inchangé si cela évite une confusion.
+
+## Documents liés
+
+- [`CHANGES.md`](../CHANGES.md) — journal technique détaillé.
+- [`DOCUMENTATION.md`](DOCUMENTATION.md) — politique de documentation.
+- [`COMPATIBILITY.md`](COMPATIBILITY.md) — versions testées et supportées.
+- [`BRANCHES.md`](BRANCHES.md) — canaux `main`, `Test`, `latest`.

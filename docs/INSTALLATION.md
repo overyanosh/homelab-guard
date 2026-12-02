@@ -1,5 +1,10 @@
 # Guide d'installation
 
+> **Type de document :** guide de déploiement de référence. Les chemins,
+> domaines et adresses sont génériques ; les valeurs de l'installation de
+> référence sont dans [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md). Voir la
+> [`politique de documentation`](DOCUMENTATION.md).
+
 Ce guide s'adresse à quelqu'un qui découvre Homelab Guard. Il part d'une
 installation locale minimale, puis explique comment ajouter l'authentification,
 les agents et les intégrations.

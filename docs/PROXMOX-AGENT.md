@@ -292,7 +292,7 @@ réduit la charge sur le WSS de l'agent et l'API Proxmox.
   ressources, 6 s pour les détails invité. Une API Proxmox lente renvoie donc
   une erreur explicite avant le timeout global de Guard.
 
-> Ces améliorations sont dans le binaire agent **0.9.51** servi par Guard.
+> Ces améliorations sont dans le binaire agent servi par Guard.
 > Réexécutez la commande d'installation sur le nœud Proxmox pour mettre à jour
 > le service.
 
@@ -356,6 +356,6 @@ nœud Proxmox.
 
 ## Compatibilité
 
-- Agent **≥ 0.9.51** requis.
-- Les clusters créés avant 0.9.51 avec `node_id=0` (accès direct) ne sont plus
-  utilisables : les recréer depuis **Réglages → Proxmox VE**.
+- Agent à jour requis (version alignée sur le serveur).
+- Les clusters créés avant l'introduction de l'agent Proxmox avec `node_id=0`
+  (accès direct) ne sont plus utilisables : les recréer depuis **Réglages → Proxmox VE**.
