@@ -1,3 +1,9 @@
+## Documentation (2026-12-02) — Roadmap 2026-2027
+
+- **`docs/ROADMAP.md`** : phases Fondations, Visibilité, Protection et
+  Intelligence, versions cibles `v0.10` → `v1.0`, objectifs et checklists.
+- Lien ajouté dans le tableau de documentation du README.
+
 ## Version 0.9.65 (2026-12-02) — Recherche et tri des modèles IA
 
 - Dans Réglages → IA, le sélecteur de modèle par défaut devient une liste
