@@ -119,6 +119,7 @@ case "$MODE" in
         -e DOCKER_HOST=unix:///var/run/docker.sock \
         -e MASTER_KEY='$MASTER_KEY' \
         -e TZ=Europe/Paris \
+        -e GUARD_DEPLOY_HEALTH_GRACE=${GUARD_DEPLOY_HEALTH_GRACE:-10s} \
         --label homepage.group='Utilitaires' \
         --label homepage.name='Homelab Guard' \
         --label homepage.href='https://guard.lebas.me' \

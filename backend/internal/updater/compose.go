@@ -574,7 +574,8 @@ func (e *Engine) ApplyCompose(ctx context.Context, containerID, service, compose
 		return result, nil
 	}
 
-	if reason := e.waitUntilHealthy(ctx, created.ID, svc.Environment); reason != "" {
+	reason, healthPending := e.waitUntilReady(ctx, created.ID)
+	if reason != "" {
 		logs := e.collectContainerLogs(ctx, created.ID)
 		e.rollback(ctx, created.ID, insp.ID, backupName, name)
 		return &ApplyResult{
@@ -591,11 +592,15 @@ func (e *Engine) ApplyCompose(ctx context.Context, containerID, service, compose
 	force := true
 	_ = e.docker.ContainerRemove(context.Background(), insp.ID, container.RemoveOptions{Force: force})
 
+	message := "container recreated from compose definition"
+	if healthPending {
+		message += "; health check still starting"
+	}
 	return &ApplyResult{
 		ContainerName: name,
 		Image:         imageRef,
 		Status:        "applied",
-		Message:       "container recreated from compose definition",
+		Message:       message,
 	}, nil
 }
 
@@ -671,7 +676,8 @@ func (e *Engine) CreateFromCompose(ctx context.Context, name, service, composeDo
 		}, nil
 	}
 
-	if reason := e.waitUntilHealthy(ctx, created.ID, svc.Environment); reason != "" {
+	reason, healthPending := e.waitUntilReady(ctx, created.ID)
+	if reason != "" {
 		logs := e.collectContainerLogs(ctx, created.ID)
 		_ = e.docker.ContainerRemove(context.Background(), created.ID, container.RemoveOptions{Force: force})
 		return &ApplyResult{
@@ -684,11 +690,15 @@ func (e *Engine) CreateFromCompose(ctx context.Context, name, service, composeDo
 		}, nil
 	}
 
+	message := "container created and started"
+	if healthPending {
+		message += "; health check still starting"
+	}
 	return &ApplyResult{
 		ContainerName: containerName,
 		Image:         svc.Image,
 		Status:        "created",
-		Message:       "container created and started",
+		Message:       message,
 	}, nil
 }
 
@@ -883,13 +893,17 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 			results = append(results, res)
 			continue
 		}
-		if reason := e.waitUntilHealthy(ctx, created.ID, svc.Environment); reason != "" {
+		reason, healthPending := e.waitUntilReady(ctx, created.ID)
+		if reason != "" {
 			logs := e.collectContainerLogs(ctx, created.ID)
 			res.Status = "failed"
 			res.Message = reason
 			res.Logs = logs
 			results = append(results, res)
 			continue
+		}
+		if healthPending {
+			res.Message = "container running; health check still starting"
 		}
 		results = append(results, res)
 	}
@@ -1126,47 +1140,67 @@ func buildConfig(insp dockerTypes.ContainerJSON, svc *ComposeService, imageRef s
 	return &cfg, &hc, netCfg, nil
 }
 
-// waitUntilHealthy polls the new container for a short window and returns a
-// failure reason, or "" when it is running (and healthy if applicable).
-func (e *Engine) waitUntilHealthy(ctx context.Context, id string, env map[string]string) string {
-	// Compose healthchecks commonly use `start_period: 60s`, and a stack
-	// service may also need to wait for its database. Three minutes is long
-	// enough for those cases without blocking a deploy forever.
-	deadline := time.Now().Add(3 * time.Minute)
+// waitUntilReady polls the new container until it is running. Docker
+// healthchecks commonly use `start_period: 60s` plus a 30s interval, so
+// blocking a deploy on the first healthy status can take minutes even when the
+// container is already serving traffic. We therefore only fail on a container
+// that exited or was explicitly reported unhealthy; a healthcheck still in its
+// "starting" window is reported as pending after a short grace period.
+//
+// The grace period defaults to 10s and can be tuned with
+// GUARD_DEPLOY_HEALTH_GRACE (e.g. "0s" to return immediately, "30s" to wait
+// longer for slow starters).
+func (e *Engine) waitUntilReady(ctx context.Context, id string) (failure string, healthPending bool) {
+	grace := deployHealthGrace()
+	started := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
-			return "context cancelled while waiting for the container"
-		case <-time.After(2 * time.Second):
+			return "context cancelled while waiting for the container", false
+		case <-time.After(500 * time.Millisecond):
 		}
 		insp, err := e.docker.ContainerInspect(ctx, id)
 		if err != nil {
-			return fmt.Sprintf("inspect failed: %v", err)
+			return fmt.Sprintf("inspect failed: %v", err), false
 		}
 		if insp.State == nil {
-			return "container state unavailable"
+			return "container state unavailable", false
 		}
 		if !insp.State.Running {
 			if insp.State.ExitCode != 0 {
-				return fmt.Sprintf("container exited with code %d", insp.State.ExitCode)
+				return fmt.Sprintf("container exited with code %d", insp.State.ExitCode), false
 			}
-			return "container is not running"
+			return "container is not running", false
 		}
-		if insp.State.Health != nil {
-			switch insp.State.Health.Status {
-			case "healthy":
-				return ""
-			case "unhealthy":
-				return "container reported unhealthy"
-			}
-			// starting: keep waiting until the deadline
-		} else {
-			return ""
+		if insp.State.Health == nil {
+			// No healthcheck: running is the only readiness signal available.
+			return "", false
 		}
-		if time.Now().After(deadline) {
-			return "container did not become healthy in time"
+		switch insp.State.Health.Status {
+		case "healthy":
+			return "", false
+		case "unhealthy":
+			return "container reported unhealthy", false
+		}
+		// "starting": stop blocking once the grace period has elapsed. The
+		// container stays up and its health keeps being reported by Docker.
+		if time.Since(started) >= grace {
+			return "", true
 		}
 	}
+}
+
+func deployHealthGrace() time.Duration {
+	const defaultGrace = 10 * time.Second
+	raw := strings.TrimSpace(os.Getenv("GUARD_DEPLOY_HEALTH_GRACE"))
+	if raw == "" {
+		return defaultGrace
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 {
+		return defaultGrace
+	}
+	return d
 }
 
 // rollback removes the failed replacement and restores the backup container.

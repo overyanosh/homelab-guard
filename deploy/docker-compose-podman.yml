@@ -31,6 +31,7 @@ services:
     environment:
       - TZ=Europe/Paris
       - MASTER_KEY=${MASTER_KEY}
+      - GUARD_DEPLOY_HEALTH_GRACE=${GUARD_DEPLOY_HEALTH_GRACE:-10s}
       # Optional OIDC login gate — leave unset to disable authentication:
       # - OIDC_ISSUER=https://auth.example.com/realms/homelab
       # - OIDC_CLIENT_ID=homelab-guard
