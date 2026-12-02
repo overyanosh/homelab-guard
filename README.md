@@ -52,6 +52,9 @@
 | Sujet | Fichier |
 |---|---|
 | **Services requis** : Docker, Authentik, NPM, Cloudflare/WARP, AdGuard, Tailscale, Proxmox, SSH, IA | [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) |
+| **Installation** : prérequis, Docker/Podman, minimal/sécurisé/complet, premier nœud | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
+| **Dépannage** : symptômes, diagnostics, causes et résolutions | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) |
+| **Compatibilité** : versions testées/supportées, architectures, agents, navigateurs | [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 | **Agent IA Ops** : console Guard, outils, approbations, endpoints OpenAI-compatibles et modèles | [`docs/AI.md`](docs/AI.md) |
 | **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
 | **OIDC et rôles** : groupes admin/user, configuration Authentik, **mode sans OIDC** | [`docs/OIDC.md`](docs/OIDC.md) |
@@ -97,9 +100,31 @@ voir [`docs/SECURITY.md`](docs/SECURITY.md) et
 
 ## 🚀 Quickstart
 
+Guide complet : [`docs/INSTALLATION.md`](docs/INSTALLATION.md) —
+prérequis, Docker/Podman, niveaux minimal/sécurisé/complet, premier nœud.
+Dépannage : [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
+Compatibilité : [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
+
 ```bash
-cd deploy
+git clone https://github.com/overyanosh/homelab-guard.git
+cd homelab-guard/deploy
 cp .env.example .env
-# Edit .env with your generated MASTER_KEY (openssl rand -hex 32)
+chmod 600 .env
+# Générer MASTER_KEY avec : openssl rand -hex 32
+# puis renseigner MASTER_KEY=... dans .env
+mkdir -p ../data
+sudo chown -R 10001:10001 ../data   # Docker uniquement
 docker compose up -d --build
 ```
+
+Podman rootless :
+
+```bash
+systemctl --user enable --now podman.socket
+loginctl enable-linger "$USER"
+podman compose -f docker-compose-podman.yml up -d --build
+```
+
+Ouvrir ensuite `http://<hôte>:9015`. **Sans OIDC, aucune authentification
+utilisateur n'est fournie** : voir la section **Mode sans OIDC** ci-dessus avant
+toute exposition.

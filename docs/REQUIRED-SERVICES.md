@@ -8,6 +8,10 @@ hyperviseur et agent IA.
 Les exemples utilisent des valeurs de documentation (`example.com`,
 `192.0.2.0/24`). Les valeurs réelles se configurent dans Guard.
 
+> Pour un parcours guidé, voir [`INSTALLATION.md`](INSTALLATION.md). Pour les
+> pannes, voir [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md). Pour les versions
+> validées, voir [`COMPATIBILITY.md`](COMPATIBILITY.md).
+
 ## Vue d'ensemble
 
 | Service | Fonctionnalités Guard | Obligatoire |

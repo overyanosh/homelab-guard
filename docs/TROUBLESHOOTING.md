@@ -1,0 +1,299 @@
+# Dépannage
+
+Ce document centralise les symptômes les plus fréquents. Chaque section renvoie
+au document détaillé pour éviter de chercher dans dix fichiers.
+
+## Diagnostic rapide
+
+Depuis le répertoire `deploy` :
+
+```bash
+docker compose ps
+docker compose logs --tail 200 homelab-guard
+curl -fsS http://127.0.0.1:9015/api/health
+docker inspect homelab-guard --format '{{json .Mounts}}'
+```
+
+Podman :
+
+```bash
+podman compose -f docker-compose-podman.yml ps
+podman logs --tail 200 homelab-guard
+curl -fsS http://127.0.0.1:9015/api/health
+```
+
+## Tableau de synthèse
+
+| Symptôme | Diagnostic | Cause probable | Résolution |
+|---|---|---|---|
+| Interface inaccessible | `docker compose ps`, logs, `curl /api/health` | conteneur arrêté, port occupé, Compose incorrect | [§1](#1-interface-inaccessible) |
+| Docker/Podman inaccessible | montage du socket, `docker info` | socket non monté, mauvais fichier Compose, permissions | [§2](#2-dockerpodman-inaccessible) |
+| Compose incomplet | source `generated` | `GUARD_HOST_ROOT` absent, montage non ro, non-admin OIDC | [§3](#3-compose-incomplet-ou-source-generated) |
+| Agent hors ligne | logs agent, WSS, URL/token | URL Guard, jeton, réseau, agent arrêté | [§4](#4-agent-hors-ligne) |
+| Proxmox indisponible | état agent, API PVE, token | WSS, URL/token PVE, TLS, permissions | [§5](#5-proxmox-indisponible) |
+| SSH refusé | empreinte de clé, `authorized_keys` | changement de clé hôte, clé absente, réseau | [§6](#6-ssh-refusé) |
+| OIDC/SSO en échec | logs, callback, issuer | redirect URI, secret, scope `groups`, grant types | [§7](#7-oidcsso-en-échec) |
+| HTTPS/Cloudflare en échec | tunnel, DNS, NPM, WebSocket | ingress, DNS, timeouts, Access | [§8](#8-httpscloudflarewebsocket) |
+| IA indisponible | worker, `/models`, clé API | endpoint, clé, réseau, modèle | [§9](#9-ia-indisponible) |
+| `MASTER_KEY` ou données | logs, `.env`, `../data` | clé perdue/changée, permissions, disque | [§10](#10-master_key-données-et-sqlite) |
+
+---
+
+## 1. Interface inaccessible
+
+**Symptômes :** connexion refusée, 502/504 via le reverse proxy, page blanche.
+
+**Diagnostic :**
+
+```bash
+docker compose ps
+docker compose logs --tail 200 homelab-guard
+curl -v http://127.0.0.1:9015/api/health
+ss -ltnp | grep 9015
+```
+
+**Causes probables :**
+
+- conteneur arrêté ou en boucle de redémarrage ;
+- `MASTER_KEY` absent ou invalide ;
+- port 9015 déjà utilisé ;
+- mauvais fichier Compose (Docker vs Podman) ;
+- répertoire `../data` non accessible en écriture ;
+- reverse proxy qui ne joint pas `homelab-guard:9015` ou WebSocket désactivé.
+
+**Résolution :** corriger la cause dans les logs, puis
+`docker compose up -d` (ou `podman compose -f docker-compose-podman.yml up -d`).
+Voir [`INSTALLATION.md`](INSTALLATION.md).
+
+---
+
+## 2. Docker/Podman inaccessible
+
+**Symptômes :** Guard démarre mais aucun conteneur local n'apparaît ;
+« Cannot connect to the Docker daemon » ; erreur de socket.
+
+**Diagnostic :**
+
+```bash
+docker compose exec homelab-guard ls -l /var/run/docker.sock
+docker compose exec homelab-guard sh -c \
+  'curl -s --unix-socket /var/run/docker.sock http://d/v1.41/containers/json | head'
+```
+
+Podman rootless :
+
+```bash
+podman exec homelab-guard ls -l /var/run/docker.sock
+curl -s --unix-socket "$XDG_RUNTIME_DIR/podman/podman.sock" \
+  http://d/v1.41/containers/json | head
+```
+
+**Causes probables :**
+
+- socket non monté (mauvais fichier Compose) ;
+- Docker : `docker-compose-podman.yml` utilisé par erreur ;
+- Podman : `podman.socket` inactif, `XDG_RUNTIME_DIR` différent, permissions ;
+- GID du socket Docker non accessible à l'utilisateur du conteneur ;
+- `DOCKER_HOST` incorrect.
+
+**Résolution :** utiliser le bon fichier Compose, activer le socket Podman,
+vérifier les permissions du socket et le montage. Voir
+[`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md) et
+[`REQUIRED-SERVICES.md`](REQUIRED-SERVICES.md).
+
+---
+
+## 3. Compose incomplet ou source `generated`
+
+**Symptômes :** l'éditeur affiche « compose reconstruit », les secrets sont
+masqués, le `.env` réel n'est pas visible.
+
+**Diagnostic :**
+
+- vérifier `GUARD_HOST_ROOT` et le montage du répertoire des composes :
+  ```bash
+  docker inspect homelab-guard --format '{{json .Mounts}}'
+  ```
+- vérifier que le montage est bien `:ro` et pointe vers le bon chemin ;
+- vérifier que la session est **admin OIDC** (`files_allowed: true`).
+
+**Causes probables :**
+
+- répertoire des composes non monté ;
+- `GUARD_HOST_ROOT` absent ou incorrect ;
+- montage en écriture au lieu de lecture seule ;
+- utilisateur non admin OIDC, ou instance sans OIDC.
+
+**Résolution :** corriger le montage ou se connecter en admin. Voir
+[`COMPOSE-FILES.md`](COMPOSE-FILES.md) et [`OIDC.md`](OIDC.md).
+
+---
+
+## 4. Agent hors ligne
+
+**Symptômes :** pastille orange, agent absent du sélecteur, `online: false`.
+
+**Diagnostic :**
+
+- Docker agent : `docker ps --filter name=homelab-guard-agent` et
+  `docker logs --tail 100 homelab-guard-agent`.
+- Agent Proxmox : `systemctl status homelab-guard-agent` et
+  `journalctl -u homelab-guard-agent -f`.
+- Depuis la machine de l'agent :
+  ```bash
+  curl -fsS http://<serveur-guard>:9015/api/health
+  ```
+- Vérifier l'URL Guard, le jeton `hlg_...`, le port 9015, le pare-feu et le WSS.
+
+**Causes probables :** URL Guard incorrecte, jeton expiré/révoqué, agent arrêté,
+port 9015 non joignable depuis l'agent, proxy qui ne laisse pas passer le WSS.
+
+**Résolution :** recréer la connexion/le jeton si nécessaire, corriger le réseau,
+redémarrer l'agent. Voir [`NODES.md`](NODES.md) et
+[`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
+
+---
+
+## 5. Proxmox indisponible
+
+**Symptômes :** le cluster est listé mais le bouton **Tester** échoue ; VM/LXC
+non remontés.
+
+**Diagnostic :**
+
+```bash
+systemctl status homelab-guard-agent
+journalctl -u homelab-guard-agent -f
+pveversion
+curl -k https://<pve>:8006/api2/json/version
+```
+
+Vérifier le Token ID, les permissions du token, l'URL `GUARD_PROXMOX_URL`, le
+TLS (`GUARD_PROXMOX_INSECURE_TLS`) et l'état de l'agent dans Guard.
+
+**Causes probables :** agent hors ligne, URL/port 8006 incorrects, token sans
+droits, certificat auto-signé sans option TLS, WSS bloqué.
+
+**Résolution :** corriger l'agent, le token ou le TLS. Voir
+[`PROXMOX-AGENT.md`](PROXMOX-AGENT.md).
+
+---
+
+## 6. SSH refusé
+
+**Symptômes :** `[SSH error]`, `host key mismatch`, `unable to authenticate`.
+
+**Diagnostic :**
+
+- lire le message du terminal : l'empreinte attendue et l'empreinte reçue y
+  figurent ;
+- vérifier la clé publique du bastion dans `~/.ssh/authorized_keys` de
+  l'utilisateur cible ;
+- tester le port 22 depuis Guard : `nc -vz <hôte> 22` ;
+- vérifier que l'hôte n'a pas été réinstallé ou que sa clé d'hôte n'a pas
+  changé.
+
+**Causes probables :** clé d'hôte changée, clé publique absente, mauvais
+utilisateur/port, réseau, ou hôte réinstallé.
+
+**Résolution :** vérifier l'empreinte hors bande, puis **Réglages → SSH →
+Oublier la clé** si le changement est légitime ; sinon ne pas faire confiance.
+Voir [`SSH-BASTION.md`](SSH-BASTION.md).
+
+---
+
+## 7. OIDC/SSO en échec
+
+**Symptômes :** boucle de connexion, `redirect_uri` invalide, 403, `invalid
+grant_type`, retour à la page de connexion.
+
+**Diagnostic :**
+
+- logs Guard : `docker compose logs -f homelab-guard` ;
+- vérifier `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` ;
+- vérifier que `OIDC_REDIRECT_URL` correspond exactement au callback déclaré
+  dans l'IdP ;
+- vérifier le scope `groups` et les groupes `homelab_guard_admin` /
+  `homelab_guard_user` ;
+- vérifier les **grant types** Authorization Code (+ Refresh Token) ;
+- vérifier l'heure/TLS et l'accessibilité de l'issuer depuis Guard.
+
+**Résolution :** corriger la configuration OIDC puis redémarrer le conteneur.
+Voir [`OIDC.md`](OIDC.md).
+
+---
+
+## 8. HTTPS/Cloudflare/WebSocket
+
+**Symptômes :** 502/504, page qui charge, terminal qui se déconnecte, tunnel
+Cloudflare qui ne répond pas.
+
+**Diagnostic :**
+
+- tester l'upstream NPM `homelab-guard:9015` ;
+- vérifier l'ingress du tunnel Cloudflare et le DNS ;
+- vérifier que les WebSockets `/ws/` et `/ws/ssh/` sont autorisés et que les
+  timeouts sont assez longs ;
+- tester en direct sur le LAN avant de tester via Cloudflare.
+
+**Résolution :** corriger le tunnel, le DNS, le proxy ou les WebSockets. Voir
+[`CLOUDFLARE.md`](CLOUDFLARE.md) et [`SECURITY.md`](SECURITY.md).
+
+---
+
+## 9. IA indisponible
+
+**Symptômes :** worker hors ligne, « models endpoint returned HTTP … », aucun
+modèle dans les réglages, génération en échec.
+
+**Diagnostic :**
+
+- vérifier l'état du worker dans **Réglages → IA** ;
+- tester l'endpoint depuis Guard :
+  ```bash
+  curl -fsS http://<endpoint>/models
+  ```
+- vérifier la clé API, l'URL de base, le chemin `/models` et le modèle ;
+- pour Ollama/LiteLLM local, vérifier l'adresse vue depuis le conteneur
+  (`host.docker.internal` pour Docker, `host.containers.internal` pour Podman) ;
+- vérifier que le modèle sélectionné existe dans la liste.
+
+**Résolution :** corriger l'endpoint ou la clé, puis **Récupérer les modèles**
+et sélectionner le modèle avec le filtre. Voir [`AI.md`](AI.md).
+
+---
+
+## 10. `MASTER_KEY`, données et SQLite
+
+**Symptômes :** secrets illisibles, `database is locked`, erreurs d'écriture,
+restauration incomplète.
+
+**Diagnostic :**
+
+- vérifier que `MASTER_KEY` est présent dans `.env` et n'a pas changé ;
+- vérifier les permissions de `../data` :
+  ```bash
+  ls -ln ../data
+  docker compose exec homelab-guard id
+  ```
+- vérifier l'espace disque : `df -h` ;
+- consulter les logs et les fichiers `*.db-wal` / `*.db-shm`.
+
+**Causes probables :** clé perdue/changée, répertoire non inscriptible (uid
+10001 pour Docker), disque plein, sauvegarde restaurée sans la bonne clé.
+
+**Résolution :** restaurer la sauvegarde et la `MASTER_KEY` d'origine ; corriger
+les permissions ; libérer de l'espace. Voir
+[`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) et [`SECURITY.md`](SECURITY.md).
+
+---
+
+## Signaler un problème
+
+Pour un rapport utile, joindre :
+
+- version de Guard (`/api/version`), mode d'installation (Docker/Podman) ;
+- versions `docker version` ou `podman version`, OS et architecture ;
+- logs Guard et, le cas échéant, logs de l'agent ;
+- symptôme, heure et étapes de reproduction ;
+- résultat de [`COMPATIBILITY.md`](COMPATIBILITY.md) pour votre environnement.

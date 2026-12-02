@@ -1,3 +1,24 @@
+## Déploiement (2026-12-02) — Compose Docker natif
+
+- `deploy/docker-compose.yml` monte désormais `/var/run/docker.sock` et ne
+  contient plus les options Podman (`userns_mode`, `label=disable`, socket
+  rootless). Le fichier `deploy/docker-compose-podman.yml` reste la variante
+  rootless dédiée.
+- Le Quickstart du README utilise le fichier Docker par défaut et documente la
+  variante Podman.
+
+## Documentation (2026-12-02) — Adoption : installation, dépannage, compatibilité
+
+- **`docs/INSTALLATION.md`** : prérequis, différences Docker/Podman, trois
+  niveaux (minimal, sécurisé, complet), `MASTER_KEY`, port et réseau, première
+  connexion, OIDC, premier nœud, vérification, mise à jour et désinstallation.
+- **`docs/TROUBLESHOOTING.md`** : dépannage centralisé avec tableau
+  symptôme/diagnostic/cause/résolution et liens vers les documents détaillés.
+- **`docs/COMPATIBILITY.md`** : matrice des versions testées, supportées et non
+  testées (moteurs, OS, architectures, agents, navigateurs).
+- README : Quickstart enrichi et liens Documentation ; `REQUIRED-SERVICES.md`
+  renvoie vers le parcours d'installation et le dépannage.
+
 ## Documentation (2026-12-02) — Installation de l'agent Proxmox
 
 - `PROXMOX-AGENT.md` : avertissements sur `curl | sh`, secrets en arguments /

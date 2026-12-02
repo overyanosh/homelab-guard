@@ -1,0 +1,74 @@
+# Matrice de compatibilité
+
+Cette matrice distingue trois états :
+
+| État | Signification |
+|---|---|
+| **Testé** | Validé sur une machine ou une CI réelle, avec la version indiquée. |
+| **Supporté** | Fait partie du périmètre annoncé, mais pas nécessairement revalidé récemment. |
+| **Non testé** | Aucune garantie ; peut fonctionner, mais n'est pas un engagement de support. |
+
+Une compatibilité **supportée** n'est pas une validation. Une version **testée**
+n'est pas une garantie pour toutes les configurations.
+
+**Version de Guard de référence :** `0.9.65`  
+**Dernière mise à jour :** `2026-12-02`
+
+## Matrice
+
+| Composant | Version / portée | Statut | Notes |
+|---|---|---|---|
+| **Homelab Guard** | `0.9.65` | **Testé** | Serveur du lab. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
+| **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard (NAS). |
+| **Docker Engine** | `29.10.1` (API 1.57) | **Testé** | Hôte agent Docker (Ubuntu 24.04.5). |
+| **Docker Engine** | versions antérieures | **Non testé** | Aucune garantie sur les anciennes API. |
+| **Docker Compose** | `v5.3.1` (plugin v2) | **Testé** | Fichier `deploy/docker-compose.yml`. |
+| **Podman** | `5.x` — rootless et rootful | **Supporté** | Build image testé avec `5.8.9` ; runtime non revalidé dans ce lab. Guide : [`README-PODMAN`](../deploy/README-PODMAN.md). |
+| **Docker Swarm** | Détection et opérations de base | **Supporté** | Aucun Swarm actif dans le lab au moment de la rédaction ; stacks Swarm avancées non testées. |
+| **Proxmox VE** | API `8006`, agent `≥ 0.9.51` | **Supporté** | Nœud Proxmox hors ligne au moment de la rédaction ; à revalider. Voir [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md). |
+| **Ubuntu** | `24.04.5 LTS` | **Testé** | Hôte agent Docker (Dockerbay). |
+| **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce lab (nœud hors ligne). |
+| **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du lab. |
+| **Architecture** | `amd64` | **Testé** | Serveur et agent. |
+| **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-arch ; runtime non testé. |
+| **Agent Docker** | même version que le serveur (`0.9.65`) | **Testé** | Agent Dockerbay en ligne. |
+| **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la roadmap, phase 1. |
+| **Agent Proxmox** | `≥ 0.9.51` | **Supporté** | Compatibilité documentée ; non testé dans ce lab actuellement. |
+| **Authentik / OIDC** | `2026.8.7` | **Testé** | SSO et groupes admin/user du lab. Voir [`OIDC.md`](OIDC.md). |
+| **Firefox** | `160` | **Testé** | Navigateur du lab. |
+| **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce lab. |
+| **Navigateurs anciens** | — | **Non testé** | Aucun support annoncé. |
+
+## Explicitement hors périmètre ou non testé
+
+- Docker Desktop (macOS/Windows), WSL2 et hôtes Windows/macOS.
+- Docker Engine très anciens et API non compatibles.
+- Podman antérieur à la version 5.
+- Proxmox VE antérieur à la version 7.
+- Exécution `arm64` en production (images construites, runtime non validé).
+- Fonctionnalités Swarm avancées (stacks, services distribués).
+- Navigateurs anciens ou sans support des WebSockets modernes.
+
+## Mettre à jour cette matrice
+
+À chaque release ou validation :
+
+1. noter la version exacte de Guard, du moteur, de l'OS et de l'architecture ;
+2. joindre la preuve utilisée (CI, hôte du lab, issue/PR) ;
+3. passer le statut de **Supporté** à **Testé** uniquement après une validation
+   réelle ;
+4. ajouter une ligne **Non testé** lorsqu'une version sort du périmètre.
+
+Commandes utiles pour renseigner un rapport :
+
+```bash
+docker version --format 'engine={{.Server.Version}} api={{.Server.APIVersion}}'
+docker compose version
+podman --version
+pveversion
+uname -srm
+cat /etc/os-release
+```
+
+Pour un problème, joindre ces informations et suivre
+[`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
