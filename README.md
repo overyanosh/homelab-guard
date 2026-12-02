@@ -13,7 +13,7 @@
 * **🛡 Critical Service Guard**: User-defined critical types (DNS, auth, proxy, tunnel…) detected by image/name. Protected containers require explicit confirmation and never update automatically; `guard.critical` labels are injected into composes.
 * **🌍 Bilingual UI (FR / EN)**: Built-in language switcher, browser-language detection, and persisted preference.
 * **🌗 Day / Night / System themes**: Sidebar and login-page switcher, persisted preference, system mode follows the OS.
-* **🤖 Autonomous AI Ops Agent**: Multi-endpoint OpenAI-compatible console and Compose generator (local **Ollama / LiteLLM**, OpenRouter, Open WebUI, OpenAI), with Guard management tools, mandatory approval for write actions, model discovery, and isolated non-regression tests before promoting container updates.
+* **🤖 Autonomous AI Ops Agent**: Multi-endpoint OpenAI-compatible console and Compose generator (local **Ollama / LiteLLM**, OpenRouter, Open WebUI, OpenAI), with Guard management tools, mandatory approval for write actions, model discovery, searchable/sorted model picker, and isolated non-regression tests before promoting container updates.
 
 ## 📚 Documentation
 

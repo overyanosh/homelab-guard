@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   Plus,
@@ -18,6 +18,7 @@ import {
   Download,
   X,
   Pencil,
+  Search,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -1605,6 +1606,99 @@ function aiDraftFromEndpoint(endpoint: AiEndpoint): AiDraft {
   };
 }
 
+/**
+ * Searchable, alphabetically sorted model picker. OpenRouter exposes hundreds
+ * of models, so a native select/datalist is unusable; this keeps the selected
+ * value editable while making the list filterable.
+ */
+function ModelPicker({
+  models,
+  value,
+  onChange,
+}: {
+  models: string[];
+  value: string;
+  onChange: (model: string) => void;
+}) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState('');
+
+  const sorted = useMemo(
+    () => [...models].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })),
+    [models]
+  );
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return sorted;
+    return sorted.filter((model) => model.toLowerCase().includes(needle));
+  }, [sorted, query]);
+  const visible = filtered.slice(0, 200);
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-lg border border-line bg-app">
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+        <Search className="h-3.5 w-3.5 shrink-0 text-faint" aria-hidden="true" />
+        <input
+          className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder-faint focus:outline-none"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('Filtrer les modèles (A→Z)…', 'Filter models (A→Z)…')}
+          aria-label={t('Filtrer les modèles', 'Filter models')}
+        />
+        <span className="shrink-0 font-mono text-[10px] text-faint">
+          {filtered.length}/{models.length}
+        </span>
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="shrink-0 text-faint transition-colors hover:text-ink"
+            aria-label={t('Effacer le filtre', 'Clear filter')}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="max-h-56 overflow-y-auto p-1">
+        {visible.length === 0 ? (
+          <p className="px-2 py-3 text-center text-[11px] text-faint">
+            {t('Aucun modèle ne correspond au filtre.', 'No model matches the filter.')}
+          </p>
+        ) : (
+          visible.map((model) => {
+            const selected = model === value;
+            return (
+              <button
+                key={model}
+                type="button"
+                onClick={() => onChange(model)}
+                className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-[11px] transition-colors ${
+                  selected
+                    ? 'bg-orange-500/15 text-orange-400'
+                    : 'text-ink-soft hover:bg-control hover:text-ink'
+                }`}
+                title={model}
+              >
+                {selected ? <Check className="h-3 w-3 shrink-0" /> : <span className="w-3 shrink-0" />}
+                <span className="truncate">{model}</span>
+              </button>
+            );
+          })
+        )}
+        {filtered.length > visible.length && (
+          <p className="px-2 py-2 text-center text-[10px] text-faint">
+            {t(
+              `${filtered.length - visible.length} autre(s) — affinez le filtre.`,
+              `${filtered.length - visible.length} more — refine the filter.`
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
   const [config, setConfig] = useState<AiConfigResponse | null>(null);
   const [drafts, setDrafts] = useState<AiDraft[]>([]);
@@ -1934,16 +2028,10 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
                       <label className={labelCls}>{t('Modèle par défaut', 'Default model')}</label>
                       <input
                         className={inputCls}
-                        list={`ai-models-${index}`}
                         value={draft.default_model}
                         onChange={(e) => updateDraft(index, { default_model: e.target.value })}
                         placeholder="qwen2.5-coder:14b"
                       />
-                      <datalist id={`ai-models-${index}`}>
-                        {(draft.models ?? []).map((model) => (
-                          <option key={model} value={model} />
-                        ))}
-                      </datalist>
                     </div>
                     <div className="md:col-span-2">
                       <label className={labelCls}>API Key</label>
@@ -1958,21 +2046,11 @@ export function AiSettings({ isAdmin = true }: { isAdmin?: boolean }) {
                   </div>
 
                   {(draft.models?.length ?? 0) > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {draft.models!.slice(0, 24).map((model) => (
-                        <button
-                          key={model}
-                          type="button"
-                          onClick={() => updateDraft(index, { default_model: model })}
-                          className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-soft hover:border-orange-500/50 hover:text-orange-300"
-                        >
-                          {model}
-                        </button>
-                      ))}
-                      {draft.models!.length > 24 && (
-                        <span className="text-[10px] text-faint">+{draft.models!.length - 24}</span>
-                      )}
-                    </div>
+                    <ModelPicker
+                      models={draft.models ?? []}
+                      value={draft.default_model}
+                      onChange={(model) => updateDraft(index, { default_model: model })}
+                    />
                   )}
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">

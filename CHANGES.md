@@ -1,3 +1,12 @@
+## Version 0.9.65 (2026-12-02) — Recherche et tri des modèles IA
+
+- Dans Réglages → IA, le sélecteur de modèle par défaut devient une liste
+  **filtrable et triée A→Z** : recherche instantanée, compteur filtrés/total et
+  liste scrollable.
+- Indispensable pour **OpenRouter** et ses 450+ modèles. Le champ « Modèle par
+  défaut » reste éditable pour saisir un identifiant personnalisé.
+- Documentation : `docs/AI.md` et README.
+
 ## Version 0.9.64 (2026-12-02) — Vérification TOFU des clés d'hôte SSH
 
 - Le bastion SSH n'utilise plus `ssh.InsecureIgnoreHostKey`.

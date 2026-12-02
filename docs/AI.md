@@ -12,6 +12,8 @@ Dans **Réglages → Agent IA & Ops** :
 - choisir un nom, une URL de base, un chemin de modèles et un modèle par défaut ;
 - stocker une clé API chiffrée par endpoint ;
 - récupérer la liste des modèles disponibles ;
+- filtrer et trier (A→Z) la liste des modèles — utile pour OpenRouter et ses
+  450+ modèles ;
 - définir l'endpoint et le modèle par défaut ;
 - activer, désactiver ou supprimer un endpoint.
 
@@ -33,6 +35,11 @@ ensuite les générations vers `<base_url>/chat/completions`.
 
 Le bouton **Récupérer les modèles** appelle `<base_url><models_path>` avec la
 clé API de l'endpoint. La liste est mise en cache et proposée dans l'onglet IA.
+
+Dans les réglages, la liste des modèles est **triée alphabétiquement** et
+dispose d'un **champ de recherche instantané** (compteur filtrés/total, liste
+scrollable). Le champ « Modèle par défaut » reste éditable pour saisir un
+identifiant absent de la liste.
 
 ## Onglet Agent IA Ops
 
