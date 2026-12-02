@@ -202,6 +202,197 @@ Cinq capacités sont développées progressivement :
 
 ---
 
+## 3. Stratégie technique — consolider avant d'élargir
+
+C'est probablement la décision la plus importante pour la pérennité du projet.
+
+Il ne s'agit pas d'une refonte complète : l'architecture **Go + React + agents
+distants** est une base cohérente. Cinq chantiers structurent la consolidation.
+
+### A. Un cœur métier indépendant des technologies
+
+Organisation logique cible :
+
+```text
+homelab-guard/
+├── backend/
+│   ├── core/
+│   │   ├── infrastructure/
+│   │   ├── services/
+│   │   ├── policies/
+│   │   ├── events/
+│   │   └── audit/
+│   ├── adapters/
+│   │   ├── docker/
+│   │   ├── podman/
+│   │   ├── proxmox/
+│   │   ├── ssh/
+│   │   └── integrations/
+│   ├── modules/
+│   │   ├── administration/
+│   │   ├── monitoring/
+│   │   ├── security/
+│   │   ├── backup/
+│   │   └── ai/
+│   └── api/
+├── agent/
+├── frontend/
+├── docs/
+├── deploy/
+├── tests/
+└── .github/
+```
+
+Cette arborescence est une **cible**, pas une réorganisation à imposer
+immédiatement. Elle sépare :
+
+- les règles métier ;
+- les technologies prises en charge ;
+- les modules fonctionnels ;
+- les interfaces utilisateurs.
+
+Bénéfice : un contributeur qui développe l'intégration Incus ne devrait pas avoir
+à comprendre tout le fonctionnement de l'agent IA.
+
+### B. Formaliser les contrats des agents
+
+Le protocole agent est une **API publique interne au projet**. Il doit garantir :
+
+- la compatibilité entre versions ;
+- la négociation des capacités ;
+- l'authentification individuelle ;
+- la révocation ;
+- la rotation des certificats ;
+- la détection des agents obsolètes ;
+- la mise à jour contrôlée.
+
+Versionner explicitement le protocole et documenter chaque message.
+
+### C. Définir un moteur de politiques commun
+
+Composant transversal pour toutes les opérations sensibles :
+
+| Opération | Règle |
+|---|---|
+| Lire les métriques | Autorisation lecture |
+| Lire les logs | Autorisation lecture |
+| Redémarrer un service | Permission opérateur |
+| Modifier Compose | Approbation |
+| Supprimer une VM | Approbation renforcée |
+| Modifier les règles réseau | Approbation renforcée |
+| Action IA | Même contrôle que l'action humaine |
+
+Gérer aussi les opérations irréversibles, les délais d'approbation et les
+conflits entre actions simultanées.
+
+### D. Événementiel plutôt que polling généralisé
+
+Pour la supervision et les agents, privilégier progressivement une architecture
+événementielle :
+
+1. Un agent signale une modification d'état.
+2. Le serveur enregistre l'événement.
+3. Les modules concernés sont notifiés.
+4. Le moteur de supervision actualise les informations.
+5. Le moteur d'alertes évalue les conditions.
+
+Cela évite de multiplier les interrogations inutiles et permet de corréler les
+événements. Conserver le polling pour les systèmes qui ne proposent pas
+d'événements fiables.
+
+### E. Tester les scénarios de panne
+
+Au-delà des tests unitaires, couvrir les scénarios suivants :
+
+- serveur Guard indisponible ;
+- agent déconnecté pendant une opération ;
+- NAS inaccessible ;
+- base SQLite indisponible ;
+- fournisseur IA indisponible ;
+- nouvelle image Docker défectueuse ;
+- mise à jour interrompue ;
+- perte de la clé de chiffrement ;
+- restauration après corruption.
+
+C'est indispensable pour un outil qui administre des infrastructures réelles.
+
+---
+
+## 4. Construire une véritable communauté Open Source
+
+Un projet Open Source ne devient pas communautaire simplement parce que son code
+est public. Il faut permettre aux autres de comprendre, utiliser, tester,
+proposer et maintenir le logiciel.
+
+### A. Gouvernance
+
+Documents à formaliser progressivement :
+
+| Document | Fonction |
+|---|---|
+| `CONTRIBUTING.md` | Comment contribuer |
+| `CODE_OF_CONDUCT.md` | Règles communautaires |
+| `GOVERNANCE.md` | Organisation et décisions |
+| `MAINTAINERS.md` | Responsabilités |
+| `ROADMAP.md` | Direction du projet |
+| `RELEASE.md` | Processus de publication |
+| `SECURITY.md` | Signalement des vulnérabilités |
+| `ARCHITECTURE.md` | Architecture générale |
+
+La licence **Apache 2.0** déjà annoncée est un bon choix pour faciliter les
+contributions et les réutilisations.
+
+Prévoir une politique **DCO ou CLA**, avec une préférence initiale pour le
+**DCO**, plus léger à administrer.
+
+Ces pratiques rejoignent les recommandations de l'**OpenSSF Best Practices
+Working Group**.
+
+### B. Une organisation de contribution progressive
+
+| Niveau | Rôle |
+|---|---|
+| **Utilisateur** | Teste le logiciel, rapporte les bugs et propose des fonctionnalités. |
+| **Contributor** | Corrige des bugs, améliore la documentation et ajoute des tests. |
+| **Maintainer** | Examine les PR, valide les évolutions et accompagne les contributeurs. |
+| **Core Maintainer** | Décide des orientations architecturales et des versions majeures. |
+
+Éviter de tout centraliser durablement sur une seule personne. L'objectif est de
+faire émerger des **mainteneurs spécialisés** : Docker, Proxmox, sécurité,
+frontend, documentation.
+
+### C. Une organisation GitHub orientée communauté
+
+- **Discussions** pour les idées et les questions générales ;
+- **Issues** pour les bugs et les fonctionnalités ;
+- **Pull Requests** pour les contributions ;
+- **Projects** pour la feuille de route ;
+- **Security Advisories** pour les vulnérabilités.
+
+Prévoir des templates d'issues bien conçus et les labels suivants :
+
+`good-first-issue`, `help-wanted`, `security`, `architecture`, `documentation`,
+`monitoring`, `ai`, `breaking-change`.
+
+Cela permet aux nouveaux contributeurs de trouver rapidement où intervenir.
+
+### D. Une politique de versions claire
+
+| Version | Signification |
+|---|---|
+| **0.x** | Développement et changements encore importants |
+| **1.0** | Première version stable et contractuelle |
+| **1.x** | Ajouts compatibles |
+| **2.0** | Changements incompatibles annoncés |
+
+Cadence de publication réaliste : une version stable toutes les **6 à 8
+semaines**, avec des correctifs de sécurité dès que nécessaire.
+
+Chaque release doit disposer de **notes de version**, d'une **procédure de mise à
+jour** et d'une **procédure de retour arrière**.
+
+---
+
 ## Ce que Guard ne cherche pas à être
 
 - Le meilleur outil isolé de chaque catégorie.

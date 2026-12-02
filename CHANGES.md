@@ -3,6 +3,10 @@
 - **`docs/STRATEGY.md`** : positionnement, six principes fondateurs, quatre
   piliers (Administration, Supervision, Sécurité, Intelligence), architecture à
   adaptateurs et architecture IA indépendante des modèles.
+- **Stratégie technique** : cœur/adaptateurs, contrats agents, moteur de
+  politiques, événementiel et tests de scénarios de panne.
+- **Communauté** : gouvernance, niveaux de contribution, organisation GitHub et
+  politique de versions.
 - Liens ajoutés dans le README et la roadmap.
 
 ## Documentation (2026-12-02) — Roadmap 2026-2027

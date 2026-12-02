@@ -38,7 +38,7 @@
 | **Sauvegarde / restauration** : base Guard, volumes, `MASTER_KEY`, procédure complète | [`docs/BACKUP-RESTORE.md`](docs/BACKUP-RESTORE.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | **Roadmap** : phases, versions cibles et objectifs (décembre 2026 → décembre 2027) | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
-| **Stratégie Open Source** : positionnement, six principes, quatre piliers et architecture IA | [`docs/STRATEGY.md`](docs/STRATEGY.md) |
+| **Stratégie Open Source** : principes, piliers, architecture technique, protocole agent, politiques et gouvernance | [`docs/STRATEGY.md`](docs/STRATEGY.md) |
 | Déploiement distant (SSH + Docker), agents | [`docs/REMOTE-DEPLOY.md`](docs/REMOTE-DEPLOY.md) |
 | Labels `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
 | Design system (Industrial Vigilance) et thèmes jour/nuit/système | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
