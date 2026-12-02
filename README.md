@@ -57,7 +57,7 @@
 | **OIDC et rôles** : groupes admin/user, configuration Authentik, **mode sans OIDC** | [`docs/OIDC.md`](docs/OIDC.md) |
 | **Bastion SSH** : architecture, accès hors LAN, clé publique admin | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |
 | **Nœuds et agents** : vue consolidée, pastilles, renommage, bascule en agent | [`docs/NODES.md`](docs/NODES.md) |
-| **Proxmox via agent** : binaire + service systemd sur le nœud Proxmox, sans port entrant | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |
+| **Proxmox via agent** : binaire + service systemd, installation vérifiée et secrets hors argv | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |
 | **Cloudflare / WARP** : publications NPM → tunnel, access lists et profils WARP | [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md) |
 | **Tailscale** : VPN de secours multi-nœuds (NAS + node-b), appareils, routes et clés | [`docs/TAILSCALE.md`](docs/TAILSCALE.md) |
 | **Mises à jour d’images** : vérification quotidienne, tags, digests et colonne Mise à jour | [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md) |

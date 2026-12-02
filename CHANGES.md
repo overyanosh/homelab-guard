@@ -1,3 +1,14 @@
+## Documentation (2026-12-02) — Installation de l'agent Proxmox
+
+- `PROXMOX-AGENT.md` : avertissements sur `curl | sh`, secrets en arguments /
+  historique / `ps`, et confiance dans le serveur Guard qui sert à la fois le
+  binaire et son SHA-256.
+- Méthode recommandée : téléchargement et vérification avant installation,
+  secrets lus silencieusement (`read -s`) et écrits dans `agent.env`, unité
+  systemd manuelle ; procédures de mise à jour et de désinstallation locales.
+- Recommandations de signature/provenance (cosign, minisign, GPG, SLSA) et
+  limites actuelles du SHA-256 same-origin.
+
 ## Documentation (2026-12-02) — Mode sans OIDC explicite
 
 - README : section d'avertissement **« Mode sans OIDC »** et tableau

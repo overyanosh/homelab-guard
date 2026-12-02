@@ -21,7 +21,8 @@ Proxmox VE n'inclut ni Docker ni Podman. L'onglet Proxmox installe donc un
 **binaire autonome** et un **service systemd** directement sur le nœud Proxmox :
 
 - binaire statique `linux/amd64` ou `linux/arm64`, téléchargé depuis Guard ;
-- vérification SHA-256 ;
+- vérification SHA-256 (voir
+  [Vérification de la provenance](#vérification-de-la-provenance)) ;
 - utilisateur système `homelab-guard` ;
 - fichier d'environnement `/etc/homelab-guard/agent.env` ;
 - unité `homelab-guard-agent.service`.
@@ -32,7 +33,9 @@ Aucun runtime de conteneur n'est nécessaire.
 
 - **Le secret Proxmox n'est jamais transmis à Guard.** Il est saisi dans le
   navigateur et intégré directement à la commande d'installation ; Guard ne le
-  reçoit ni ne le stocke.
+  reçoit ni ne le stocke. Dans la méthode rapide, il est ensuite présent dans la
+  commande (historique, `ps`) jusqu'à son exécution ; la méthode recommandée le
+  lit silencieusement et ne le met jamais dans `argv`.
 - Guard envoie à l'agent la méthode, le chemin, les en-têtes et le corps de la
   requête. L'agent **injecte lui-même** l'en-tête
   `Authorization: PVEAPIToken=<token_id>=<secret>`.
@@ -63,7 +66,22 @@ Dans **Réglages → Proxmox VE**, renseigner :
 5. éventuellement **Ignorer la vérification TLS** pour un certificat auto-signé.
 
 Cliquer sur **Enregistrer la connexion**. Guard crée un agent dédié
-(`kind=proxmox`) et affiche **une seule fois** la commande d'installation :
+(`kind=proxmox`) et affiche **une seule fois** une commande d'installation.
+
+### Méthode rapide — pratique, mais à éviter en production exposée
+
+> [!WARNING]
+> **`curl | sh` exécute en root du code servi par Guard.**
+>
+> - Le jeton d'enrôlement et le Token Secret Proxmox sont passés **en
+>   arguments** : ils peuvent apparaître dans l'historique du shell, dans `ps`
+>   et dans les journaux de session.
+> - Le script, le binaire et son SHA-256 sont servis par le **même** serveur
+>   Guard : un Guard compromis peut fournir un binaire malveillant et une
+>   empreinte correspondante.
+>
+> Pour un nœud exposé ou un contexte de production, utiliser la section
+> **Méthode recommandée** ci-dessous.
 
 ```sh
 curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' | sh -s -- \
@@ -89,6 +107,153 @@ L'agent apparaît ensuite en ligne dans le tableau des connexions Guard.
 > Le jeton d'enrôlement et le Token Secret ne sont plus affichés après
 > rechargement de la page. En cas de perte, supprimer la connexion et la
 > recréer : un nouvel agent et un nouveau jeton seront générés.
+
+### Si vous utilisez quand même la méthode rapide
+
+- Téléchargez le script dans un fichier et inspectez-le avant de l'exécuter :
+
+  ```sh
+  curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' -o /root/proxmox-agent.sh
+  less /root/proxmox-agent.sh
+  ```
+
+- Désactivez l'historique avant de coller la commande : `set +o history`.
+- Comparez si possible le script avec la version du dépôt au même tag.
+- En cas de doute, recréez la connexion Proxmox et le token Proxmox après
+  l'installation, puis réinstallez avec les nouveaux secrets.
+
+Ces précautions réduisent l'exposition, mais **ne suppriment pas** le secret de
+`argv` pendant l'exécution. Utilisez la méthode suivante pour l'éviter.
+
+### Méthode recommandée : binaire vérifié et secrets hors argv
+
+Cette méthode n'utilise pas `curl | sh` et ne met **aucun secret dans les
+arguments de commande**. Elle télécharge le binaire, le vérifie, puis écrit
+`/etc/homelab-guard/agent.env` avec des valeurs lues silencieusement.
+
+> [!NOTE]
+> Le SHA-256 est servi par le même Guard que le binaire : il protège contre une
+> altération réseau ou un téléchargement partiel, **pas** contre un Guard
+> compromis. Si vous disposez d'une empreinte obtenue par un canal indépendant
+> (release signée, build local), utilisez-la à la place.
+
+Exécuter dans un shell **root** sur le nœud Proxmox :
+
+```bash
+set -eu
+set +o history
+
+BASE='https://guard.example.com'
+PVE_URL='https://pve.local:8006'
+PVE_TOKEN_ID='user@pve!guard'
+PVE_INSECURE_TLS='false'
+
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  *) echo "architecture non supportée"; exit 1 ;;
+esac
+
+TMP="$(mktemp -d)"
+curl -fsSL "$BASE/install/agent/$ARCH" -o "$TMP/homelab-guard-agent"
+curl -fsSL "$BASE/install/agent/$ARCH/sha256" -o "$TMP/agent.sha256"
+
+EXPECTED="$(awk 'NR==1 {print $1}' "$TMP/agent.sha256")"
+# Optionnel : empreinte obtenue hors Guard (release signée, build local)
+EXPECTED_OVERRIDE=''
+if [ -n "$EXPECTED_OVERRIDE" ]; then
+  EXPECTED="$EXPECTED_OVERRIDE"
+fi
+ACTUAL="$(sha256sum "$TMP/homelab-guard-agent" | awk '{print $1}')"
+[ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || {
+  echo "SHA-256 invalide"; exit 1
+}
+
+getent group homelab-guard >/dev/null || groupadd --system homelab-guard
+id homelab-guard >/dev/null 2>&1 || \
+  useradd --system --gid homelab-guard --no-create-home --shell /usr/sbin/nologin homelab-guard
+
+install -m 0755 "$TMP/homelab-guard-agent" /usr/local/bin/homelab-guard-agent
+install -d -m 0750 -o root -g homelab-guard /etc/homelab-guard
+
+read -r -s -p "Jeton d'enrôlement Guard : " ENROLL_TOKEN; echo
+read -r -s -p "Token Secret Proxmox : " PVE_SECRET; echo
+
+umask 027
+{
+  printf 'GUARD_SERVER_URL="%s"\n' "$BASE"
+  printf 'GUARD_ENROLL_TOKEN="%s"\n' "$ENROLL_TOKEN"
+  printf 'GUARD_PROXMOX_URL="%s"\n' "$PVE_URL"
+  printf 'GUARD_PROXMOX_TOKEN_ID="%s"\n' "$PVE_TOKEN_ID"
+  printf 'GUARD_PROXMOX_TOKEN_SECRET="%s"\n' "$PVE_SECRET"
+  printf 'GUARD_PROXMOX_INSECURE_TLS="%s"\n' "$PVE_INSECURE_TLS"
+} > /etc/homelab-guard/agent.env
+chown root:homelab-guard /etc/homelab-guard/agent.env
+chmod 0640 /etc/homelab-guard/agent.env
+unset ENROLL_TOKEN PVE_SECRET
+
+cat > /etc/systemd/system/homelab-guard-agent.service <<'UNIT'
+[Unit]
+Description=Homelab Guard Proxmox agent
+Documentation=https://github.com/overyanosh/homelab-guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=homelab-guard
+Group=homelab-guard
+EnvironmentFile=/etc/homelab-guard/agent.env
+ExecStart=/usr/local/bin/homelab-guard-agent
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+chmod 0644 /etc/systemd/system/homelab-guard-agent.service
+
+systemctl daemon-reload
+systemctl enable --now homelab-guard-agent
+systemctl status --no-pager homelab-guard-agent || true
+
+rm -rf "$TMP"
+set -o history
+```
+
+Notes :
+
+- Les jetons Guard (`hlg_...`) et Proxmox (UUID) ne contiennent normalement ni
+  espace ni guillemet. Si vos valeurs contiennent des caractères spéciaux,
+  échappez-les avant de les écrire dans `agent.env`.
+- Le bloc systemd est identique à celui de l'installateur ; si le script évolue,
+  le script fait foi.
+- Pour une assurance maximale, remplacez le téléchargement par un binaire
+  construit depuis un tag/commit vérifié du dépôt et comparez son SHA-256 à une
+  valeur publiée hors Guard.
+
+### Vérification de la provenance
+
+Le SHA-256 téléchargé depuis Guard est une vérification d'**intégrité**, pas une
+preuve d'**origine** : un Guard compromis peut servir le binaire et son empreinte.
+Pour un niveau de garantie supérieur :
+
+- comparer l'empreinte à une valeur obtenue par un canal indépendant ;
+- construire le binaire depuis un tag/commit vérifié du dépôt ;
+- à terme, publier des **signatures détachées** (cosign, minisign ou GPG) et des
+  **attestations de provenance** (SLSA), puis faire vérifier la signature par
+  l'installateur.
+
+En attendant, l'installation de l'agent fait confiance au serveur Guard : il doit
+être protégé (OIDC, réseau restreint, mises à jour). Voir le
+[README — Mode sans OIDC](../README.md) et [`SECURITY.md`](SECURITY.md).
 
 ## Métriques des VM et LXC
 
@@ -140,21 +305,32 @@ réduit la charge sur le WSS de l'agent et l'API Proxmox.
 - Logs de l'agent : `journalctl -u homelab-guard-agent -f`.
 - Redémarrer : `systemctl restart homelab-guard-agent`.
 - Supprimer la connexion dans Guard supprime l'agent côté Guard. Pour retirer
-  complètement le service du nœud Proxmox :
+  complètement le service du nœud Proxmox, exécutez en root :
 
 ```sh
-curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' \
-  | sh -s -- --uninstall
+systemctl disable --now homelab-guard-agent
+rm -f /etc/systemd/system/homelab-guard-agent.service
+rm -f /usr/local/bin/homelab-guard-agent
+rm -f /etc/homelab-guard/agent.env
+rmdir /etc/homelab-guard 2>/dev/null || true
+systemctl daemon-reload
 ```
+
+> Le script propose aussi `--uninstall` ; téléchargez-le et inspectez-le avant
+> de l'exécuter (voir la section « Méthode rapide »).
 
 ## Mettre à jour le binaire de l'agent
 
 L'installateur peut mettre à jour uniquement le binaire en conservant la
-configuration existante dans `/etc/homelab-guard/agent.env` :
+configuration existante dans `/etc/homelab-guard/agent.env`.
+
+> Même précaution que pour l'installation : téléchargez le script, inspectez-le,
+> puis exécutez-le localement. Évitez `curl | sh`.
 
 ```sh
-curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' \
-  | sh -s -- --upgrade
+curl -fsSL 'https://guard.example.com/install/proxmox-agent.sh' -o /root/proxmox-agent.sh
+less /root/proxmox-agent.sh
+sh /root/proxmox-agent.sh --upgrade
 ```
 
 Le service est redémarré automatiquement. Aucun jeton ni secret n'est à
