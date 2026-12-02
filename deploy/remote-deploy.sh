@@ -119,6 +119,11 @@ case "$MODE" in
         -e DOCKER_HOST=unix:///var/run/docker.sock \
         -e MASTER_KEY='$MASTER_KEY' \
         -e TZ=Europe/Paris \
+        --label homepage.group='Utilitaires' \
+        --label homepage.name='Homelab Guard' \
+        --label homepage.href='https://guard.lebas.me' \
+        --label homepage.description='Gestion et supervision du NAS (SSO)' \
+        --label homepage.icon='https://guard.lebas.me/logo-robot.png' \
         homelab-guard:remote >/dev/null"
     sleep 5
     remote 'docker ps --filter name=homelab-guard --format "{{.Names}} | {{.Status}} | {{.Ports}}"'

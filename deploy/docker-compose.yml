@@ -23,6 +23,11 @@ services:
       guard.test.timeout: "120s"
       guard.ai.context: "Console Homelab Guard : API/UI sur 9015 + worker IA sur 8001."
       guard.backup.pre-update: "false"
+      homepage.group: "Utilitaires"
+      homepage.name: "Homelab Guard"
+      homepage.href: "https://guard.lebas.me"
+      homepage.description: "Gestion et supervision du NAS (SSO)"
+      homepage.icon: "https://guard.lebas.me/logo-robot.png"
     environment:
       - TZ=Europe/Paris
       - MASTER_KEY=${MASTER_KEY}
