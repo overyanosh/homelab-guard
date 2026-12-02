@@ -60,6 +60,11 @@ Lorsque OIDC est activé, la console est réservée aux administrateurs
 (`homelab_guard_admin`). Sans OIDC, l'instance est ouverte et la console l'est
 aussi.
 
+Sans OIDC, **l'approbation des actions de l'agent n'est pas une
+authentification** : elle contrôle l'exécution, mais ne permet pas de savoir qui
+approuve. Voir le [README — Mode sans OIDC](../README.md) et
+[`OIDC.md`](OIDC.md).
+
 ## Actions réalisables par l'agent
 
 ### Lecture

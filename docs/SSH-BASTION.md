@@ -57,6 +57,9 @@ administrateur OIDC :
 Sans OIDC, il n'existe pas d'identité admin : l'endpoint répond `403` et le
 bouton n'est pas affiché.
 
+> Sans OIDC, l'interface elle-même n'est pas authentifiée : cette restriction
+> ne protège que l'endpoint. Voir le [README — Mode sans OIDC](../README.md).
+
 ## Vérification de la clé d'hôte (TOFU)
 
 Le bastion n'utilise plus `ssh.InsecureIgnoreHostKey`. La clé d'hôte du serveur

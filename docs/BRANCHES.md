@@ -83,6 +83,11 @@ workflow* (`workflow_dispatch`), toujours depuis leur branche respective.
 
 ## Authentification OIDC (optionnelle)
 
+> [!WARNING]
+> Sans OIDC, aucune authentification utilisateur n'est fournie : toute personne
+> pouvant atteindre l'interface peut administrer l'infrastructure. Voir le
+> [README — Mode sans OIDC](../README.md) et [`OIDC.md`](OIDC.md).
+
 Activée **uniquement** si `OIDC_ISSUER` et `OIDC_CLIENT_ID` sont fournis dans
 l'environnement du conteneur (compose). Sinon, aucune page de connexion n'est
 affichée et l'accès reste libre.

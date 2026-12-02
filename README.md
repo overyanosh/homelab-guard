@@ -8,6 +8,34 @@
 
 **Homelab Guard** is a unified, self-hosted control plane designed to manage your entire infrastructure from a single web interface—combining Docker/Swarm orchestration, Proxmox VE hypervisor control, a zero-trust Web SSH bastion, and an autonomous AI operations agent.
 
+## ⚠️ Mode sans OIDC
+
+> [!WARNING]
+> **Sans OIDC, Homelab Guard ne fournit aucune authentification utilisateur.**
+>
+> - Toute personne pouvant atteindre l'interface peut potentiellement
+>   administrer l'infrastructure (Docker/Podman, Proxmox, SSH, IA).
+> - Le contrôle d'approbation des actions IA est un garde-fou d'exécution,
+>   **pas** un mécanisme d'authentification.
+> - L'exposition directe sur Internet sans protection supplémentaire est
+>   **fortement déconseillée** (VPN, firewall, Cloudflare Access, reverse proxy
+>   authentifié).
+> - Le socket Docker (`/var/run/docker.sock`) donne un pouvoir **équivalent
+>   root** sur l'hôte : ne l'exposez jamais à une interface non authentifiée.
+>
+> OIDC est techniquement optionnel, mais **fortement recommandé** dès que
+> l'instance est partagée ou accessible hors d'un réseau de confiance. Voir
+> [`docs/OIDC.md`](docs/OIDC.md) et [`docs/SECURITY.md`](docs/SECURITY.md).
+
+### Authentification, RBAC et approbation
+
+| Couche | Rôle | Sans OIDC |
+|---|---|---|
+| **Authentification** | Vérifie l'identité | **Absente** : aucun login, aucune identité utilisateur. |
+| **RBAC** | Autorise selon le rôle | **Aucun rôle utilisateur effectif** ; seules quelques routes explicitement admin OIDC (fichiers compose/.env, réaffichage de clés, reset de clé d'hôte) sont refusées — ce n'est pas une authentification. |
+| **Approbation des opérations** | Valide une action sensible (IA, mise à jour, suppression) | **Contrôle de workflow** ; ne prouve pas l'identité de l'approbateur. |
+| **Exposition réseau** | Limite qui peut joindre l'interface | **À assurer hors Guard** (VPN, firewall, proxy authentifié). Une protection réseau ne remplace pas l'OIDC pour l'identité et le RBAC. |
+
 ## ✨ Core Features
 
 * **🐳 Containers (Docker / Podman / Swarm)**: Multi-host container lifecycle, stacks/compose editor, live logs, **interactive `exec` terminal** (local and remote agents), network/volume inspection, instant container search, and label-driven automated image updates.
@@ -26,7 +54,7 @@
 | **Services requis** : Docker, Authentik, NPM, Cloudflare/WARP, AdGuard, Tailscale, Proxmox, SSH, IA | [`docs/REQUIRED-SERVICES.md`](docs/REQUIRED-SERVICES.md) |
 | **Agent IA Ops** : console Guard, outils, approbations, endpoints OpenAI-compatibles et modèles | [`docs/AI.md`](docs/AI.md) |
 | **Compose, `.env` et données** : ordre de résolution, note de sécurité, bonnes pratiques | [`docs/COMPOSE-FILES.md`](docs/COMPOSE-FILES.md) |
-| **OIDC et rôles** : groupes admin/user, configuration Authentik | [`docs/OIDC.md`](docs/OIDC.md) |
+| **OIDC et rôles** : groupes admin/user, configuration Authentik, **mode sans OIDC** | [`docs/OIDC.md`](docs/OIDC.md) |
 | **Bastion SSH** : architecture, accès hors LAN, clé publique admin | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |
 | **Nœuds et agents** : vue consolidée, pastilles, renommage, bascule en agent | [`docs/NODES.md`](docs/NODES.md) |
 | **Proxmox via agent** : binaire + service systemd sur le nœud Proxmox, sans port entrant | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |

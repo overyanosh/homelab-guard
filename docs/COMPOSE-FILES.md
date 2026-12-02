@@ -199,6 +199,10 @@ volumes:
 - Exposer l'instance sur Internet sans OIDC alors qu'un répertoire de composes
   est monté.
 
+> Sans OIDC, l'interface n'est pas authentifiée : la lecture des fichiers est
+> désactivée, mais les autres opérations restent accessibles. Voir le
+> [README — Mode sans OIDC](../README.md) et [`OIDC.md`](OIDC.md).
+
 > Les composes et `.env` des stacks gérées par Guard sont stockés dans sa base
 > SQLite. Pour les sauvegarder et les restaurer, voir
 > [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md). Pour le durcissement général, voir

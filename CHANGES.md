@@ -1,3 +1,12 @@
+## Documentation (2026-12-02) — Mode sans OIDC explicite
+
+- README : section d'avertissement **« Mode sans OIDC »** et tableau
+  authentification / RBAC / approbation / exposition.
+- `OIDC.md` : avertissement en tête et section **0. Mode sans OIDC**.
+- `SECURITY.md`, `AI.md`, `COMPOSE-FILES.md`, `REQUIRED-SERVICES.md`,
+  `BRANCHES.md` et `SSH-BASTION.md` : clarifications et liens vers
+  l'avertissement.
+
 ## Documentation (2026-12-02) — Stratégie Open Source
 
 - **`docs/STRATEGY.md`** : positionnement, six principes fondateurs, quatre

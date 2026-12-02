@@ -124,7 +124,12 @@ Exemple : la base CISO reste sur `ciso_internal`, seul le frontend rejoint
 - restreindre le groupe admin (`OIDC_ADMIN_GROUP`) à quelques personnes ;
 - exiger la 2FA côté fournisseur d’identité ;
 - définir `OIDC_SESSION_SECRET` (32+ caractères aléatoires) ;
-- sans OIDC, l’accès est ouvert : à réserver à un réseau de confiance.
+- **sans OIDC, aucune authentification utilisateur n’est fournie** : toute
+  personne pouvant atteindre l’interface peut administrer l’infrastructure.
+  L’approbation des actions IA n’est pas une authentification. Ne pas exposer
+  l’interface sur Internet sans OIDC et sans protection réseau ; le socket
+  Docker donne un pouvoir équivalent root. Voir le
+  [README — Mode sans OIDC](../README.md) et [`OIDC.md`](OIDC.md).
 
 Voir [`OIDC.md`](OIDC.md).
 

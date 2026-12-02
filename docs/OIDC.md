@@ -1,5 +1,11 @@
 # Authentification OIDC et rôles (admin / user)
 
+> [!WARNING]
+> **Sans OIDC, Homelab Guard ne fournit aucune authentification utilisateur.**
+> Toute personne pouvant atteindre l'interface peut potentiellement administrer
+> l'infrastructure. Voir [Mode sans OIDC](#0-mode-sans-oidc) et
+> [README — Mode sans OIDC](../README.md).
+
 L'authentification OIDC est **optionnelle** : elle n'est active que si
 `OIDC_ISSUER` et `OIDC_CLIENT_ID` sont fournis dans l'environnement du conteneur.
 
@@ -12,14 +18,46 @@ Elle introduit **deux rôles**, portés par des groupes du fournisseur d'identit
 
 Hors de ces deux groupes → **connexion refusée (403)**.
 
-> **Sans OIDC (aucun fournisseur configuré), il n'y a pas d'identité : l'accès aux
-> fichiers est donc désactivé** et le compose est reconstruit. C'est volontaire —
-> la sécurité avant tout.
+> **Sans OIDC, il n'y a pas d'identité utilisateur.** L'accès aux fichiers est
+> désactivé, mais cela ne protège pas l'interface : les autres opérations
+> restent accessibles sans authentification. Voir
+> [Mode sans OIDC](#0-mode-sans-oidc).
 
 > Les secrets stockés par Guard (clés SSH, endpoints IA, jetons Cloudflare/
 > Tailscale) sont chiffrés avec `MASTER_KEY`. Sauvegardez-la séparément de la
 > base et ne la commitez jamais. Voir [`SECURITY.md`](SECURITY.md) et
 > [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+
+---
+
+## 0. Mode sans OIDC
+
+OIDC est techniquement optionnel. Sans fournisseur configuré :
+
+- **Authentification absente** : pas de login, pas d'identité, pas de session.
+- **RBAC sans effet** : les opérations courantes (Docker/Podman, Proxmox, SSH,
+  IA, mises à jour) sont accessibles à toute personne qui atteint l'interface.
+  Seules quelques routes explicitement réservées aux admins OIDC restent
+  refusées : lecture des fichiers compose/.env, réaffichage de clés publiques et
+  reset de clé d'hôte. Ce n'est pas une authentification.
+- **Approbation ≠ authentification** : l'approbation des actions IA est un
+  garde-fou d'exécution ; elle ne prouve pas l'identité de l'approbateur.
+- **Socket Docker = pouvoir élevé** : le montage de `/var/run/docker.sock` donne
+  un contrôle équivalent root sur l'hôte.
+- **Exposition** : ne pas exposer l'interface sur Internet sans OIDC et sans
+  protection réseau supplémentaire (VPN, firewall, Cloudflare Access, reverse
+  proxy authentifié). Une protection réseau réduit l'exposition mais ne fournit
+  pas l'identité/RBAC dans Guard.
+
+| Couche | Rôle | Sans OIDC |
+|---|---|---|
+| **Authentification** | Vérifie l'identité | **Absente** |
+| **RBAC** | Autorise selon le rôle | **Aucun rôle effectif** ; seules les routes admin OIDC explicites sont refusées |
+| **Approbation des opérations** | Valide une action sensible | **Contrôle de workflow**, pas d'authentification |
+| **Exposition réseau** | Limite qui peut joindre l'interface | **À assurer hors Guard** |
+
+**Recommandation :** activer OIDC dès que l'instance est partagée ou accessible
+hors d'un réseau de confiance.
 
 ---
 

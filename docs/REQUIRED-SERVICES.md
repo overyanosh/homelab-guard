@@ -95,6 +95,10 @@ sont réservés aux administrateurs OIDC lorsque l'authentification est active.
 Sans OIDC, Guard reste accessible sans identité et les fonctions réservées aux
 admins sont désactivées ou limitées.
 
+Cela ne constitue pas une authentification : toute personne atteignant
+l'interface peut administrer les opérations courantes. Voir le
+[README — Mode sans OIDC](../README.md) et [`OIDC.md`](OIDC.md).
+
 ## 4. Nginx Proxy Manager
 
 NPM assure les entrées HTTPS et les access lists locales.
