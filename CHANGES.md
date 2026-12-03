@@ -2,6 +2,22 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.67 (2026-12-03) — Agent agnostique et page dédiée
+
+- **Nouvelle page `Agents`** dans la navigation principale : déploiement,
+  renommage, suppression et supervision des agents Docker/Podman, avec état,
+  moteur détecté, version, capacités et dernier heartbeat.
+- La gestion des agents est **retirée des réglages Conteneurs** ; les types
+  critiques restent dans les réglages Docker/Podman.
+- L'agent est **agnostique du moteur** : il détecte automatiquement Docker ou
+  Podman via les sockets surveillés, sans choix de runtime dans Guard.
+- Le heartbeat agent expose `runtime`, `version` et `capabilities` (`docker`,
+  `exec`, `ssh`, `proxmox`) pour préparer les futurs relais de services.
+- Commandes de déploiement Docker et Podman rootless générées depuis la page
+  Agents ; jeton d'enrôlement affiché une seule fois.
+- RBAC : la page Agents est consultable par tous, mais création/renommage/
+  suppression restent réservés aux administrateurs.
+
 ## Version 0.9.66 (2026-12-03) — RBAC affiné et relais SSH par agent
 
 - Nouvelle couche **`rbacMiddleware`** appliquée à toutes les routes `/api/` et

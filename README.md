@@ -48,6 +48,7 @@
 ## ✨ Fonctionnalités principales
 
 * **🐳 Conteneurs (Docker / Podman / Swarm)** : cycle de vie multi-hôte des conteneurs, éditeur de stacks/compose, journaux en direct, **terminal `exec` interactif** (local et agents distants), inspection des réseaux et volumes, recherche instantanée de conteneurs et mises à jour automatiques d'images pilotées par labels.
+* **🖥️ Page Agents** : page dédiée au déploiement et à la gestion des agents, séparée des conteneurs. L'agent détecte automatiquement Docker ou Podman, expose son moteur, sa version et ses capacités, et sert de relais local pour SSH, `exec` et les futurs services.
 * **🖥️ Vue de flotte multi-nœuds** : agrège les conteneurs du moteur local et de chaque agent dans un tableau triable, avec actions routées vers le bon nœud. Renommez les agents et consultez leur état de connexion d'un coup d'œil.
 * **🖥️ Intégration Proxmox VE** : supervision des ressources du cluster (CPU, RAM, stockage ZFS/LVM), gestion du cycle de vie des VM et LXC (démarrage, arrêt, redémarrage, instantanés, clonage Cloud-Init) via des jetons API à portée limitée.
 * **🔐 Bastion SSH web et coffre de clés** : terminal dans le navigateur (`xterm.js`) relayé par l'agent enrôlé et adossé à un coffre de clés Ed25519 chiffré — Guard ne joint jamais la cible, aucun mot de passe ni clé privée n'est exposé au navigateur. Vérification TOFU des clés d'hôte, avec pré-épinglage SHA-256 optionnel et réinitialisation par un administrateur. Réaffichage des clés publiques réservé aux administrateurs, avec empreinte SHA-256 et export `.pub`.

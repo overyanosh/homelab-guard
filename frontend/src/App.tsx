@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
+import { AgentsPanel } from './components/AgentsPanel';
 import { ContainerTerminal } from './components/ContainerTerminal';
 import { CloudflarePanel } from './components/CloudflarePanel';
 import { TailscalePanel } from './components/TailscalePanel';
@@ -68,7 +69,7 @@ import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { useI18n } from './i18n';
 import { isJobAccepted, waitForJob, withAsync } from './jobs';
 
-type Tab = 'docker' | 'proxmox' | 'cloudflare' | 'tailscale' | 'ssh' | 'ai';
+type Tab = 'docker' | 'agents' | 'proxmox' | 'cloudflare' | 'tailscale' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
 type ContainerSortKey =
   | 'node'
@@ -363,6 +364,7 @@ interface AiConfigResponse {
 
 const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
   { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
+  { id: 'agents', fr: 'Agents', en: 'Agents', icon: Server },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
   { id: 'cloudflare', fr: 'Cloudflare', en: 'Cloudflare', icon: Cloud },
   { id: 'tailscale', fr: 'Tailscale', en: 'Tailscale', icon: Network },
@@ -372,6 +374,7 @@ const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
 
 const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
   docker: { fr: 'Containers', en: 'Containers' },
+  agents: { fr: 'Agents', en: 'Agents' },
   proxmox: { fr: 'Proxmox VE', en: 'Proxmox VE' },
   cloudflare: { fr: 'Cloudflare & WARP', en: 'Cloudflare & WARP' },
   tailscale: { fr: 'Tailscale', en: 'Tailscale' },
@@ -1844,18 +1847,20 @@ export default function App() {
               >
                 <Icon className="w-4 h-4" /> {label}
               </button>
-              <button
-                onClick={() => openSettings(id)}
-                title={t(`Réglages — ${label}`, `Settings — ${label}`)}
-                aria-label={t(`Réglages ${label}`, `Settings ${label}`)}
-                className={`mr-1 p-2 rounded-md transition-colors ${
-                  activeSettings
-                    ? 'text-orange-500 bg-orange-500/15'
-                    : 'text-faint hover:text-orange-500 hover:bg-control'
-                }`}
-              >
-                <Settings className="w-4 h-4" />
-              </button>
+              {id !== 'agents' && (
+                <button
+                  onClick={() => openSettings(id)}
+                  title={t(`Réglages — ${label}`, `Settings — ${label}`)}
+                  aria-label={t(`Réglages ${label}`, `Settings ${label}`)}
+                  className={`mr-1 p-2 rounded-md transition-colors ${
+                    activeSettings
+                      ? 'text-orange-500 bg-orange-500/15'
+                      : 'text-faint hover:text-orange-500 hover:bg-control'
+                  }`}
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
             </div>
           );
         })}
@@ -1984,6 +1989,10 @@ export default function App() {
           </div>
         ) : (
           <>
+            {tab === 'agents' && (
+              <AgentsPanel canManage={canAgentsManage} onNodesChanged={loadNodes} />
+            )}
+
             {tab === 'docker' && (
               <section>
                 <div className="flex justify-between items-center mb-4">

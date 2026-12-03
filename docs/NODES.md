@@ -16,6 +16,24 @@ Le sélecteur de nœud affiche une pastille de connexion :
 - **🟢 vert** : nœud joignable ;
 - **🟠 orange** : agent hors ligne.
 
+## Page Agents
+
+La page **Agents** regroupe le déploiement et la gestion des agents, indépendamment
+des conteneurs. Elle affiche pour chaque agent :
+
+- son nom, son état en ligne/hors ligne et son dernier heartbeat ;
+- le **moteur détecté** (`docker` ou `podman`) ;
+- sa version et ses capacités (`docker`, `exec`, `ssh`, `proxmox`) ;
+- les commandes de déploiement Docker et Podman rootless générées avec un jeton
+  d'enrôlement affiché une seule fois.
+
+L'agent est **agnostique du moteur** : aucun choix de runtime n'est demandé dans
+Guard, il détecte le socket Docker ou Podman au démarrage. La création, le
+renommage et la suppression sont réservés aux administrateurs OIDC ; la page
+reste consultable en lecture seule pour les autres rôles.
+
+Les agents Proxmox restent gérés depuis l'onglet **Proxmox VE**.
+
 ## Vue « Tous les nœuds »
 
 L’option **🌐 Tous les nœuds** agrège dans un seul tableau les conteneurs du NAS

@@ -19,11 +19,14 @@ type AgentMessage struct {
 }
 
 type NodeHeartbeat struct {
-	Hostname      string `json:"hostname"`
-	SwarmActive   bool   `json:"swarm_active"`
-	SwarmNodeRole string `json:"swarm_node_role,omitempty"`
-	Containers    int    `json:"containers"`
-	Timestamp     int64  `json:"timestamp"`
+	Hostname      string   `json:"hostname"`
+	Runtime       string   `json:"runtime,omitempty"`
+	Version       string   `json:"version,omitempty"`
+	Capabilities  []string `json:"capabilities,omitempty"`
+	SwarmActive   bool     `json:"swarm_active"`
+	SwarmNodeRole string   `json:"swarm_node_role,omitempty"`
+	Containers    int      `json:"containers"`
+	Timestamp     int64    `json:"timestamp"`
 }
 
 type ConnectedNode struct {

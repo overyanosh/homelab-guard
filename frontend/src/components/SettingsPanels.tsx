@@ -174,7 +174,7 @@ function criticalDraft(cfg: CriticalConfigAPI): CriticalConfigDraft {
   };
 }
 
-export function DockerSettings({ onNodesChanged, canManageAgents = false, canSettingsWrite = false }: { onNodesChanged?: () => void; canManageAgents?: boolean; canSettingsWrite?: boolean }) {
+export function DockerSettings({ onNodesChanged, canManageAgents = false, canSettingsWrite = false, showAgents = false }: { onNodesChanged?: () => void; canManageAgents?: boolean; canSettingsWrite?: boolean; showAgents?: boolean }) {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
   const [runtime, setRuntime] = useState<'docker' | 'podman'>('podman');
@@ -408,6 +408,7 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
 
   return (
     <div className="space-y-6 max-w-4xl">
+      {showAgents && (<>
       <div className={cardCls}>
         <SectionTitle
           icon={Box}
@@ -596,6 +597,8 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
           </table>
         </div>
       </div>
+
+      </>)}
 
       <div className={cardCls}>
         <div className="flex flex-wrap items-start justify-between gap-3 mb-4">

@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.66"
+const appVersion = "0.9.67"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -242,6 +242,9 @@ func main() {
 				item.Online = true
 				hb := agenthub.NodeHeartbeat{
 					Hostname:      "localhost",
+					Runtime:       runtimeName,
+					Version:       appVersion,
+					Capabilities:  []string{"docker", "exec", "ssh"},
 					SwarmActive:   true,
 					SwarmNodeRole: "manager",
 					Containers:    0,

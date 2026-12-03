@@ -37,7 +37,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.66"
+const agentVersion = "0.9.67"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -47,11 +47,14 @@ type AgentMessage struct {
 }
 
 type NodeHeartbeat struct {
-	Hostname      string `json:"hostname"`
-	SwarmActive   bool   `json:"swarm_active"`
-	SwarmNodeRole string `json:"swarm_node_role,omitempty"`
-	Containers    int    `json:"containers"`
-	Timestamp     int64  `json:"timestamp"`
+	Hostname      string   `json:"hostname"`
+	Runtime       string   `json:"runtime,omitempty"`
+	Version       string   `json:"version,omitempty"`
+	Capabilities  []string `json:"capabilities,omitempty"`
+	SwarmActive   bool     `json:"swarm_active"`
+	SwarmNodeRole string   `json:"swarm_node_role,omitempty"`
+	Containers    int      `json:"containers"`
+	Timestamp     int64    `json:"timestamp"`
 }
 
 func main() {
@@ -118,6 +121,8 @@ func main() {
 		HandshakeTimeout: 15 * time.Second,
 	}
 
+	runtimeName := ctrinfo.RuntimeName(dockerCli)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -127,7 +132,7 @@ func main() {
 			log.Println("Shutting down homelab-guard-agent")
 			return
 		default:
-			if err := runSession(ctx, dialer, wsURL, enrollToken, dockerCli, engine, pmxCfg); err != nil {
+			if err := runSession(ctx, dialer, wsURL, enrollToken, dockerCli, engine, pmxCfg, runtimeName); err != nil {
 				log.Printf("Connection lost (%v), reconnecting in 5s...", err)
 				time.Sleep(5 * time.Second)
 			}
@@ -546,7 +551,7 @@ func normalizeServerURL(raw string) string {
 	}
 }
 
-func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig) error {
+func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, runtimeName string) error {
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+token)
 
@@ -587,7 +592,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			case <-sessionCtx.Done():
 				return
 			case <-ticker.C:
-				hb := collectHeartbeat(sessionCtx, dockerCli)
+				hb := collectHeartbeat(sessionCtx, dockerCli, pmxCfg, runtimeName)
 				raw, _ := json.Marshal(hb)
 				_ = writeJSON(AgentMessage{Type: "heartbeat", Payload: raw})
 			}
@@ -622,7 +627,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	}
 }
 
-func collectHeartbeat(ctx context.Context, dockerCli *client.Client) NodeHeartbeat {
+func collectHeartbeat(ctx context.Context, dockerCli *client.Client, pmxCfg *proxmoxAgentConfig, runtimeName string) NodeHeartbeat {
 	hostname, _ := os.Hostname()
 	info, _ := dockerCli.Info(ctx)
 	containers, _ := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
@@ -635,8 +640,15 @@ func collectHeartbeat(ctx context.Context, dockerCli *client.Client) NodeHeartbe
 		}
 	}
 
+	caps := []string{"docker", "exec", "ssh"}
+	if pmxCfg != nil {
+		caps = append(caps, "proxmox")
+	}
 	return NodeHeartbeat{
 		Hostname:      hostname,
+		Runtime:       runtimeName,
+		Version:       agentVersion,
+		Capabilities:  caps,
 		SwarmActive:   info.Swarm.LocalNodeState == "active",
 		SwarmNodeRole: role,
 		Containers:    len(containers),
