@@ -2,8 +2,8 @@
 
 | Rubrique | Contenu |
 |---|---|
-| **Statut** | Accepté (`Accepted`) |
-| **Date** | 2026-11-24 |
+| **Statut** | Accepté (`Accepted`, révisé le 2026-12-03) |
+| **Date** | 2026-11-24 (révision : 2026-12-03) |
 
 ## Contexte
 
@@ -22,87 +22,105 @@ Les solutions naïves posent des problèmes de sécurité majeurs :
 - ignorer la clé d'hôte (`InsecureIgnoreHostKey`) rend le bastion vulnérable à
   une interception (MITM).
 
-Le bastion doit également rester cohérent avec le modèle d'authentification de
-Guard (OIDC, rôles administrateur/utilisateur) et avec une installation
-mono-conteneur.
+La première implémentation faisait ouvrir la connexion TCP/SSH **par Guard**
+vers la cible. Cela contredisait la règle architecturale « Guard ne doit jamais
+initier de connexion TCP vers un serveur géré » et recréait une dépendance
+réseau entrante/sortante non maîtrisée entre Guard et l'infrastructure.
 
 ## Décision
 
-Construire un **bastion SSH web côté serveur**, avec un **coffre de clés chiffré** :
+Construire un **bastion SSH web relayé par un agent déjà enrôlé**, avec un
+**coffre de clés chiffré** :
 
-1. **Le serveur termine la session SSH.** Le navigateur ouvre un WebSocket
-   (`/ws/ssh/{id}`), le serveur Go établit la connexion TCP/SSH vers la cible et
-   relaie les octets du terminal (xterm.js).
-2. **Les clés privées ne quittent jamais le serveur.** Chaque hôte enregistré
+1. **Guard ne joint jamais la cible SSH.** Le navigateur ouvre un WebSocket
+   (`/ws/ssh/{id}`) vers Guard. Guard utilise uniquement le **WebSocket sortant
+   déjà ouvert par l'agent** (`/ws/agent`) et lui transmet les octets du
+   terminal (xterm.js), les redimensionnements et la demande d'ouverture.
+2. **L'agent ouvre le SSH vers la cible.** C'est l'agent relais qui établit la
+   connexion TCP/SSH, avec la clé Ed25519 fournie par Guard pour la session.
+   Guard ne fait aucune résolution ni connexion TCP vers l'hôte géré.
+3. **Sélection explicite du relais.** Chaque hôte SSH porte un `node_id`
+   d'agent relais. À la création, l'administrateur choisit l'agent ; par défaut
+   l'agent local est utilisé. Les hôtes existants sans `node_id` sont relayés par
+   l'agent local (migration).
+4. **Les clés privées ne quittent jamais le contrôle.** Chaque hôte enregistré
    reçoit une paire **Ed25519** générée côté serveur. La clé privée est chiffrée
-   en base avec **AES-256-GCM** et une clé maître `MASTER_KEY` ; elle n'est jamais
-   incluse dans les réponses API ni envoyée au navigateur.
-3. **La clé publique est la seule donnée partagée.** Elle est affichée à la
-   création pour être ajoutée dans `~/.ssh/authorized_keys`, puis réaffichable
-   avec son empreinte `SHA256:...` et exportable en `.pub`, **uniquement pour un
-   administrateur OIDC**.
-4. **Vérification de la clé d'hôte en TOFU** (*Trust On First Use*) :
-   - première connexion : la clé présentée est capturée puis enregistrée **après
-     une authentification réussie** ;
+   en base avec **AES-256-GCM** et une clé maître `MASTER_KEY`. Guard la
+   déchiffre uniquement pour la session et la transmet à l'agent relais via le
+   canal WSS ; l'agent ne la persiste pas et ne la renvoie jamais au navigateur.
+5. **La clé publique est la seule donnée partagée durablement.** Elle est
+   affichée à la création pour être ajoutée dans `~/.ssh/authorized_keys`, puis
+   réaffichable avec son empreinte `SHA256:...` et exportable en `.pub`,
+   **uniquement pour un administrateur OIDC**.
+6. **Vérification de la clé d'hôte en TOFU** (*Trust On First Use*), exécutée par
+   **l'agent relais** :
+   - première connexion : la clé présentée est capturée, transmise à Guard puis
+     enregistrée **après une authentification réussie** ;
    - connexions suivantes : comparaison stricte avec la clé mémorisée, refus en
      cas de différence (*fail-closed*) ;
-   - **pré-épinglage optionnel** d'une empreinte SHA-256 attendue, utile pour les
-     machines critiques ;
+   - **pré-épinglage optionnel** d'une empreinte SHA-256 attendue ;
    - **réinitialisation** administrateur (« Oublier la clé ») pour refaire un TOFU.
-5. **Aucun port d'administration entrant** n'est nécessaire sur les hôtes cibles :
-   c'est Guard qui initie la connexion SSH ; seul le WebSocket de Guard doit être
-   joignable par le navigateur.
+7. **Aucun port d'administration entrant** n'est nécessaire sur les cibles : le
+   trafic SSH vient de l'agent relais, qui est déjà connecté en sortie à Guard.
 
 ## Alternatives
 
 | Alternative | Pourquoi elle n'a pas été retenue |
 |---|---|
+| **Connexion SSH directe depuis Guard** | Contredit la règle « Guard n'initie jamais de TCP vers un serveur géré » ; exige que Guard puisse joindre chaque cible et crée un chemin réseau supplémentaire à durcir. Rejetée et remplacée par le relais agent. |
 | **WebSSH côté navigateur** (par ex. `ssh2` en JavaScript) | La clé privée serait présente dans le navigateur : incompatible avec l'objectif « zéro clé exposée au client », et difficile à protéger contre XSS. |
 | **Authentification par mot de passe** | Impose de stocker ou ressaisir des mots de passe, favorise la réutilisation et complique l'audit. Les clés Ed25519 sont plus sûres et révocables individuellement. |
-| **Bastion externe** (Teleport, Apache Guacamole) | Ajoute un service, une base et une configuration supplémentaires pour un besoin déjà couvert par Guard ; alourdit l'installation auto-hébergée. |
+| **Bastion externe** (Teleport, Apache Guacamole) | Ajoute un service, une base et une configuration supplémentaires ; ne réutilise pas le canal agent déjà enrôlé. |
 | **SSH uniquement depuis le poste admin** | Ne répond pas au besoin d'accès navigateur et ne centralise ni les clés ni la vérification des hôtes. |
 | **`ssh.InsecureIgnoreHostKey`** | Simple, mais annule toute protection contre l'interception ; rejeté pour des raisons de sécurité. |
-| **Agent SSH sur chaque hôte cible** | Plus intrusif à déployer et à maintenir que le simple dépôt d'une clé publique dans `authorized_keys`. |
+| **Agent SSH dédié par cible** | Plus intrusif à déployer et à maintenir qu'un relais sur un agent Guard déjà enrôlé ; la cible n'a besoin d'aucun agent. |
 
 ## Conséquences positives
 
+- **Respect du modèle de contrôle** : Guard ne joint ni l'agent ni la cible en
+  TCP ; il écrit dans le WebSocket sortant déjà établi par l'agent.
 - **Aucun secret côté client** : ni mot de passe ni clé privée dans le navigateur,
   le cache ou les journaux.
 - **Clés dédiées par hôte** : compromission et révocation isolées ; rotation
   possible sans affecter les autres cibles.
-- **Protection contre le MITM** : TOFU strict, empreinte vérifiée et
+- **Protection contre le MITM** : TOFU strict, empreinte vérifiée par l'agent et
   pré-épinglage possible.
 - **Cohérence avec Guard** : mêmes sessions, mêmes rôles OIDC, mêmes journaux
-  d'audit ; le réaffichage des clés est réservé aux administrateurs.
-- **Pas de port SSH exposé** : le trafic sortant vient de Guard, ce qui simplifie
-  le filtrage réseau et l'exposition Internet.
+  d'audit ; les actions SSH sont réservées aux administrateurs.
+- **Topologie simplifiée** : seule la cible doit être joignable depuis l'agent ;
+  Guard n'a pas besoin d'un accès réseau direct aux cibles.
 - **Expérience intégrée** : terminal xterm.js, redimensionnement PTY, copier/
   coller et déconnexion dans la même interface.
 
 ## Conséquences négatives
 
-- **Le serveur détient les clés** : la compromission de Guard ou de `MASTER_KEY`
-  permet de déchiffrer les clés privées. La protection repose sur le durcissement
-  de l'hôte et la sauvegarde sécurisée de `MASTER_KEY`.
+- **Le relais doit être en ligne** : sans WebSocket agent actif, aucune session
+  SSH n'est possible, même si Guard voit la cible.
+- **La cible doit être joignable depuis l'agent** : un hôte accessible seulement
+  depuis Guard ne peut plus être joint par le bastion.
+- **La clé privée transite vers l'agent** : un agent compromis peut la lire
+  pendant la session. La protection repose sur le jeton d'enrôlement, TLS/mTLS
+  et le durcissement de l'agent.
+- **Le serveur détient les clés au repos** : la compromission de Guard ou de
+  `MASTER_KEY` permet de déchiffrer les clés privées.
 - **Surface WebSocket** : une faille XSS dans l'interface pourrait détourner une
-  session ouverte ; il faut maintenir une politique CSP stricte et des cookies
-  `HttpOnly`.
-- **Fenêtre TOFU** : à la toute première connexion, la confiance est accordée à la
-  clé présentée. Le pré-épinglage est la parade, mais il doit être configuré.
-- **Pas d'enregistrement de session** : le bastion ne fournit ni replay ni
-  contrôle de commande ; l'audit reste limité aux métadonnées de connexion.
-- **Dépendance réseau** : Guard doit pouvoir joindre le port 22 de la cible ;
-  un hôte derrière un NAT non routable reste inaccessible sans VPN.
-- **Pas de bastion haute disponibilité** : les sessions WebSocket sont liées à
-  l'instance Guard qui les termine.
+  session ouverte ; maintenir une politique CSP stricte et des cookies `HttpOnly`.
+- **Fenêtre TOFU** : à la toute première connexion, l'agent fait confiance à la
+  clé présentée ; le pré-épinglage est la parade.
+- **Pas d'enregistrement de session** : ni replay ni contrôle de commande ;
+  l'audit reste limité aux métadonnées de connexion.
+- **Pas de haute disponibilité** : les sessions WebSocket sont liées à l'instance
+  Guard et au hub d'agents en mémoire.
 
 ## Références
 
-- Code : [`backend/internal/ssh/bastion.go`](../../backend/internal/ssh/bastion.go),
+- Code : [`backend/internal/agenthub/hub.go`](../../backend/internal/agenthub/hub.go),
+  [`backend/cmd/server/main.go`](../../backend/cmd/server/main.go),
+  [`agent/cmd/agent/ssh.go`](../../agent/cmd/agent/ssh.go),
   [`backend/internal/store/sqlite.go`](../../backend/internal/store/sqlite.go)
-  (table `ssh_hosts`), [`backend/internal/crypto/vault.go`](../../backend/internal/crypto/vault.go),
-  [`backend/cmd/server/main.go`](../../backend/cmd/server/main.go).
+  (table `ssh_hosts`), [`backend/internal/crypto/vault.go`](../../backend/internal/crypto/vault.go).
 - Documentation : [`SSH-BASTION.md`](../SSH-BASTION.md), [`SECURITY.md`](../SECURITY.md),
-  [`BACKUP-RESTORE.md`](../BACKUP-RESTORE.md).
+  [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`BACKUP-RESTORE.md`](../BACKUP-RESTORE.md).
 - Historique : commit initial `1ef4b44` (2026-11-24), versions `0.9.44`
-  (clé publique administrateur) et `0.9.64` (vérification TOFU), `CHANGES.md`.
+  (clé publique administrateur), `0.9.64` (vérification TOFU) et `0.9.66`
+  (relais SSH par agent), `CHANGES.md`.

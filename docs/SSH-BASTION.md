@@ -5,20 +5,34 @@ navigateur, sans exposer de mot de passe ni de clé privée au poste client.
 
 ## Architecture
 
+La règle est stricte : **Guard n'initie jamais de connexion TCP vers un serveur
+géré**. Il ne conserve que le canal WebSocket sortant déjà ouvert par l'agent.
+L'agent devient le relais local vers la cible SSH.
+
 ```
 Navigateur (poste admin)
    │  WSS  /ws/ssh/{id}   (terminal xterm.js)
    ▼
 Homelab Guard
-   │  SSH TCP direct  (clé Ed25519 du coffre)
+   │  WSS sortant déjà enrôlé  /ws/agent
+   ▼
+Agent relais (local ou distant)
+   │  SSH TCP  (clé Ed25519 du coffre)
    ▼
 Hôte cible enregistré (192.0.2.20:22)
 ```
 
-- Le navigateur ouvre un **WebSocket** vers Homelab Guard ; le serveur termine
-  la session SSH et relaie les octets du terminal.
+- Le navigateur ouvre un **WebSocket** vers Guard ; Guard relaie les octets du
+  terminal vers l'agent sélectionné.
+- **Guard ne joint ni l'agent ni la cible en TCP** : la connexion WebSocket a été
+  ouverte par l'agent, et c'est l'agent qui ouvre le SSH vers la cible.
+- L'agent relais est choisi à la création de l'hôte (`node_id`). Par défaut, le
+  **agent local** est utilisé ; les hôtes existants sans relais explicite sont
+  migrés vers l'agent local.
 - La clé privée Ed25519 reste **chiffrée dans la base** (AES-256-GCM avec
-  `MASTER_KEY`). Elle n'est jamais envoyée au navigateur.
+  `MASTER_KEY`). Elle n'est jamais envoyée au navigateur : Guard la déchiffre
+  uniquement pour la session et la transmet à l'agent relais via le canal WSS.
+  L'agent ne la persiste pas.
 - Chaque hôte enregistré reçoit une paire de clés dédiée ; la clé publique doit
   être ajoutée dans `~/.ssh/authorized_keys` de l'utilisateur cible.
 
@@ -28,25 +42,29 @@ Hôte cible enregistré (192.0.2.20:22)
   connexion démarre dès qu'un système est sélectionné.
 - Le menu n'affiche que le **nom du système** (par exemple `node-b`), pas
   `utilisateur@hôte`.
+- La liste des hôtes indique l'**agent relais** utilisé.
 - Un bouton **Déconnecter** est placé sous la fenêtre de terminal, à droite :
   il ferme la session SSH courante et revient à la sélection de l'hôte.
+- La création d'un hôte SSH, la connexion et la sélection du relais sont
+  **réservées aux administrateurs OIDC**.
 
-## Accès hors du réseau local
+## Accessibilité réseau
 
-Le bastion n'établit **pas** un tunnel depuis le poste client vers l'hôte cible :
-c'est Homelab Guard qui se connecte au SSH de la cible. Il faut donc :
+Le bastion n'établit **pas** un tunnel depuis le poste client vers l'hôte cible.
+Le navigateur joint Guard, puis Guard relaie vers l'agent, puis l'agent joint la
+cible. Il faut donc :
 
 1. que le navigateur puisse joindre Homelab Guard (reverse proxy TLS,
    Cloudflare Tunnel, Tailscale/WireGuard…) ;
-2. que Homelab Guard puisse joindre l'hôte cible (même LAN, VPN, ou adresse
-   routable).
+2. que l'**agent relais** puisse joindre l'hôte cible (même LAN, VPN, ou adresse
+   routable). Guard n'a pas besoin de joindre la cible.
 
 Exemple avec nginx-proxy-manager : upstream `homelab-guard:9015`, WebSockets
 activés, timeouts suffisamment longs pour les sessions interactives.
 
 ## Réafficher une clé publique (administrateur uniquement)
 
-L'interface ne renvoie plus les clés publiques dans la liste générale des hôtes.
+L'interface ne renvoie pas les clés publiques dans la liste générale des hôtes.
 Un bouton **« Clé publique »** est disponible sur chaque hôte, uniquement pour un
 administrateur OIDC :
 
@@ -65,15 +83,16 @@ création d'un hôte et la connexion SSH sont également refusées en amont.
 ## Vérification de la clé d'hôte (TOFU)
 
 Le bastion n'utilise plus `ssh.InsecureIgnoreHostKey`. La clé d'hôte du serveur
-SSH cible est vérifiée selon un modèle **Trust On First Use** :
+SSH cible est vérifiée **par l'agent relais** selon un modèle **Trust On First
+Use** :
 
-1. **Première connexion** (aucune clé stockée) : la clé présentée est capturée,
-   puis enregistrée dans `ssh_hosts` **après une authentification réussie**.
-   L'empreinte `SHA256:...` et la date de première confiance sont affichées dans
-   Réglages → SSH.
-2. **Connexions suivantes** : la clé présentée est comparée strictement à la clé
-   mémorisée. En cas de différence, la connexion est refusée (fail-closed) et le
-   terminal affiche les deux empreintes.
+1. **Première connexion** (aucune clé stockée) : la clé présentée est capturée
+   par l'agent, transmise à Guard, puis enregistrée dans `ssh_hosts` **après une
+   authentification réussie**. L'empreinte `SHA256:...` et la date de première
+   confiance sont affichées dans Réglages → SSH.
+2. **Connexions suivantes** : l'agent compare strictement la clé présentée à la
+   clé mémorisée transmise par Guard. En cas de différence, la connexion est
+   refusée (fail-closed) et le terminal affiche les deux empreintes.
 3. **Empreinte attendue** (optionnelle, à la création de l'hôte) : si elle est
    renseignée, la première connexion doit présenter exactement cette empreinte ;
    sinon elle est refusée et aucune clé n'est mémorisée. Cela permet de
@@ -81,21 +100,18 @@ SSH cible est vérifiée selon un modèle **Trust On First Use** :
 4. **Réinitialisation** : le bouton **« Oublier la clé »** (admin OIDC) efface la
    clé mémorisée et l'empreinte attendue. La prochaine connexion refait un TOFU.
 
-### Stockage et performances
-
-Les colonnes `host_key`, `host_key_fingerprint`, `expected_host_key_fingerprint` et
-`host_key_first_seen` sont ajoutées à `ssh_hosts`. La clé d'hôte est donc lue avec
-la ligne de l'hôte déjà chargée à l'ouverture de la session : **aucune requête
-supplémentaire** et aucune lecture de `known_hosts` par connexion. La vérification
-est une comparaison mémoire pendant le handshake SSH ; la première confiance
-ajoute un seul `UPDATE` après authentification.
+```
+[SSH] host key mismatch for 192.0.2.20:22
+expected SHA256:...
+got      SHA256:...
+```
 
 ### Risque du premier contact
 
 Le TOFU ne protège **pas** la toute première connexion : si un attaquant est déjà
-positionné entre Guard et la cible (DNS détourné, route compromise, proxy
-malveillant), la clé qu'il présente est celle qui sera mémorisée. Toutes les
-connexions suivantes seront alors comparées à cette clé usurpée.
+positionné entre l'agent relais et la cible (DNS détourné, route compromise,
+proxy malveillant), la clé qu'il présente est celle qui sera mémorisée. Toutes
+les connexions suivantes seront alors comparées à cette clé usurpée.
 
 Ce risque est acceptable pour un hôte de laboratoire sur un réseau de confiance.
 Il ne l'est pas pour un hôte critique, exposé ou administré à distance.
@@ -108,8 +124,8 @@ création de l'hôte. Il n'est fiable que si :
 1. **l'empreinte est obtenue hors bande** : console du fournisseur, accès
    physique, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` sur la cible, ou
    `known_hosts` existant et déjà vérifié ;
-2. **elle est vérifiée avant la première connexion** depuis Guard, jamais
-   recopiée depuis le terminal que l'on cherche à sécuriser ;
+2. **elle est vérifiée avant la première connexion** depuis l'agent relais,
+   jamais recopiée depuis le terminal que l'on cherche à sécuriser ;
 3. **elle correspond au bon algorithme et à la bonne machine** : une empreinte
    SHA-256 d'une autre clé (RSA, ECDSA) ou d'un autre hôte provoque un refus ;
 4. **l'hôte est identifié de façon stable** : pas de reconstruction automatique
@@ -123,12 +139,6 @@ test, le TOFU simple peut suffire.
 
 Un message `host key mismatch` n'est pas une erreur à ignorer :
 
-```
-[SSH] host key mismatch for 192.0.2.20:22
-expected SHA256:...
-got      SHA256:...
-```
-
 1. comparer les deux empreintes et identifier la cause (réinstallation,
    rotation de clé, changement d'IP ou d'hôte) ;
 2. vérifier la nouvelle empreinte **hors bande** ;
@@ -140,16 +150,32 @@ got      SHA256:...
 Ne jamais cliquer « Oublier la clé » pour faire disparaître un avertissement sans
 avoir compris pourquoi la clé a changé.
 
-### API
+### Stockage et performances
 
-- `GET /api/ssh/hosts` : expose `host_key_fingerprint`, `expected_host_key_fingerprint`
-  et `host_key_first_seen` (clé publique, pas de secret).
-- `DELETE /api/ssh/hosts/{id}/host-key` : oublie la clé d'hôte (admin OIDC).
+Les colonnes `host_key`, `host_key_fingerprint`, `expected_host_key_fingerprint` et
+`host_key_first_seen` sont ajoutées à `ssh_hosts`. La clé d'hôte est lue avec la
+ligne de l'hôte déjà chargée à l'ouverture de la session. La vérification est une
+comparaison mémoire pendant le handshake SSH de l'agent ; la première confiance
+ajoute un seul `UPDATE` après authentification.
 
-## Bonnes pratiques
+## Dépannage
 
-- Utiliser un compte SSH dédié, sans privilèges inutiles.
-- Restreindre `authorized_keys` par adresse source lorsque c'est possible.
-- Placer l'interface derrière TLS et activer OIDC.
-- Ne jamais monter de répertoire de données dans le conteneur du bastion.
-- Révoquer la clé publique côté cible avant de supprimer un hôte dans l'UI.
+| Symptôme | Cause probable | Résolution |
+|---|---|---|
+| `agent relais hors ligne pour cet hôte SSH` | L'agent sélectionné n'a pas de WebSocket actif vers Guard | Démarrer ou reconnecter l'agent ; vérifier `GET /api/nodes` |
+| `no Docker socket` / agent hors ligne | Agent arrêté ou socket non monté | Voir [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) §2 |
+| `connection refused` vers la cible | La cible n'est pas joignable depuis l'agent relais | Tester depuis l'agent ; changer de relais si nécessaire |
+| `host key mismatch` | Clé d'hôte changée ou interception | Vérifier hors bande avant « Oublier la clé » |
+| Session coupée à la reconnexion de Guard | Le hub conserve les sessions en mémoire | Relancer la connexion depuis le navigateur |
+
+## Limites
+
+- L'agent relais doit être **en ligne** : sans WebSocket actif, aucune session
+  SSH n'est possible.
+- La cible doit être **joignable depuis l'agent**, pas depuis Guard.
+- La clé privée transite sur le canal WSS vers l'agent pour la durée de la
+  session : un agent compromis peut la lire. La protection repose sur le jeton
+  d'enrôlement, TLS/mTLS et le durcissement de l'agent.
+- Le hub conserve les sessions **en mémoire** : un redémarrage de Guard
+  interrompt les sessions en cours, puis les agents se reconnectent.
+- Pas d'enregistrement de session, pas de replay et pas de contrôle de commande.

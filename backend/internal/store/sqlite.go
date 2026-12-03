@@ -38,6 +38,7 @@ type SSHHost struct {
 	Host                       string `json:"host"`
 	Port                       int    `json:"port"`
 	Username                   string `json:"username"`
+	NodeID                     int64  `json:"node_id"`
 	PrivateKeyPEM              string `json:"private_key_pem,omitempty"`
 	PublicKey                  string `json:"public_key,omitempty"`
 	HostKey                    string `json:"-"`
@@ -78,6 +79,7 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		host TEXT NOT NULL,
 		port INTEGER NOT NULL DEFAULT 22,
 		username TEXT NOT NULL,
+		node_id INTEGER NOT NULL DEFAULT 0,
 		encrypted_private_key TEXT NOT NULL,
 		public_key TEXT,
 		host_key TEXT NOT NULL DEFAULT '',
@@ -145,6 +147,7 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 	// SSH host key (TOFU) columns. Existing hosts start with no trusted key and
 	// will pin the target's key on their next successful connection.
 	for _, stmt := range []string{
+		`ALTER TABLE ssh_hosts ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE ssh_hosts ADD COLUMN host_key TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE ssh_hosts ADD COLUMN host_key_fingerprint TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE ssh_hosts ADD COLUMN expected_host_key_fingerprint TEXT NOT NULL DEFAULT ''`,
@@ -304,6 +307,27 @@ func (s *Store) ListAgentNodes() ([]AgentNode, error) {
 	return list, nil
 }
 
+// LocalAgentID returns the stable local agent node ID, or 0 when the local
+// agent has not been registered yet.
+func (s *Store) LocalAgentID() (int64, error) {
+	var id int64
+	err := s.db.QueryRow(`SELECT id FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`).Scan(&id)
+	return id, err
+}
+
+// UpdateSSHHostNode changes the agent relay used by an SSH host.
+func (s *Store) UpdateSSHHostNode(id, nodeID int64) error {
+	res, err := s.db.Exec(`UPDATE ssh_hosts SET node_id = ? WHERE id = ?`, nodeID, id)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return fmt.Errorf("ssh host not found")
+	}
+	return nil
+}
+
 func GenerateEd25519KeyPair(comment string) (privatePEM string, authorizedKey string, err error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -342,8 +366,8 @@ func (s *Store) SaveSSHHost(h SSHHost) (int64, string, error) {
 		return 0, "", err
 	}
 	res, err := s.db.Exec(
-		`INSERT INTO ssh_hosts (name, host, port, username, encrypted_private_key, public_key, expected_host_key_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		h.Name, h.Host, h.Port, h.Username, encKey, pubKey, expectedFingerprint,
+		`INSERT INTO ssh_hosts (name, host, port, username, node_id, encrypted_private_key, public_key, expected_host_key_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		h.Name, h.Host, h.Port, h.Username, h.NodeID, encKey, pubKey, expectedFingerprint,
 	)
 	if err != nil {
 		return 0, "", err
@@ -433,12 +457,12 @@ func (s *Store) GetSSHHost(id int64) (*SSHHost, error) {
 	var h SSHHost
 	var encKey string
 	err := s.db.QueryRow(
-		`SELECT id, name, host, port, username, encrypted_private_key, COALESCE(public_key, ''),
+		`SELECT id, name, host, port, username, COALESCE(node_id, 0), encrypted_private_key, COALESCE(public_key, ''),
 		 COALESCE(host_key, ''), COALESCE(host_key_fingerprint, ''),
 		 COALESCE(expected_host_key_fingerprint, ''), COALESCE(host_key_first_seen, '')
 		 FROM ssh_hosts WHERE id = ?`, id,
 	).Scan(
-		&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &encKey, &h.PublicKey,
+		&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.NodeID, &encKey, &h.PublicKey,
 		&h.HostKey, &h.HostKeyFingerprint, &h.ExpectedHostKeyFingerprint, &h.HostKeyFirstSeen,
 	)
 	if err != nil {
@@ -463,7 +487,7 @@ func (s *Store) GetSSHHostPublicKey(id int64) (name, publicKey string, err error
 
 func (s *Store) ListSSHHosts() ([]SSHHost, error) {
 	rows, err := s.db.Query(
-		`SELECT id, name, host, port, username, COALESCE(public_key, ''),
+		`SELECT id, name, host, port, username, COALESCE(node_id, 0), COALESCE(public_key, ''),
 		 COALESCE(host_key_fingerprint, ''), COALESCE(expected_host_key_fingerprint, ''),
 		 COALESCE(host_key_first_seen, '')
 		 FROM ssh_hosts ORDER BY id`,
@@ -477,7 +501,7 @@ func (s *Store) ListSSHHosts() ([]SSHHost, error) {
 	for rows.Next() {
 		var h SSHHost
 		if err := rows.Scan(
-			&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.PublicKey,
+			&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.NodeID, &h.PublicKey,
 			&h.HostKeyFingerprint, &h.ExpectedHostKeyFingerprint, &h.HostKeyFirstSeen,
 		); err != nil {
 			return nil, err

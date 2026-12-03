@@ -207,7 +207,8 @@ Les routes, l'exit node, les clés, le DNS et l'ACL se gèrent depuis Guard.
 
 Pour chaque hôte cible :
 
-- SSH accessible depuis Guard sur le port configuré (22 par défaut) ;
+- SSH accessible depuis l'**agent relais** sur le port configuré (22 par défaut) ;
+- agent relais enrôlé et en ligne (local ou distant) ;
 - utilisateur cible ;
 - clé publique Guard ajoutée dans `~/.ssh/authorized_keys` ;
 - nom d'hôte et empreinte de clé vérifiés.
@@ -247,7 +248,7 @@ reste utilisable mais les fonctions IA sont indisponibles.
 | NPM | `80/443/tcp`, `81/tcp` | Guard → NPM, clients → NPM |
 | AdGuard API | `3000/tcp` | Guard → AdGuard |
 | DNS AdGuard | `53/tcp+udp` | Clients LAN/VPN → AdGuard |
-| SSH bastion | `22/tcp` (ou custom) | Guard → hôtes cibles |
+| SSH bastion | `22/tcp` (ou custom) | Agent relais → hôtes cibles |
 | Proxmox API | `8006/tcp` | Agent → Proxmox |
 | Tailscale | `41641/udp` | Nœuds Tailscale |
 | Cloudflare Tunnel | sortant | `cloudflared` → Cloudflare |

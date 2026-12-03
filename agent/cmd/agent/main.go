@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -33,10 +35,11 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
+	"golang.org/x/crypto/ssh"
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.65"
+const agentVersion = "0.9.66"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -334,6 +337,21 @@ type proxmoxProxyResponse struct {
 	Error   string              `json:"error,omitempty"`
 }
 
+type sshOpenRequest struct {
+	Host                       string `json:"host"`
+	Port                       int    `json:"port"`
+	Username                   string `json:"username"`
+	PrivateKeyPEM              string `json:"private_key_pem"`
+	HostKey                    string `json:"host_key,omitempty"`
+	ExpectedHostKeyFingerprint string `json:"expected_host_key_fingerprint,omitempty"`
+}
+
+type agentSSHSession struct {
+	client  *ssh.Client
+	session *ssh.Session
+	stdin   io.WriteCloser
+}
+
 func validateProxmoxEndpoint(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -554,9 +572,12 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 
 	execSessions := make(map[string]*agentExecSession)
 	var execMu sync.Mutex
+	sshSessions := make(map[string]*agentSSHSession)
+	var sshMu sync.Mutex
 	go func() {
 		<-sessionCtx.Done()
 		closeAllExecSessions(execSessions, &execMu)
+		closeAllSSHSessions(sshSessions, &sshMu)
 	}()
 
 	go func() {
@@ -590,6 +611,14 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			handleExecResize(sessionCtx, dockerCli, execSessions, &execMu, msg)
 		case "exec_close":
 			handleExecClose(execSessions, &execMu, msg)
+		case "ssh_open":
+			go handleSSHOpen(sessionCtx, writeJSON, sshSessions, &sshMu, msg)
+		case "ssh_input":
+			handleSSHInput(sshSessions, &sshMu, msg)
+		case "ssh_resize":
+			handleSSHResize(sshSessions, &sshMu, msg)
+		case "ssh_close":
+			handleSSHClose(sshSessions, &sshMu, msg)
 		}
 	}
 }

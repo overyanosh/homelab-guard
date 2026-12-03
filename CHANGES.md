@@ -2,7 +2,7 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
-## Sécurité (2026-12-03) — RBAC affiné et mode sans OIDC en lecture seule
+## Version 0.9.66 (2026-12-03) — RBAC affiné et relais SSH par agent
 
 - Nouvelle couche **`rbacMiddleware`** appliquée à toutes les routes `/api/` et
   `/ws/` : rôle effectif `admin`, `user` ou `viewer`, avec refus `403` explicite.
@@ -22,6 +22,17 @@
 - **`AgentsManage`, `SSHCreate` et `SSHConnect` sont réservés aux
   administrateurs** : l'API Proxmox de création d'agent et les routes agents/SSH
   sont refusées aux utilisateurs OIDC.
+- **Bastion SSH relayé par agent** : Guard n'initie plus de TCP vers les
+  serveurs gérés. Le navigateur parle à Guard, Guard relaie sur le WebSocket
+  sortant de l'agent, puis l'agent ouvre le SSH vers la cible.
+- Nouveau protocole agent `ssh_open`, `ssh_input`, `ssh_resize`, `ssh_close`
+  et événements `ssh_ready`, `ssh_output`, `ssh_exit`, avec flux binaire encodé
+  base64 et corrélation par `request_id`.
+- `ssh_hosts` reçoit `node_id` (agent relais) ; l'interface permet de choisir le
+  relais et affiche la colonne **Relais**. Les hôtes existants sans relais sont
+  migrés vers l'agent local.
+- La clé d'hôte est vérifiée par l'agent relais (TOFU) ; Guard persiste la clé
+  observée à la première connexion et conserve le pré-épinglage.
 - Tests : matrice RBAC (`allowed`), capacités par rôle, `/auth/me` sans OIDC et
   middleware avec refus des écritures et du compose.
 - Documentation : [`OIDC.md`](docs/OIDC.md) (matrice détaillée),

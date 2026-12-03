@@ -1163,6 +1163,7 @@ interface SshHost {
   host: string;
   port: number;
   username: string;
+  node_id?: number;
   host_key_fingerprint?: string;
   expected_host_key_fingerprint?: string;
   host_key_first_seen?: string;
@@ -1174,13 +1175,22 @@ interface ViewedSshKey {
   fingerprint: string;
 }
 
+interface RelayNode {
+  id: number;
+  name: string;
+  kind?: string;
+  local?: boolean;
+}
+
 export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: boolean; canCreate?: boolean }) {
   const [hosts, setHosts] = useState<SshHost[]>([]);
+  const [nodes, setNodes] = useState<RelayNode[]>([]);
   const [form, setForm] = useState({
     name: '',
     host: '',
     port: 22,
     username: '',
+    node_id: 0,
     expectedFingerprint: '',
   });
   const [createdKey, setCreatedKey] = useState<{ name: string; publicKey: string } | null>(null);
@@ -1195,8 +1205,14 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
     if (res.ok) setHosts((await res.json()) ?? []);
   };
 
+  const loadNodes = async () => {
+    const res = await fetch('/api/nodes', { cache: 'no-store' });
+    if (res.ok) setNodes(((await res.json()) ?? []) as RelayNode[]);
+  };
+
   useEffect(() => {
     load();
+    loadNodes();
   }, []);
 
   const create = async (e: FormEvent) => {
@@ -1212,6 +1228,7 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
           host: form.host,
           port: Number(form.port) || 22,
           username: form.username,
+          node_id: form.node_id,
           expected_host_key_fingerprint: form.expectedFingerprint.trim(),
         }),
       });
@@ -1221,7 +1238,7 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
       }
       const host = await res.json();
       setCreatedKey({ name: host.name, publicKey: host.public_key || '' });
-      setForm({ name: '', host: '', port: 22, username: '', expectedFingerprint: '' });
+      setForm({ name: '', host: '', port: 22, username: '', node_id: 0, expectedFingerprint: '' });
       await load();
     } catch (err) {
       setError(String(err));
@@ -1258,6 +1275,20 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
       return;
     }
     load();
+  };
+
+  const updateRelay = async (id: number, nodeID: number) => {
+    setError(null);
+    const res = await fetch(`/api/ssh/hosts/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ node_id: nodeID }),
+    });
+    if (!res.ok) {
+      setError(await res.text());
+      return;
+    }
+    await load();
   };
 
   const showKey = async (h: SshHost) => {
@@ -1355,6 +1386,20 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
               placeholder="root"
             />
           </div>
+          <div>
+            <label className={labelCls}>{t('Agent relais', 'Relay agent')}</label>
+            <select
+              className={inputCls}
+              value={form.node_id}
+              onChange={(e) => setForm({ ...form, node_id: Number(e.target.value) })}
+              title={t('Agent qui ouvre la connexion SSH vers la cible', 'Agent opening the SSH connection to the target')}
+            >
+              <option value={0}>{t('Agent local par défaut', 'Local agent by default')}</option>
+              {nodes.map((n) => (
+                <option key={n.id} value={n.id}>{n.name}</option>
+              ))}
+            </select>
+          </div>
           <div className="md:col-span-4">
             <label className={labelCls}>
               {t('Empreinte SHA256 attendue (optionnel)', 'Expected SHA256 fingerprint (optional)')}
@@ -1418,6 +1463,7 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
                 <th className="p-3">{t('Nom', 'Name')}</th>
                 <th className="p-3">{t('Adresse', 'Address')}</th>
                 <th className="p-3">{t('Utilisateur', 'Username')}</th>
+                <th className="p-3">{t('Relais', 'Relay')}</th>
                 <th className="p-3">{t("Clé d'hôte", 'Host key')}</th>
                 <th className="p-3 text-right">{t('Actions', 'Actions')}</th>
               </tr>
@@ -1425,7 +1471,7 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
             <tbody className="divide-y divide-line/60">
               {hosts.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="p-4 text-center text-faint text-xs">
+                  <td colSpan={6} className="p-4 text-center text-faint text-xs">
                     {t('Aucun hôte SSH enregistré.', 'No SSH host saved.')}
                   </td>
                 </tr>
@@ -1437,6 +1483,23 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
                     {h.host}:{h.port}
                   </td>
                   <td className="p-3 text-xs text-ink-soft">{h.username}</td>
+                  <td className="p-3 text-xs text-ink-soft">
+                    {isAdmin ? (
+                      <select
+                        value={h.node_id || 0}
+                        onChange={(e) => updateRelay(h.id, Number(e.target.value))}
+                        className="rounded-md border border-line bg-app px-2 py-1 text-xs text-ink focus:border-orange-500 focus:outline-none"
+                        title={t("Changer l'agent relais SSH", 'Change the SSH relay agent')}
+                      >
+                        <option value={0}>{t('Agent local par défaut', 'Local agent by default')}</option>
+                        {nodes.map((n) => (
+                          <option key={n.id} value={n.id}>{n.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      nodes.find((n) => n.id === h.node_id)?.name || t('agent local', 'local agent')
+                    )}
+                  </td>
                   <td className="p-3">
                     {h.host_key_fingerprint ? (
                       <span

@@ -15,16 +15,11 @@ fichiers, tests) reste dans [`CHANGES.md`](../CHANGES.md).
 Une version est considérée comme documentée lorsque `CHANGES.md` contient le
 détail technique et que ce fichier contient le résumé utilisateur.
 
-## Prochaine version (non publiée)
-
-| Version | Date | Résumé utilisateur | Action |
-|---|---|---|---|
-| **À venir** | 2026-12-03 | Le mode sans OIDC devient strictement en lecture seule ; les utilisateurs OIDC conservent la lecture, le compose en lecture seule et le générateur IA, mais perdent la gestion des agents et le SSH, désormais réservés aux administrateurs. | Vérifier les groupes OIDC et prévenir les utilisateurs du changement de droits. |
-
 ## Versions récentes
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.9.66** | 2026-12-03 | Le mode sans OIDC est strictement en lecture seule ; les utilisateurs OIDC gardent lecture, compose en lecture seule et générateur IA ; agents et SSH sont réservés aux administrateurs. Le bastion SSH passe par l'agent relais : Guard ne joint plus directement les cibles. | Mettre à jour les agents ; vérifier le relais SSH sur les hôtes sensibles. |
 | **0.9.65** | 2026-12-02 | Le sélecteur de modèle IA devient filtrable et trié, pratique avec les fournisseurs à nombreux modèles (OpenRouter). | Aucune. |
 | **0.9.64** | 2026-12-02 | Le bastion SSH vérifie la clé d'hôte : mémorisation au premier contact, refus en cas de changement, pré-épinglage possible. | Vérifier les hôtes sensibles et pré-épingler leur empreinte SHA-256. |
 | **0.9.63** | 2026-12-02 | Thèmes Jour/Nuit/Système ; les déploiements de stacks n'attendent plus 3 minutes un contrôle de santé. | Aucune. |

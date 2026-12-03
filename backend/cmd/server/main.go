@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -27,7 +28,6 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/proxmox"
-	sshbastion "github.com/overyanosh/homelab-guard/backend/internal/ssh"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 	"github.com/overyanosh/homelab-guard/backend/web"
@@ -57,7 +57,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.65"
+const appVersion = "0.9.66"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -924,6 +924,13 @@ func main() {
 			return
 		}
 		req.ExpectedHostKeyFingerprint = expectedFingerprint
+		if req.NodeID == 0 {
+			req.NodeID, err = dbStore.LocalAgentID()
+			if err != nil {
+				http.Error(w, "aucun agent local disponible pour relayer le SSH", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		id, pubKey, err := dbStore.SaveSSHHost(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -933,6 +940,41 @@ func main() {
 		req.PrivateKeyPEM = ""
 		req.PublicKey = pubKey
 		writeJSON(w, http.StatusCreated, req)
+	})
+
+	mux.HandleFunc("PATCH /api/ssh/hosts/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !isAdminRequest(authProvider, r) {
+			http.Error(w, "modification du relais SSH réservée aux administrateurs OIDC", http.StatusForbidden)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid host id", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			NodeID int64 `json:"node_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.NodeID < 0 {
+			http.Error(w, "node_id d'agent relais invalide", http.StatusBadRequest)
+			return
+		}
+		if req.NodeID == 0 {
+			req.NodeID, err = dbStore.LocalAgentID()
+			if err != nil {
+				http.Error(w, "aucun agent local disponible pour relayer le SSH", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		if _, err := dbStore.GetAgentNode(req.NodeID); err != nil {
+			http.Error(w, "agent relais introuvable", http.StatusBadRequest)
+			return
+		}
+		if err := dbStore.UpdateSSHHostNode(id, req.NodeID); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "node_id": req.NodeID})
 	})
 
 	mux.HandleFunc("DELETE /api/ssh/hosts/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -1007,16 +1049,21 @@ func main() {
 			http.Error(w, "ssh host unavailable: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		var trustedHostKey ssh.PublicKey
-		if strings.TrimSpace(host.HostKey) != "" {
-			pk, _, _, _, parseErr := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(host.HostKey)))
-			if parseErr != nil {
-				log.Printf("ssh: invalid stored host key for %s: %v", host.Name, parseErr)
-				http.Error(w, "stored host key is invalid: "+parseErr.Error(), http.StatusInternalServerError)
+		nodeID := host.NodeID
+		if nodeID == 0 {
+			// Migration path for hosts created before the agent-relay model:
+			// relay through the stable local agent instead of dialing directly.
+			nodeID, err = dbStore.LocalAgentID()
+			if err != nil {
+				http.Error(w, "aucun agent local disponible pour relayer le SSH", http.StatusServiceUnavailable)
 				return
 			}
-			trustedHostKey = pk
 		}
+		if !hub.IsConnected(nodeID) {
+			http.Error(w, "agent relais hors ligne pour cet hôte SSH", http.StatusBadGateway)
+			return
+		}
+
 		ws, err := wsUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			log.Printf("ssh: websocket upgrade failed for %s: %v", host.Name, err)
@@ -1024,22 +1071,103 @@ func main() {
 		}
 		defer ws.Close()
 
-		if err := sshbastion.BridgeWebSocketToSSH(ws, sshbastion.SessionRequest{
-			Host:                       host.Host,
-			Port:                       host.Port,
-			User:                       host.Username,
-			PrivateKeyPEM:              []byte(host.PrivateKeyPEM),
-			HostKey:                    trustedHostKey,
-			ExpectedHostKeyFingerprint: host.ExpectedHostKeyFingerprint,
-			HostKeySaver: func(key ssh.PublicKey) error {
-				return dbStore.TrustSSHHostKey(host.ID, key)
-			},
+		sessionID := fmt.Sprintf("ssh-%d-%d", host.ID, time.Now().UnixNano())
+		events, done, cleanup := hub.RegisterSSH(nodeID, sessionID)
+		defer cleanup()
+		defer func() { _ = hub.SendSSHClose(nodeID, sessionID) }()
+
+		openPayload, _ := json.Marshal(map[string]any{
+			"host":                          host.Host,
+			"port":                          host.Port,
+			"username":                      host.Username,
+			"private_key_pem":               host.PrivateKeyPEM,
+			"host_key":                      host.HostKey,
+			"expected_host_key_fingerprint": host.ExpectedHostKeyFingerprint,
+		})
+		if err := hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
+			Type: "ssh_open", RequestID: sessionID, Payload: openPayload,
 		}); err != nil {
-			// Surface the real reason in the terminal instead of a silent
-			// "[Disconnected]" (bad key, unreachable host, auth refused...).
-			log.Printf("ssh: session %s (%s@%s:%d) failed: %v", host.Name, host.Username, host.Host, host.Port, err)
+			log.Printf("ssh: cannot open relay for %s via node %d: %v", host.Name, nodeID, err)
 			_ = ws.WriteMessage(websocket.TextMessage, []byte(
-				"\r\n\x1b[31m[SSH error]\x1b[0m "+err.Error()+"\r\n"))
+				"\r\n\x1b[31m[SSH error]\x1b[0m agent relais indisponible : "+err.Error()+"\r\n"))
+			return
+		}
+
+		// Browser -> agent: binary frames are terminal input, text frames resize.
+		go func() {
+			defer cleanup()
+			for {
+				msgType, data, readErr := ws.ReadMessage()
+				if readErr != nil {
+					_ = hub.SendSSHClose(nodeID, sessionID)
+					return
+				}
+				if msgType == websocket.TextMessage {
+					var rm struct {
+						Type string `json:"type"`
+						Cols int    `json:"cols"`
+						Rows int    `json:"rows"`
+					}
+					if json.Unmarshal(data, &rm) == nil && rm.Type == "resize" && rm.Cols > 0 && rm.Rows > 0 {
+						resize, _ := json.Marshal(map[string]int{"cols": rm.Cols, "rows": rm.Rows})
+						_ = hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
+							Type: "ssh_resize", RequestID: sessionID, Payload: resize,
+						})
+						continue
+					}
+				}
+				input, _ := json.Marshal(map[string]string{
+					"data": base64.StdEncoding.EncodeToString(data),
+				})
+				if err := hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
+					Type: "ssh_input", RequestID: sessionID, Payload: input,
+				}); err != nil {
+					return
+				}
+			}
+		}()
+
+		ready := false
+		readyTimer := time.NewTimer(15 * time.Second)
+		defer readyTimer.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-readyTimer.C:
+				if !ready {
+					_ = ws.WriteMessage(websocket.TextMessage, []byte(
+						"\r\n\x1b[31m[SSH error]\x1b[0m aucun agent compatible avec le relais SSH (agent trop ancien ?)\r\n"))
+					return
+				}
+			case event := <-events:
+				if event.Ready {
+					ready = true
+					readyTimer.Stop()
+				}
+				if event.Ready && strings.TrimSpace(event.HostKey) != "" {
+					key, _, _, _, keyErr := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(event.HostKey)))
+					if keyErr == nil {
+						if saveErr := dbStore.TrustSSHHostKey(host.ID, key); saveErr != nil {
+							log.Printf("ssh: host key save failed for %s: %v", host.Name, saveErr)
+						}
+					}
+				}
+				if len(event.Data) > 0 {
+					if writeErr := ws.WriteMessage(websocket.BinaryMessage, event.Data); writeErr != nil {
+						_ = hub.SendSSHClose(nodeID, sessionID)
+						return
+					}
+				}
+				if event.Done {
+					if event.Err != "" {
+						log.Printf("ssh: session %s via node %d failed: %v", host.Name, nodeID, event.Err)
+						_ = ws.WriteMessage(websocket.TextMessage, []byte(
+							"\r\n\x1b[31m[SSH error]\x1b[0m "+event.Err+"\r\n"))
+					}
+					return
+				}
+			}
 		}
 	})
 

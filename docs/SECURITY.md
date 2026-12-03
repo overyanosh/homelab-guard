@@ -199,7 +199,7 @@ Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
 Le bastion utilise un modèle **Trust On First Use** : à la première connexion,
 la clé d’hôte présentée est mémorisée après une authentification réussie. Cette
 première connexion est donc **vulnérable à une interception** si un attaquant
-est déjà positionné entre Guard et la cible.
+est déjà positionné entre l'agent relais et la cible.
 
 - pour un hôte sensible, **pré-épingler** l’empreinte `SHA256:...` attendue dès
   la création de l’hôte ;
