@@ -1942,12 +1942,17 @@ export default function App() {
           </div>
         )}
 
-        {auth?.role === 'viewer' && (
+        {(auth?.role === 'viewer' || auth?.role === 'user') && (
           <div className="mb-6 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
-            {t(
-              'Mode lecture seule : OIDC est désactivé. Consultation, journaux et générateur de compose IA sont disponibles ; les écritures, le compose, le terminal et le déploiement sont bloqués.',
-              'Read-only mode: OIDC is disabled. Viewing, logs and the AI Compose generator are available; writes, compose, terminal and deployment are blocked.'
-            )}
+            {auth?.role === 'viewer'
+              ? t(
+                  'Mode lecture seule : OIDC est désactivé. Consultation, journaux et générateur de compose IA sont disponibles ; les écritures, le compose, les agents, le terminal, le SSH et le déploiement sont bloqués.',
+                  'Read-only mode: OIDC is disabled. Viewing, logs and the AI Compose generator are available; writes, compose, agents, terminal, SSH and deployment are blocked.'
+                )
+              : t(
+                  'Mode lecture seule : rôle utilisateur OIDC. Consultation, journaux, compose en lecture seule et générateur de compose IA sont disponibles ; les écritures, les agents, le terminal, le SSH et la configuration sont réservés aux administrateurs.',
+                  'Read-only mode: OIDC user role. Viewing, logs, read-only compose and the AI Compose generator are available; writes, agents, terminal, SSH and configuration are restricted to administrators.'
+                )}
           </div>
         )}
         {settingsTab !== null ? (

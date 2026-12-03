@@ -20,8 +20,7 @@ const (
 	// generator. No write, no Compose read, no exec, no SSH.
 	RoleViewer Role = "viewer"
 	// RoleUser is an authenticated OIDC user without the admin group: read-only
-	// compose access, agent management, SSH host creation/connection and the AI
-	// Compose generator.
+	// observation, read-only compose access and the AI Compose generator.
 	RoleUser Role = "user"
 	// RoleAdmin has full access.
 	RoleAdmin Role = "admin"
@@ -60,8 +59,7 @@ func capabilitiesFor(role Role) Permissions {
 		}
 	case RoleUser:
 		return Permissions{
-			Read: true, ComposeRead: true, AgentsManage: true,
-			SSHCreate: true, SSHConnect: true, AICompose: true,
+			Read: true, ComposeRead: true, AICompose: true,
 		}
 	case RoleViewer:
 		return Permissions{Read: true, AICompose: true}
@@ -109,11 +107,10 @@ func isAdminOnlyRead(method, path string) bool {
 	return method == http.MethodGet && sshPublicKeyPath.MatchString(path)
 }
 
-// canManageAgents reports whether the caller may deploy or manage agents. OIDC
-// users and administrators can; the no-OIDC viewer cannot.
+// canManageAgents reports whether the caller may deploy or manage agents.
+// This capability is reserved to administrators.
 func canManageAgents(provider *oidc.Provider, r *http.Request) bool {
-	role := roleForRequest(provider, r)
-	return role == RoleUser || role == RoleAdmin
+	return roleForRequest(provider, r) == RoleAdmin
 }
 
 func isAgentManagement(method, path string) bool {
@@ -140,7 +137,7 @@ func allowed(role Role, method, path string) bool {
 	if strings.HasPrefix(path, "/ws/") {
 		switch {
 		case strings.HasPrefix(path, "/ws/ssh/"):
-			return role == RoleUser
+			return false
 		case strings.HasPrefix(path, "/ws/exec/"):
 			return false
 		default:
@@ -171,16 +168,8 @@ func allowed(role Role, method, path string) bool {
 		return false
 	}
 
-	// RoleUser: no destructive or configuration write, except agent management,
-	// read-only Compose validation, SSH host creation and Proxmox agent
-	// deployment.
+	// RoleUser: read-only, except Compose validation (non-mutating).
 	if method == http.MethodPost && path == "/api/docker/compose/validate" {
-		return true
-	}
-	if isAgentManagement(method, path) {
-		return true
-	}
-	if method == http.MethodPost && path == "/api/ssh/hosts" {
 		return true
 	}
 	return false

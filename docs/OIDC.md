@@ -16,7 +16,7 @@ d'identité, auxquels s'ajoute le rôle **spectateur** lorsque OIDC est absent :
 | Rôle | Groupe (par défaut) | Droits |
 |---|---|---|
 | **administrateur** | `homelab_guard_admin` | Tout, y compris les écritures, `exec`, les compose, les agents, les tunnels/DNS/ingress et les réglages. |
-| **utilisateur** | `homelab_guard_user` | Lecture des configurations et journaux, compose **en lecture seule**, gestion des agents, création d'un hôte SSH et connexion SSH, générateur de compose IA. Aucune écriture destructive, aucun `exec`, aucune publication tunnel/DNS/ingress, aucun réglage. |
+| **utilisateur** | `homelab_guard_user` | Lecture des configurations et journaux, compose **en lecture seule**, validation de compose et générateur de compose IA. Aucune écriture, aucun `exec`, aucun agent, aucun SSH, aucune publication tunnel/DNS/ingress, aucun réglage. |
 | **spectateur** (sans OIDC) | — | Lecture des configurations et journaux, générateur de compose IA. Aucun compose, aucun `exec`, aucun agent, aucun SSH, aucune écriture. |
 
 Hors des groupes administrateur et utilisateur → **connexion refusée (403)**.
@@ -182,8 +182,8 @@ masquer ou désactiver les contrôles ; l'API reste la source d'autorité.
 | Cycle de vie, suppression, mise à jour des conteneurs | ✅ | ❌ | ❌ |
 | `docker exec` / terminal conteneur | ✅ | ❌ | ❌ |
 | Réseaux, images, volumes (création, suppression, élagage) | ✅ | ❌ | ❌ |
-| Agents : ajouter, renommer, supprimer, déployer (Docker/Podman/Proxmox) | ✅ | ✅ | ❌ |
-| SSH : créer un hôte, ouvrir une session | ✅ | ✅ | ❌ |
+| Agents : ajouter, renommer, supprimer, déployer (Docker/Podman/Proxmox) | ✅ | ❌ | ❌ |
+| SSH : créer un hôte, ouvrir une session | ✅ | ❌ | ❌ |
 | SSH : réafficher la clé publique, oublier la clé d'hôte, supprimer un hôte | ✅ | ❌ | ❌ |
 | Cloudflare : publier/dépublier, NPM, WARP | ✅ | ❌ | ❌ |
 | AdGuard : réécritures DNS | ✅ | ❌ | ❌ |

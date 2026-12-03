@@ -19,7 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
-| **À venir** | 2026-12-03 | Le mode sans OIDC devient strictement en lecture seule ; les utilisateurs OIDC peuvent gérer les agents, créer un hôte SSH et se connecter, mais pas modifier le reste ; les administrateurs gardent l'accès complet. | Vérifier les groupes OIDC et prévenir les utilisateurs du changement de droits. |
+| **À venir** | 2026-12-03 | Le mode sans OIDC devient strictement en lecture seule ; les utilisateurs OIDC conservent la lecture, le compose en lecture seule et le générateur IA, mais perdent la gestion des agents et le SSH, désormais réservés aux administrateurs. | Vérifier les groupes OIDC et prévenir les utilisateurs du changement de droits. |
 
 ## Versions récentes
 

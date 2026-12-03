@@ -1055,7 +1055,7 @@ func main() {
 
 	mux.HandleFunc("POST /api/proxmox/clusters", func(w http.ResponseWriter, r *http.Request) {
 		if !canManageAgents(authProvider, r) {
-			http.Error(w, "droits administrateur ou utilisateur requis pour déployer un agent Proxmox", http.StatusForbidden)
+			http.Error(w, "droits administrateur requis pour déployer un agent Proxmox", http.StatusForbidden)
 			return
 		}
 		var req struct {

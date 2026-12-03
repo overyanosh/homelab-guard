@@ -1313,8 +1313,8 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
         {!canCreate && (
           <p className="mb-4 text-xs text-amber-400">
             {t(
-              "La création d'un hôte SSH est réservée aux rôles utilisateur et administrateur.",
-              'Creating an SSH host is restricted to user and administrator roles.'
+              "La création d'un hôte SSH est réservée aux administrateurs.",
+              'Creating an SSH host is restricted to administrators.'
             )}
           </p>
         )}

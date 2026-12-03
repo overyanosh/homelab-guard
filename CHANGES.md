@@ -9,18 +9,19 @@
 - **Sans OIDC** : rôle `viewer` strictement en lecture seule. Consultation,
   journaux et **générateur de compose IA** uniquement ; pas de compose, pas de
   `exec`, pas d'écriture, pas d'agent, pas de tunnel/DNS/ingress, pas de SSH.
-- **OIDC utilisateur** : lecture, compose **en lecture seule**, gestion des
-  agents, création d'un hôte SSH et connexion SSH, générateur de compose IA.
-  Aucune action destructive, aucun `exec`, aucun réglage, aucune publication
-  tunnel/DNS/ingress.
+- **OIDC utilisateur** : lecture, compose **en lecture seule**, validation de
+  compose et générateur de compose IA. Aucune écriture, aucun `exec`, aucun
+  agent, aucun SSH, aucune publication tunnel/DNS/ingress, aucun réglage.
 - **OIDC administrateur** : accès complet.
 - `GET /auth/me` expose `role` et `permissions` ; l'interface masque ou désactive
   les contrôles correspondants (actions conteneurs, compose, exec, agents, SSH,
   Cloudflare, Tailscale, réglages, console IA).
 - Les panneaux Cloudflare et Tailscale passent en **lecture seule** pour les
   rôles non administrateurs au lieu d'être totalement bloqués.
-- `canManageSettings` refuse désormais explicitement le mode sans OIDC ; l'API
-  Proxmox de création d'agent accepte les rôles utilisateur et administrateur.
+- `canManageSettings` refuse désormais explicitement le mode sans OIDC.
+- **`AgentsManage`, `SSHCreate` et `SSHConnect` sont réservés aux
+  administrateurs** : l'API Proxmox de création d'agent et les routes agents/SSH
+  sont refusées aux utilisateurs OIDC.
 - Tests : matrice RBAC (`allowed`), capacités par rôle, `/auth/me` sans OIDC et
   middleware avec refus des écritures et du compose.
 - Documentation : [`OIDC.md`](docs/OIDC.md) (matrice détaillée),

@@ -33,7 +33,7 @@ func TestAllowedRBACMatrix(t *testing.T) {
 		{"viewer can generate compose", RoleViewer, http.MethodPost, "/api/ai/generate-compose", true},
 		{"viewer can check updates", RoleViewer, http.MethodPost, "/api/docker/images/check-update", true},
 
-		// OIDC user: compose read-only, agents, SSH create/connect, AI compose.
+		// OIDC user: read-only, compose read-only, AI compose generator.
 		{"user reads compose", RoleUser, http.MethodGet, "/api/docker/containers/abc/compose", true},
 		{"user reads stack definition", RoleUser, http.MethodGet, "/api/docker/stacks/web", true},
 		{"user validates compose", RoleUser, http.MethodPost, "/api/docker/compose/validate", true},
@@ -41,15 +41,15 @@ func TestAllowedRBACMatrix(t *testing.T) {
 		{"user cannot apply compose", RoleUser, http.MethodPost, "/api/docker/containers/abc/compose/apply", false},
 		{"user cannot start container", RoleUser, http.MethodPost, "/api/docker/containers/abc/start", false},
 		{"user cannot exec", RoleUser, http.MethodGet, "/ws/exec/local/abc", false},
-		{"user can SSH", RoleUser, http.MethodGet, "/ws/ssh/1", true},
-		{"user can create SSH host", RoleUser, http.MethodPost, "/api/ssh/hosts", true},
+		{"user cannot SSH", RoleUser, http.MethodGet, "/ws/ssh/1", false},
+		{"user cannot create SSH host", RoleUser, http.MethodPost, "/api/ssh/hosts", false},
 		{"user cannot delete SSH host", RoleUser, http.MethodDelete, "/api/ssh/hosts/1", false},
 		{"user cannot reset host key", RoleUser, http.MethodDelete, "/api/ssh/hosts/1/host-key", false},
 		{"user cannot re-display public key", RoleUser, http.MethodGet, "/api/ssh/hosts/1/public-key", false},
-		{"user can create agent", RoleUser, http.MethodPost, "/api/nodes", true},
-		{"user can rename agent", RoleUser, http.MethodPatch, "/api/nodes/7", true},
-		{"user can delete agent", RoleUser, http.MethodDelete, "/api/nodes/7", true},
-		{"user can deploy Proxmox agent", RoleUser, http.MethodPost, "/api/proxmox/clusters", true},
+		{"user cannot create agent", RoleUser, http.MethodPost, "/api/nodes", false},
+		{"user cannot rename agent", RoleUser, http.MethodPatch, "/api/nodes/7", false},
+		{"user cannot delete agent", RoleUser, http.MethodDelete, "/api/nodes/7", false},
+		{"user cannot deploy Proxmox agent", RoleUser, http.MethodPost, "/api/proxmox/clusters", false},
 		{"user cannot act on Proxmox VM", RoleUser, http.MethodPost, "/api/proxmox/clusters/1/nodes/pve/qemu/100/power/start", false},
 		{"user cannot publish tunnel", RoleUser, http.MethodPost, "/api/cloudflare/publish", false},
 		{"user cannot rewrite DNS", RoleUser, http.MethodPost, "/api/adguard/rewrites", false},
@@ -89,13 +89,12 @@ func TestCapabilitiesForRole(t *testing.T) {
 	}
 
 	user := capabilitiesFor(RoleUser)
-	if !user.Read || !user.ComposeRead || !user.AgentsManage ||
-		!user.SSHCreate || !user.SSHConnect || !user.AICompose {
+	if !user.Read || !user.ComposeRead || !user.AICompose {
 		t.Fatalf("user is missing expected capabilities: %+v", user)
 	}
-	if user.ComposeWrite || user.Exec || user.SSHManage || user.CloudflareWrite ||
-		user.AdGuardWrite || user.TailscaleWrite || user.ProxmoxWrite || user.SettingsWrite ||
-		user.AIConsole {
+	if user.ComposeWrite || user.Exec || user.AgentsManage || user.SSHCreate ||
+		user.SSHConnect || user.SSHManage || user.CloudflareWrite || user.AdGuardWrite ||
+		user.TailscaleWrite || user.ProxmoxWrite || user.SettingsWrite || user.AIConsole {
 		t.Fatalf("user has unexpected write capability: %+v", user)
 	}
 
