@@ -11,14 +11,14 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard de référence :** `0.9.68`
+**Version de Guard de référence :** `0.9.69`
 **Dernière mise à jour :** `2026-12-02`
 
 ## Matrice
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.9.68` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
+| **Homelab Guard** | `0.9.69` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
 | **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard (NAS). |
 | **Docker Engine** | `29.10.1` (API 1.57) | **Testé** | Hôte agent Docker (Ubuntu 24.04.5). |
 | **Docker Engine** | versions antérieures | **Non testé** | Aucune garantie sur les anciennes API. |

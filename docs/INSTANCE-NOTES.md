@@ -42,7 +42,7 @@ Il ne doit pas être lu comme une architecture recommandée.
 
 | Composant | Version constatée | Document |
 |---|---|---|
-| Homelab Guard | `0.9.68` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
+| Homelab Guard | `0.9.69` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | Docker Engine | `29.6.2` (API 1.55) | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | Podman | `5.8.9` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | Authentik | `2026.8.7` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |

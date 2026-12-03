@@ -39,6 +39,7 @@ import {
   Copy,
   Search,
   ExternalLink,
+  LayoutGrid,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -362,7 +363,9 @@ interface AiConfigResponse {
   default_endpoint_id: string;
 }
 
-const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
+type NavItem = { id: Tab; fr: string; en: string; icon: LucideIcon };
+
+const NAV_ITEMS: NavItem[] = [
   { id: 'agents', fr: 'Agents', en: 'Agents', icon: Server },
   { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
@@ -371,6 +374,45 @@ const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
   { id: 'ssh', fr: 'Bastion SSH', en: 'SSH bastion', icon: TermIcon },
   { id: 'ai', fr: 'Agent IA Ops', en: 'AI Ops agent', icon: Bot },
 ];
+
+const DEFAULT_NAV_ORDER: Tab[] = NAV_ITEMS.map((item) => item.id);
+const DEFAULT_TAB: Tab = 'docker';
+
+function normalizeNavOrder(raw: unknown): Tab[] {
+  const valid = new Set<Tab>(DEFAULT_NAV_ORDER);
+  const seen = new Set<Tab>();
+  const out: Tab[] = [];
+  if (Array.isArray(raw)) {
+    for (const value of raw) {
+      if (typeof value === 'string' && valid.has(value as Tab) && !seen.has(value as Tab)) {
+        out.push(value as Tab);
+        seen.add(value as Tab);
+      }
+    }
+  }
+  for (const id of DEFAULT_NAV_ORDER) {
+    if (!seen.has(id)) out.push(id);
+  }
+  return out;
+}
+
+function loadNavOrder(): Tab[] {
+  try {
+    return normalizeNavOrder(JSON.parse(localStorage.getItem('hg.nav.order') || 'null'));
+  } catch {
+    return DEFAULT_NAV_ORDER;
+  }
+}
+
+function loadDefaultTab(): Tab {
+  try {
+    const saved = localStorage.getItem('hg.nav.default');
+    if (saved && (DEFAULT_NAV_ORDER as string[]).includes(saved)) return saved as Tab;
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_TAB;
+}
 
 const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
   docker: { fr: 'Containers', en: 'Containers' },
@@ -384,8 +426,17 @@ const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
 
 export default function App() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>('agents');
+  const [navOrder, setNavOrder] = useState<Tab[]>(loadNavOrder);
+  const [defaultTab, setDefaultTab] = useState<Tab>(loadDefaultTab);
+  const [tab, setTab] = useState<Tab>(loadDefaultTab);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const [layoutDraft, setLayoutDraft] = useState<Tab[]>(loadNavOrder);
+  const [layoutDefault, setLayoutDefault] = useState<Tab>(loadDefaultTab);
   const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
+  const orderedNav = useMemo(() => {
+    const byId = new Map(NAV_ITEMS.map((item) => [item.id, item]));
+    return navOrder.map((id) => byId.get(id)).filter((item): item is NavItem => Boolean(item));
+  }, [navOrder]);
   const [dockerTab, setDockerTab] = useState<DockerTab>('containers');
   const [containerSearch, setContainerSearch] = useState('');
   const [sort, setSort] = useState<{ key: ContainerSortKey; dir: 'asc' | 'desc' }>(() => {
@@ -1288,6 +1339,22 @@ export default function App() {
   };
 
   useEffect(() => {
+    try {
+      localStorage.setItem('hg.nav.order', JSON.stringify(navOrder));
+    } catch {
+      /* ignore */
+    }
+  }, [navOrder]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hg.nav.default', defaultTab);
+    } catch {
+      /* ignore */
+    }
+  }, [defaultTab]);
+
+  useEffect(() => {
     loadDocker();
     loadSshHosts();
     loadNodes();
@@ -1803,6 +1870,30 @@ export default function App() {
 
   const openSettings = (id: Tab) => setSettingsTab((prev) => (prev === id ? null : id));
 
+  const openLayout = () => {
+    setLayoutDraft(navOrder);
+    setLayoutDefault(defaultTab);
+    setLayoutOpen(true);
+  };
+
+  const moveLayoutItem = (index: number, direction: -1 | 1) => {
+    setLayoutDraft((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const saveLayout = () => {
+    const order = normalizeNavOrder(layoutDraft);
+    setNavOrder(order);
+    setDefaultTab(layoutDefault);
+    setTab(layoutDefault);
+    setLayoutOpen(false);
+  };
+
   if (auth === null) {
     return (
       <div className="min-h-screen bg-app flex items-center justify-center text-sm text-faint">
@@ -1825,7 +1916,7 @@ export default function App() {
           </span>
         </div>
 
-        {NAV.map(({ id, fr, en, icon: Icon }) => {
+        {orderedNav.map(({ id, fr, en, icon: Icon }) => {
           const label = t(fr, en);
           const activeMain = tab === id && settingsTab === null;
           const activeSettings = settingsTab === id;
@@ -1869,6 +1960,14 @@ export default function App() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <ThemeSwitcher />
             <LanguageSwitcher />
+            <button
+              onClick={openLayout}
+              title={t('Personnaliser le menu', 'Customize menu')}
+              aria-label={t('Personnaliser le menu', 'Customize menu')}
+              className="p-2 rounded-md bg-control hover:bg-orange-600 text-ink-soft hover:text-white transition-colors"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
           </div>
           {auth.enabled && auth.authenticated && (
             <div className="mb-2">
@@ -3474,6 +3573,120 @@ export default function App() {
             </div>
           </div>
         )}
+        {layoutOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            onClick={() => setLayoutOpen(false)}
+          >
+            <div
+              className="w-full max-w-lg rounded-xl border border-line bg-panel p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="flex items-center gap-2 text-lg font-semibold">
+                    <LayoutGrid className="h-4 w-4 text-orange-500" />
+                    {t('Disposition du menu', 'Menu layout')}
+                  </h3>
+                  <p className="mt-1 text-xs text-faint">
+                    {t(
+                      "Choisissez l'ordre des onglets et la vue affichée à l'ouverture.",
+                      'Choose the tab order and the view shown on startup.'
+                    )}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setLayoutOpen(false)}
+                  className="text-muted transition-colors hover:text-ink"
+                  aria-label={t('Fermer', 'Close')}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {layoutDraft.map((id, index) => {
+                  const item = NAV_ITEMS.find((entry) => entry.id === id);
+                  if (!item) return null;
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={id}
+                      className="flex items-center gap-3 rounded-lg border border-line bg-app/60 px-3 py-2"
+                    >
+                      <Icon className="h-4 w-4 text-orange-500" />
+                      <span className="flex-1 text-sm">{t(item.fr, item.en)}</span>
+                      <button
+                        onClick={() => moveLayoutItem(index, -1)}
+                        disabled={index === 0}
+                        className="rounded bg-control p-1.5 text-muted transition-colors hover:text-ink disabled:opacity-30"
+                        title={t('Monter', 'Move up')}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => moveLayoutItem(index, 1)}
+                        disabled={index === layoutDraft.length - 1}
+                        className="rounded bg-control p-1.5 text-muted transition-colors hover:text-ink disabled:opacity-30"
+                        title={t('Descendre', 'Move down')}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5">
+                <label className="mb-1 block text-xs font-medium text-muted">
+                  {t("Vue par défaut à l'ouverture", 'Default view on startup')}
+                </label>
+                <select
+                  value={layoutDefault}
+                  onChange={(e) => setLayoutDefault(e.target.value as Tab)}
+                  className="w-full rounded-lg border border-line bg-app px-3 py-2 text-sm text-ink focus:border-orange-500 focus:outline-none"
+                >
+                  {layoutDraft.map((id) => {
+                    const item = NAV_ITEMS.find((entry) => entry.id === id);
+                    if (!item) return null;
+                    return (
+                      <option key={id} value={id}>
+                        {t(item.fr, item.en)}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  onClick={() => {
+                    setLayoutDraft(DEFAULT_NAV_ORDER);
+                    setLayoutDefault(DEFAULT_TAB);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-md bg-control px-3 py-1.5 text-sm transition-colors hover:bg-control-hover"
+                >
+                  <RefreshCw className="h-4 w-4" /> {t('Réinitialiser', 'Reset')}
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setLayoutOpen(false)}
+                    className="rounded-md bg-control px-3 py-1.5 text-sm transition-colors hover:bg-control-hover"
+                  >
+                    {t('Annuler', 'Cancel')}
+                  </button>
+                  <button
+                    onClick={saveLayout}
+                    className="inline-flex items-center gap-2 rounded-md bg-orange-600 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-orange-500"
+                  >
+                    <Save className="h-4 w-4" /> {t('Enregistrer', 'Save')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
       </main>
     </div>
   );

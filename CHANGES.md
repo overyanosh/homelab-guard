@@ -2,6 +2,17 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.69 (2026-12-03) — Menu personnalisable
+
+- La page **Agents** n'est plus imposée comme vue par défaut : la vue d'ouverture
+  est configurable.
+- Nouvelle boîte **Disposition du menu** (icône à côté du thème et de la langue) :
+  réordonner Agents, Containers, Proxmox VE, Cloudflare, Tailscale, Bastion SSH
+  et Agent IA Ops avec des boutons monter/descendre.
+- L'ordre et la vue par défaut sont conservés dans `localStorage`
+  (`hg.nav.order`, `hg.nav.default`) et restaurés au rechargement.
+- Bouton **Réinitialiser** pour revenir à l'ordre et à la vue d'origine.
+
 ## Version 0.9.68 (2026-12-03) — Agents en tête de navigation
 
 - La page **Agents** devient le premier élément du menu et l'onglet par défaut,
