@@ -2,6 +2,31 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Sécurité (2026-12-03) — RBAC affiné et mode sans OIDC en lecture seule
+
+- Nouvelle couche **`rbacMiddleware`** appliquée à toutes les routes `/api/` et
+  `/ws/` : rôle effectif `admin`, `user` ou `viewer`, avec refus `403` explicite.
+- **Sans OIDC** : rôle `viewer` strictement en lecture seule. Consultation,
+  journaux et **générateur de compose IA** uniquement ; pas de compose, pas de
+  `exec`, pas d'écriture, pas d'agent, pas de tunnel/DNS/ingress, pas de SSH.
+- **OIDC utilisateur** : lecture, compose **en lecture seule**, gestion des
+  agents, création d'un hôte SSH et connexion SSH, générateur de compose IA.
+  Aucune action destructive, aucun `exec`, aucun réglage, aucune publication
+  tunnel/DNS/ingress.
+- **OIDC administrateur** : accès complet.
+- `GET /auth/me` expose `role` et `permissions` ; l'interface masque ou désactive
+  les contrôles correspondants (actions conteneurs, compose, exec, agents, SSH,
+  Cloudflare, Tailscale, réglages, console IA).
+- Les panneaux Cloudflare et Tailscale passent en **lecture seule** pour les
+  rôles non administrateurs au lieu d'être totalement bloqués.
+- `canManageSettings` refuse désormais explicitement le mode sans OIDC ; l'API
+  Proxmox de création d'agent accepte les rôles utilisateur et administrateur.
+- Tests : matrice RBAC (`allowed`), capacités par rôle, `/auth/me` sans OIDC et
+  middleware avec refus des écritures et du compose.
+- Documentation : [`OIDC.md`](docs/OIDC.md) (matrice détaillée),
+  [`README.md`](README.md), [`SECURITY.md`](docs/SECURITY.md),
+  [`AI.md`](docs/AI.md) et [`SSH-BASTION.md`](docs/SSH-BASTION.md).
+
 ## Documentation (2026-12-02) — Maturité documentaire
 
 - Nouveau **`docs/DOCUMENTATION.md`** : langue de référence, trois niveaux de

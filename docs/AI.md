@@ -56,13 +56,14 @@ Les deux vues utilisent le point de terminaison et le modèle sélectionnés.
 La console est un harnais conversationnel : le modèle choisit des outils, Guard
 les exécute, puis renvoie le résultat au modèle pour continuer la réponse.
 
-Lorsque OIDC est activé, la console est réservée aux administrateurs
-(`homelab_guard_admin`). Sans OIDC, l'instance est ouverte et la console l'est
-aussi.
+La console est réservée aux **administrateurs OIDC**
+(`homelab_guard_admin`). Les utilisateurs OIDC et le mode sans OIDC n'ont accès
+qu'au **générateur de compose** : le harnais d'outils et les approbations
+d'écriture sont désactivés pour eux.
 
-Sans OIDC, **l'approbation des actions de l'agent n'est pas une
-authentification** : elle contrôle l'exécution, mais ne permet pas de savoir qui
-approuve. Voir le [README — Mode sans OIDC](../README.md) et
+Même pour un administrateur, **l'approbation des actions de l'agent n'est pas
+une authentification** : elle contrôle l'exécution, mais ne remplace pas
+l'identité OIDC. Voir le [README — Mode sans OIDC](../README.md) et
 [`OIDC.md`](OIDC.md).
 
 ## Actions réalisables par l'agent

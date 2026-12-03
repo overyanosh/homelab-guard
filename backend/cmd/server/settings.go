@@ -195,8 +195,10 @@ func (s *criticalSettings) RemoteCriticalName(hub *agenthub.Hub, nodeID int64, c
 }
 
 func canManageSettings(provider *oidc.Provider, r *http.Request) bool {
+	// No OIDC means no identity: the instance is read-only by policy. This is
+	// defense in depth on top of rbacMiddleware.
 	if provider == nil || !provider.Enabled() {
-		return true
+		return false
 	}
 	sess, ok := provider.SessionFromRequest(r)
 	return ok && sess.Admin

@@ -15,6 +15,12 @@ fichiers, tests) reste dans [`CHANGES.md`](../CHANGES.md).
 Une version est considérée comme documentée lorsque `CHANGES.md` contient le
 détail technique et que ce fichier contient le résumé utilisateur.
 
+## Prochaine version (non publiée)
+
+| Version | Date | Résumé utilisateur | Action |
+|---|---|---|---|
+| **À venir** | 2026-12-03 | Le mode sans OIDC devient strictement en lecture seule ; les utilisateurs OIDC peuvent gérer les agents, créer un hôte SSH et se connecter, mais pas modifier le reste ; les administrateurs gardent l'accès complet. | Vérifier les groupes OIDC et prévenir les utilisateurs du changement de droits. |
+
 ## Versions récentes
 
 | Version | Date | Résumé utilisateur | Action |

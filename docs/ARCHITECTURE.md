@@ -301,7 +301,7 @@ une procédure de restauration testée. Voir
 | **Worker IA** | Processus Python local, appelé par le serveur | Conservé, avec agent IA transversal et outils |
 | **Persistance** | SQLite WAL, un fichier | SQLite pour le déploiement simple ; séparation core/adapters |
 | **Agents** | WebSocket JSON, `request_id`, heartbeat, jeton Bearer, mTLS optionnel | Contrat versionné, capacités négociées, auth individuelle, rotation de certificats, mise à jour contrôlée |
-| **Politiques** | OIDC + rôles admin/user, services critiques, approbations IA | Moteur de politiques commun pour toutes les opérations sensibles |
+| **Politiques** | OIDC + rôles administrateur/utilisateur/spectateur, services critiques, approbations IA | Moteur de politiques commun pour toutes les opérations sensibles |
 | **Supervision** | Conteneurs, métriques Proxmox, journaux, vérification d'images | Événements, dépendances, seuils, alertes, Prometheus/Grafana |
 | **Sécurité** | Durcissement documenté, audit manuel | Centre de sécurité : configuration, vulnérabilités, conformité, résilience |
 | **Sauvegardes** | Procédure documentée, manuelle | Vérification de l'état des sauvegardes et de la capacité de restauration |
@@ -326,7 +326,7 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
 | Réseau | Cloudflare Tunnel, NPM, WARP, DNS interne AdGuard | [`CLOUDFLARE.md`](CLOUDFLARE.md) |
 | VPN | Tailscale, appareils, routes, DNS sélectif | [`TAILSCALE.md`](TAILSCALE.md) |
 | IA | Points de terminaison multiples, console, outils, approbations | [`AI.md`](AI.md) |
-| Identité | OIDC Authentik, rôles administrateur/utilisateur | [`OIDC.md`](OIDC.md) |
+| Identité | OIDC Authentik, rôles administrateur/utilisateur, mode sans OIDC en lecture seule | [`OIDC.md`](OIDC.md) |
 | Interface | Bilingue FR/EN, thèmes jour/nuit/système | [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md) |
 | Publication | Pages publiques accueil, confidentialité, conditions | [`PUBLICATION.md`](PUBLICATION.md) |
 

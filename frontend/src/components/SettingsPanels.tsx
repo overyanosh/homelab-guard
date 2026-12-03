@@ -174,7 +174,7 @@ function criticalDraft(cfg: CriticalConfigAPI): CriticalConfigDraft {
   };
 }
 
-export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void }) {
+export function DockerSettings({ onNodesChanged, canManageAgents = false, canSettingsWrite = false }: { onNodesChanged?: () => void; canManageAgents?: boolean; canSettingsWrite?: boolean }) {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
   const [runtime, setRuntime] = useState<'docker' | 'podman'>('podman');
@@ -448,7 +448,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
             />
           </div>
           <div className="md:col-span-3">
-            <button type="submit" disabled={loading || !name.trim()} className={primaryBtn}>
+            <button type="submit" disabled={!canManageAgents || loading || !name.trim()} className={primaryBtn}>
               <Plus className="w-4 h-4" />
               {loading ? t('Enregistrement...', 'Saving...') : t("Enregistrer l'agent", 'Save agent')}
             </button>
@@ -566,7 +566,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                     <td className="p-3 text-xs text-faint">{n.created_at || '—'}</td>
                     <td className="p-3 text-right">
                       <div className="inline-flex items-center gap-2">
-                        {editingId !== n.id && (
+                        {canManageAgents && editingId !== n.id && (
                           <button
                             onClick={() => startRename(n)}
                             className={ghostBtn}
@@ -577,7 +577,7 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                         )}
                         <button
                           onClick={() => remove(n.id)}
-                          disabled={local}
+                          disabled={!canManageAgents || local}
                           title={
                             local
                               ? t("L'agent local ne peut pas être supprimé", 'The local agent cannot be removed')
@@ -608,12 +608,12 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
             )}
           />
           <div className="flex items-center gap-2">
-            <button onClick={resetCritical} disabled={criticalSaving} className={ghostBtn} type="button">
+            <button onClick={resetCritical} disabled={!canSettingsWrite || criticalSaving} className={ghostBtn} type="button">
               <RefreshCw className="w-4 h-4" /> {t('Défauts', 'Defaults')}
             </button>
             <button
               onClick={saveCritical}
-              disabled={criticalSaving || !critical}
+              disabled={!canSettingsWrite || criticalSaving || !critical}
               className={primaryBtn}
               type="button"
             >
@@ -711,14 +711,16 @@ export function DockerSettings({ onNodesChanged }: { onNodesChanged?: () => void
                         />
                       </td>
                       <td className="p-3 text-right">
-                        <button
-                          onClick={() => removeCategory(c.id)}
-                          className={dangerBtn}
-                          title={t('Supprimer ce type', 'Remove this type')}
-                          type="button"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {canSettingsWrite && (
+                          <button
+                            onClick={() => removeCategory(c.id)}
+                            className={dangerBtn}
+                            title={t('Supprimer ce type', 'Remove this type')}
+                            type="button"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -792,7 +794,7 @@ function shellQuote(value: string) {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-export function ProxmoxSettings() {
+export function ProxmoxSettings({ canManage = false, canDelete = false }: { canManage?: boolean; canDelete?: boolean }) {
   const [clusters, setClusters] = useState<PveCluster[]>([]);
   const [agents, setAgents] = useState<PveAgent[]>([]);
   const [form, setForm] = useState({
@@ -1023,6 +1025,7 @@ export function ProxmoxSettings() {
             <button
               type="submit"
               disabled={
+                !canManage ||
                 loading ||
                 !form.name.trim() ||
                 !form.endpoint.trim() ||
@@ -1128,7 +1131,7 @@ export function ProxmoxSettings() {
                             <RefreshCw className={`w-3.5 h-3.5 ${testing === c.id ? 'animate-spin' : ''}`} />
                             {t('Tester', 'Test')}
                           </button>
-                          <button onClick={() => remove(c.id)} className={dangerBtn}>
+                          <button onClick={() => remove(c.id)} disabled={!canDelete} className={dangerBtn}>
                             <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
                           </button>
                         </div>
@@ -1171,7 +1174,7 @@ interface ViewedSshKey {
   fingerprint: string;
 }
 
-export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
+export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: boolean; canCreate?: boolean }) {
   const [hosts, setHosts] = useState<SshHost[]>([]);
   const [form, setForm] = useState({
     name: '',
@@ -1307,6 +1310,14 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
             'An Ed25519 key pair is generated automatically for the host.'
           )}
         />
+        {!canCreate && (
+          <p className="mb-4 text-xs text-amber-400">
+            {t(
+              "La création d'un hôte SSH est réservée aux rôles utilisateur et administrateur.",
+              'Creating an SSH host is restricted to user and administrator roles.'
+            )}
+          </p>
+        )}
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
             <label className={labelCls}>{t('Nom', 'Name')}</label>
@@ -1365,7 +1376,7 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
           <div className="md:col-span-4">
             <button
               type="submit"
-              disabled={loading || !form.name.trim() || !form.host.trim() || !form.username.trim()}
+              disabled={!canCreate || loading || !form.name.trim() || !form.host.trim() || !form.username.trim()}
               className={primaryBtn}
             >
               <Plus className="w-4 h-4" />
@@ -1483,9 +1494,11 @@ export function SshSettings({ isAdmin = false }: { isAdmin?: boolean }) {
                           {t('Oublier la clé', 'Forget key')}
                         </button>
                       )}
-                      <button onClick={() => remove(h.id)} className={dangerBtn}>
-                        <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => remove(h.id)} className={dangerBtn}>
+                          <Trash2 className="w-3.5 h-3.5" /> {t('Supprimer', 'Remove')}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

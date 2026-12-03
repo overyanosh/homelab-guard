@@ -54,11 +54,13 @@ administrateur OIDC :
 - réponse : clé complète + empreinte `SHA256:...` ;
 - modale avec **Copier** et **Télécharger `<nom>.pub`**.
 
-Sans OIDC, il n'existe pas d'identité admin : le point de terminaison répond `403` et le
-bouton n'est pas affiché.
+Sans OIDC, il n'existe pas d'identité admin : le point de terminaison répond `403`
+et le bouton n'est pas affiché. Le mode sans OIDC étant en lecture seule, la
+création d'un hôte et la connexion SSH sont également refusées en amont.
 
-> Sans OIDC, l'interface elle-même n'est pas authentifiée : cette restriction
-> ne protège que le point de terminaison. Voir le [README — Mode sans OIDC](../README.md).
+> Cette restriction administrateur reste une défense en profondeur : elle protège
+> le réaffichage et la réinitialisation, indépendamment du rôle de lecture. Voir
+> le [README — Mode sans OIDC](../README.md).
 
 ## Vérification de la clé d'hôte (TOFU)
 

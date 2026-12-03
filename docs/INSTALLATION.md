@@ -183,7 +183,7 @@ ss -ltnp | grep 9015
 ## 5. Première connexion
 
 1. Ouvrir `http://<ip>:9015` (ou l'URL HTTPS du proxy inverse).
-2. Sans OIDC : l'interface s'ouvre directement — **aucune authentification**.
+2. Sans OIDC : l'interface s'ouvre directement — **aucune authentification**, mode lecture seule.
 3. Vérifier que le nœud local apparaît et que les conteneurs sont listés.
 4. Si la liste est vide ou si Guard ne voit pas Docker/Podman, voir
    [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
@@ -267,7 +267,8 @@ Liste de vérification :
 - [ ] Les conteneurs locaux sont listés.
 - [ ] Un agent distant (si configuré) est **en ligne**.
 - [ ] Un cluster Proxmox (si configuré) répond au bouton **Tester**.
-- [ ] OIDC : la connexion SSO fonctionne et le rôle admin/user est correct.
+- [ ] OIDC : la connexion SSO fonctionne et les rôles administrateur/utilisateur sont corrects.
+- [ ] Sans OIDC : Guard est bien en lecture seule (écritures, compose, exec et SSH refusés).
 - [ ] Le proxy inverse HTTPS et les WebSockets fonctionnent.
 - [ ] Le worker IA est en ligne (si l'IA est utilisée).
 

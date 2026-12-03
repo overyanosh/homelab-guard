@@ -20,7 +20,12 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 
 	if !provider.Enabled() {
 		mux.HandleFunc("GET /auth/me", func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, map[string]any{"authenticated": false, "enabled": false})
+			writeJSON(w, http.StatusOK, map[string]any{
+				"authenticated": false,
+				"enabled":       false,
+				"role":          string(RoleViewer),
+				"permissions":   capabilitiesFor(RoleViewer),
+			})
 		})
 		return
 	}
@@ -28,8 +33,17 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 	mux.HandleFunc("GET /auth/me", func(w http.ResponseWriter, r *http.Request) {
 		sess, ok := provider.SessionFromRequest(r)
 		if !ok {
-			writeJSON(w, http.StatusOK, map[string]any{"authenticated": false, "enabled": true})
+			writeJSON(w, http.StatusOK, map[string]any{
+				"authenticated": false,
+				"enabled":       true,
+				"role":          string(RoleAnonymous),
+				"permissions":   capabilitiesFor(RoleAnonymous),
+			})
 			return
+		}
+		role := RoleUser
+		if sess.Admin {
+			role = RoleAdmin
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"authenticated": true,
@@ -37,6 +51,8 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 			"email":         sess.Email,
 			"name":          sess.Name,
 			"admin":         sess.Admin,
+			"role":          string(role),
+			"permissions":   capabilitiesFor(role),
 			"groups":        sess.Groups,
 			"admin_group":   provider.AdminGroupName(),
 		})

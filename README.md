@@ -14,10 +14,16 @@
 ## ⚠️ Mode sans OIDC
 
 > [!WARNING]
-> **Sans OIDC, Homelab Guard ne fournit aucune authentification utilisateur.**
+> **Sans OIDC, Homelab Guard fonctionne en lecture seule.**
 >
-> - Toute personne pouvant atteindre l'interface peut potentiellement
->   administrer l'infrastructure (Docker/Podman, Proxmox, SSH, IA).
+> - La consultation, les journaux, les configurations et le **générateur de
+>   compose IA** restent disponibles.
+> - **Aucune écriture ni action destructive** : pas de cycle de vie des
+>   conteneurs, pas de compose (même recomposé), pas de `docker exec`, pas de
+>   changement de configuration.
+> - Pas d'ajout ni de déploiement d'agent, pas de publication de tunnel, de
+>   réécriture DNS ni de règle ingress, pas de nouvel hôte de bastion ni de
+>   connexion SSH.
 > - Le contrôle d'approbation des actions IA est un garde-fou d'exécution,
 >   **pas** un mécanisme d'authentification.
 > - L'exposition directe sur Internet sans protection supplémentaire est
@@ -35,8 +41,8 @@
 | Couche | Rôle | Sans OIDC |
 |---|---|---|
 | **Authentification** | Vérifie l'identité | **Absente** : aucune connexion, aucune identité utilisateur. |
-| **RBAC** | Autorise selon le rôle | **Aucun rôle utilisateur effectif** ; seules quelques routes explicitement réservées aux administrateurs OIDC (fichiers compose/.env, réaffichage de clés, réinitialisation de clé d'hôte) sont refusées — ce n'est pas une authentification. |
-| **Approbation des opérations** | Valide une action sensible (IA, mise à jour, suppression) | **Contrôle du flux d'approbation** ; ne prouve pas l'identité de l'approbateur. |
+| **RBAC** | Autorise selon le rôle | **Rôle spectateur** : lecture des configurations et journaux, générateur de compose IA. Toutes les écritures, le compose, `exec`, les agents, les tunnels/DNS/ingress et le SSH sont refusés. |
+| **Approbation des opérations** | Valide une action sensible | **Sans objet** : la console IA (actions) est désactivée ; seul le générateur de compose reste accessible. |
 | **Exposition réseau** | Limite qui peut joindre l'interface | **À assurer hors Guard** (VPN, pare-feu, proxy authentifié). Une protection réseau ne remplace pas l'OIDC pour l'identité et le RBAC. |
 
 ## ✨ Fonctionnalités principales
@@ -133,6 +139,6 @@ loginctl enable-linger "$USER"
 podman compose -f docker-compose-podman.yml up -d --build
 ```
 
-Ouvrir ensuite `http://<hôte>:9015`. **Sans OIDC, aucune authentification
-utilisateur n'est fournie** : voir la section **Mode sans OIDC** ci-dessus avant
-toute exposition.
+Ouvrir ensuite `http://<hôte>:9015`. **Sans OIDC, Guard est en lecture seule**
+(voir la section **Mode sans OIDC** ci-dessus) : l'authentification et les
+écritures nécessitent OIDC.

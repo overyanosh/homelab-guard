@@ -8,7 +8,7 @@ Il complète :
 
 - [`COMPOSE-FILES.md`](COMPOSE-FILES.md) — lecture des composes/.env et montage
   en lecture seule ;
-- [`OIDC.md`](OIDC.md) — authentification, rôles admin/user ;
+- [`OIDC.md`](OIDC.md) — authentification et rôles administrateur/utilisateur/spectateur ;
 - [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md) — agents distants ;
 - [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) — sauvegarde et restauration ;
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — flux réseau et composants.
@@ -125,11 +125,13 @@ Exemple : la base CISO reste sur `ciso_internal`, seul le frontend rejoint
 - restreindre le groupe admin (`OIDC_ADMIN_GROUP`) à quelques personnes ;
 - exiger la 2FA côté fournisseur d’identité ;
 - définir `OIDC_SESSION_SECRET` (32+ caractères aléatoires) ;
-- **sans OIDC, aucune authentification utilisateur n’est fournie** : toute
-  personne pouvant atteindre l’interface peut administrer l’infrastructure.
-  L’approbation des actions IA n’est pas une authentification. Ne pas exposer
-  l’interface sur Internet sans OIDC et sans protection réseau ; le socket
-  Docker donne un pouvoir équivalent root. Voir le
+- **sans OIDC, aucune authentification utilisateur n’est fournie** : Guard
+  applique un rôle **spectateur en lecture seule**. La consultation, les
+  journaux et le générateur de compose IA restent disponibles ; les écritures,
+  le compose, `exec`, les agents, les tunnels/DNS/ingress et le SSH sont
+  refusés. L’approbation des actions IA n’est pas une authentification. Ne pas
+  exposer l’interface sur Internet sans OIDC et sans protection réseau ; le
+  socket Docker donne un pouvoir équivalent root. Voir le
   [README — Mode sans OIDC](../README.md) et [`OIDC.md`](OIDC.md).
 
 Voir [`OIDC.md`](OIDC.md).

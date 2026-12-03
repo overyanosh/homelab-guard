@@ -411,8 +411,38 @@ export default function App() {
     email?: string;
     name?: string;
     admin?: boolean;
+    role?: 'anonymous' | 'viewer' | 'user' | 'admin';
     admin_group?: string;
+    permissions?: {
+      read: boolean;
+      compose_read: boolean;
+      compose_write: boolean;
+      exec: boolean;
+      docker_write: boolean;
+      agents_manage: boolean;
+      ssh_create: boolean;
+      ssh_connect: boolean;
+      ssh_manage: boolean;
+      cloudflare_write: boolean;
+      adguard_write: boolean;
+      tailscale_write: boolean;
+      proxmox_write: boolean;
+      settings_write: boolean;
+      ai_compose: boolean;
+      ai_console: boolean;
+    };
   } | null>(null);
+  const perms = auth?.permissions;
+  const canDockerWrite = Boolean(perms?.docker_write);
+  const canComposeRead = Boolean(perms?.compose_read);
+  const canComposeWrite = Boolean(perms?.compose_write);
+  const canExec = Boolean(perms?.exec);
+  const canAgentsManage = Boolean(perms?.agents_manage);
+  const canSshCreate = Boolean(perms?.ssh_create);
+  const canSshConnect = Boolean(perms?.ssh_connect);
+  const canSshManage = Boolean(perms?.ssh_manage);
+  const canSettingsWrite = Boolean(perms?.settings_write);
+  const canAIConsole = Boolean(perms?.ai_console);
   const [stackEditing, setStackEditing] = useState<string | null>(null);
   const [containers, setContainers] = useState<ContainerItem[]>([]);
   const [allContainers, setAllContainers] = useState<ContainerItem[]>([]);
@@ -1912,6 +1942,14 @@ export default function App() {
           </div>
         )}
 
+        {auth?.role === 'viewer' && (
+          <div className="mb-6 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
+            {t(
+              'Mode lecture seule : OIDC est désactivé. Consultation, journaux et générateur de compose IA sont disponibles ; les écritures, le compose, le terminal et le déploiement sont bloqués.',
+              'Read-only mode: OIDC is disabled. Viewing, logs and the AI Compose generator are available; writes, compose, terminal and deployment are blocked.'
+            )}
+          </div>
+        )}
         {settingsTab !== null ? (
           <div>
             <div className="flex items-center gap-3 mb-6">
@@ -1928,16 +1966,16 @@ export default function App() {
                 </span>
               </h1>
             </div>
-            {settingsTab === 'docker' && <DockerSettings onNodesChanged={loadNodes} />}
-            {settingsTab === 'proxmox' && <ProxmoxSettings />}
+            {settingsTab === 'docker' && <DockerSettings onNodesChanged={loadNodes} canManageAgents={canAgentsManage} canSettingsWrite={canSettingsWrite} />}
+            {settingsTab === 'proxmox' && <ProxmoxSettings canManage={canAgentsManage} canDelete={canSettingsWrite} />}
             {settingsTab === 'cloudflare' && (
-              <CloudflarePanel view="settings" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+              <CloudflarePanel view="settings" isAdmin={Boolean(perms?.cloudflare_write)} />
             )}
             {settingsTab === 'tailscale' && (
-              <TailscalePanel view="settings" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+              <TailscalePanel view="settings" isAdmin={Boolean(perms?.tailscale_write)} />
             )}
-            {settingsTab === 'ssh' && <SshSettings isAdmin={Boolean(auth.admin)} />}
-            {settingsTab === 'ai' && <AiSettings isAdmin={!auth?.enabled || Boolean(auth?.admin)} />}
+            {settingsTab === 'ssh' && <SshSettings isAdmin={canSshManage} canCreate={canSshCreate} />}
+            {settingsTab === 'ai' && <AiSettings isAdmin={canSettingsWrite} />}
           </div>
         ) : (
           <>
@@ -1962,6 +2000,7 @@ export default function App() {
                           </option>
                         ))}
                     </select>
+                    {canDockerWrite && (<>
                     <button
                       onClick={() => {
                         setStackEditing(null);
@@ -1992,6 +2031,7 @@ export default function App() {
                     >
                       <Plus className="w-4 h-4" /> {t('Nouveau', 'New')}
                     </button>
+                    </>)}
                     <button
                       onClick={() => checkForNewerVersions(undefined, true)}
                       disabled={loading}
@@ -2091,8 +2131,9 @@ export default function App() {
                     base={nodeBase}
                     refreshKey={resourceRefresh}
                     search={containerSearch}
-                    onUpdate={updateStack}
-                    updating={stackUpdating}
+                    onUpdate={canDockerWrite ? updateStack : undefined}
+                    updating={canDockerWrite ? stackUpdating : null}
+                    canWrite={canDockerWrite}
                     onEdit={(stackName) => {
                       setStackEditing(stackName);
                       setStackEditorOpen(true);
@@ -2100,13 +2141,13 @@ export default function App() {
                   />
                 )}
                 {dockerTab === 'networks' && !isAll && (
-                  <NetworksPanel base={nodeBase} search={containerSearch} onChanged={() => setResourceRefresh((v) => v + 1)} />
+                  <NetworksPanel base={nodeBase} search={containerSearch} canWrite={canDockerWrite} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
                 {dockerTab === 'images' && !isAll && (
-                  <ImagesPanel base={nodeBase} search={containerSearch} onChanged={() => setResourceRefresh((v) => v + 1)} />
+                  <ImagesPanel base={nodeBase} search={containerSearch} canWrite={canDockerWrite} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
                 {dockerTab === 'volumes' && !isAll && (
-                  <VolumesPanel base={nodeBase} search={containerSearch} onChanged={() => setResourceRefresh((v) => v + 1)} />
+                  <VolumesPanel base={nodeBase} search={containerSearch} canWrite={canDockerWrite} onChanged={() => setResourceRefresh((v) => v + 1)} />
                 )}
 
                 {dockerTab === 'containers' && isAll && (
@@ -2237,13 +2278,15 @@ export default function App() {
                               : t('Non géré', 'Unmanaged')}
                           </td>
                           <td className="p-3">
-                            <button
-                              onClick={() => openCompose(c.id, nodeOf(c))}
-                              className="p-1.5 rounded bg-control hover:bg-orange-500/30 text-muted hover:text-orange-500 transition-colors"
-                              title={t('Afficher / modifier le compose', 'View / edit compose')}
-                            >
-                              <FileCode className="w-3.5 h-3.5" />
-                            </button>
+                            {canComposeRead && (
+                              <button
+                                onClick={() => openCompose(c.id, nodeOf(c))}
+                                className="p-1.5 rounded bg-control hover:bg-orange-500/30 text-muted hover:text-orange-500 transition-colors"
+                                title={t('Afficher / modifier le compose', 'View / edit compose')}
+                              >
+                                <FileCode className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </td>
                           <td className="p-3">
                             <div className="flex flex-col items-start gap-1.5">
@@ -2320,7 +2363,7 @@ export default function App() {
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
-                              {(!auth?.enabled || auth?.admin) && (
+                              {canExec && (
                                 <button
                                   onClick={() =>
                                     openExec(
@@ -2338,6 +2381,7 @@ export default function App() {
                             </div>
                           </td>
                           <td className="p-3 text-right">
+                            {canDockerWrite && (
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() =>
@@ -2390,6 +2434,7 @@ export default function App() {
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2661,13 +2706,13 @@ export default function App() {
 
             {tab === 'cloudflare' && (
               <section>
-                <CloudflarePanel view="publications" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+                <CloudflarePanel view="publications" isAdmin={Boolean(perms?.cloudflare_write)} />
               </section>
             )}
 
             {tab === 'tailscale' && (
               <section>
-                <TailscalePanel view="info" isAdmin={!auth?.enabled || Boolean(auth?.admin)} />
+                <TailscalePanel view="info" isAdmin={Boolean(perms?.tailscale_write)} />
               </section>
             )}
 
@@ -2682,12 +2727,17 @@ export default function App() {
                       <KeyRound className="w-3.5 h-3.5 text-faint" />
                       <select
                         value={activeSsh?.id ?? ''}
+                        disabled={!canSshConnect}
                         onChange={(e) => {
                           const id = Number(e.target.value);
                           const host = sshHosts.find((h) => h.id === id);
                           if (host) setActiveSsh(host);
                         }}
-                        title={t('Sélectionner un système à joindre', 'Select a system to connect to')}
+                        title={
+                          canSshConnect
+                            ? t('Sélectionner un système à joindre', 'Select a system to connect to')
+                            : t('Connexion SSH réservée aux rôles utilisateur et administrateur', 'SSH connection is restricted to user and administrator roles')
+                        }
                         className="min-w-[10rem] bg-transparent text-xs font-medium text-ink focus:outline-none"
                       >
                         <option value="" className="bg-panel text-muted">
@@ -2748,6 +2798,7 @@ export default function App() {
                     >
                       <RefreshCw className="w-4 h-4" />
                     </button>
+                    {canSettingsWrite && (
                     <button
                       onClick={() => openSettings('ai')}
                       title={t('Réglages Agent IA & Ops', 'AI & Ops agent settings')}
@@ -2755,10 +2806,12 @@ export default function App() {
                     >
                       <Settings className="w-4 h-4" />
                     </button>
+                    )}
                   </div>
                 </div>
 
                 <div className="mb-4 inline-flex rounded-lg border border-line bg-panel/60 p-1">
+                  {canAIConsole && (
                   <button
                     onClick={() => setAiView('console')}
                     className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -2767,6 +2820,7 @@ export default function App() {
                   >
                     <Bot className="h-3.5 w-3.5" /> {t('Console', 'Console')}
                   </button>
+                  )}
                   <button
                     onClick={() => setAiView('compose')}
                     className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -2777,7 +2831,7 @@ export default function App() {
                   </button>
                 </div>
 
-                {aiView === 'console' ? (
+                {canAIConsole && aiView === 'console' ? (
                   <AiConsole
                     endpoints={aiConfig?.endpoints ?? []}
                     endpointID={aiEndpointID}
@@ -2905,6 +2959,7 @@ export default function App() {
 
         <StackEditor
           base={nodeBase}
+          canWrite={canComposeWrite}
           open={stackEditorOpen && !isAll}
           initialName={stackEditing}
           onClose={() => setStackEditorOpen(false)}
@@ -3363,6 +3418,7 @@ export default function App() {
                 </p>
                 <div className="flex items-center gap-3">
                   {composeMsg && <span className="text-xs text-ink-soft">{composeMsg}</span>}
+                  {canComposeWrite && (<>
                   <button
                     onClick={saveCompose}
                     disabled={composeSaving || composeApplying}
@@ -3398,6 +3454,7 @@ export default function App() {
                       ? t('Application...', 'Applying...')
                       : t('Enregistrer et Appliquer', 'Save and apply')}
                   </button>
+                  </>)}
                 </div>
               </div>
             </div>

@@ -300,13 +300,9 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
   };
 
   useEffect(() => {
-    if (!isAdmin) {
-      setLoading(false);
-      return;
-    }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, view]);
+  }, [view]);
 
   const selectProfile = (profile: WarpProfile, state = warp) => {
     setSelectedProfile(profile.policy_id);
@@ -693,13 +689,78 @@ export function CloudflarePanel({ isAdmin, view }: { isAdmin: boolean; view: 'pu
 
   if (!isAdmin) {
     return (
-      <div className={cardCls}>
-        <div className="flex items-center gap-2 text-amber-400">
-          <Lock className="w-4 h-4" />
-          <span className="text-sm">
-            {t('Accès administrateur requis pour Cloudflare.', 'Administrator access required for Cloudflare.')}
-          </span>
+      <div className="space-y-4">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4" />
+            <span>
+              {t(
+                'Lecture seule : la configuration Cloudflare est visible, les modifications sont réservées aux administrateurs.',
+                'Read-only: Cloudflare configuration is visible, changes are restricted to administrators.'
+              )}
+            </span>
+          </div>
         </div>
+        {error && (
+          <div className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+            <pre className="whitespace-pre-wrap font-sans">{error}</pre>
+          </div>
+        )}
+        {loading ? (
+          <div className={cardCls}>{t('Chargement…', 'Loading…')}</div>
+        ) : view === 'settings' ? (
+          <div className={cardCls}>
+            <h3 className="mb-3 text-sm font-semibold">{t('Configuration Cloudflare et NPM', 'Cloudflare and NPM configuration')}</h3>
+            <dl className="grid grid-cols-1 gap-2 text-sm md:grid-cols-2">
+              <div><dt className="text-xs text-faint">Compte</dt><dd className="font-mono text-xs">{config?.account_id || '—'}</dd></div>
+              <div><dt className="text-xs text-faint">Zone</dt><dd className="font-mono text-xs">{config?.zone_name || '—'}</dd></div>
+              <div><dt className="text-xs text-faint">Tunnel</dt><dd className="font-mono text-xs">{config?.tunnel_id || '—'}</dd></div>
+              <div><dt className="text-xs text-faint">NPM</dt><dd className="font-mono text-xs">{config?.npm_url || '—'}</dd></div>
+              <div><dt className="text-xs text-faint">AdGuard</dt><dd className="font-mono text-xs">{config?.adguard_url || '—'}</dd></div>
+              <div><dt className="text-xs text-faint">Jeton API</dt><dd className="text-xs">{config?.has_api_token ? t('configuré', 'configured') : t('absent', 'not set')}</dd></div>
+            </dl>
+            <h4 className="mt-4 mb-2 text-xs font-semibold">{t('Profils WARP', 'WARP profiles')}</h4>
+            {(warp?.profiles ?? []).length === 0 ? (
+              <p className="text-xs text-faint">{t('Aucun profil visible.', 'No profile visible.')}</p>
+            ) : (
+              <ul className="space-y-1 text-xs">
+                {(warp?.profiles ?? []).map((profile) => (
+                  <li key={profile.policy_id} className="flex items-center justify-between gap-2 rounded border border-line/60 px-2 py-1">
+                    <span>{profile.name || profile.policy_id}</span>
+                    <span className={profile.enabled ? 'text-emerald-400' : 'text-faint'}>
+                      {profile.enabled ? t('actif', 'enabled') : t('inactif', 'disabled')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className={cardCls}>
+            <h3 className="mb-3 text-sm font-semibold">{t('Publications NPM vers tunnel', 'NPM to tunnel publications')}</h3>
+            {(publications?.hosts ?? []).length === 0 ? (
+              <p className="text-xs text-faint">{t('Aucune publication visible.', 'No publication visible.')}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-line text-faint">
+                    <tr><th className="py-2 pr-3">Domaine</th><th className="py-2 pr-3">Cible</th><th className="py-2 pr-3">Accès</th><th className="py-2">État</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/60">
+                    {(publications?.hosts ?? []).map((host) => (
+                      <tr key={host.id}>
+                        <td className="py-2 pr-3 font-mono">{(host.domains ?? []).join(', ') || '—'}</td>
+                        <td className="py-2 pr-3 font-mono">{host.forward || '—'}</td>
+                        <td className="py-2 pr-3">{host.access_list_name || '—'}</td>
+                        <td className="py-2">{host.enabled ? t('active', 'enabled') : t('inactive', 'disabled')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }

@@ -262,7 +262,7 @@ interface NetworkItem {
   virtual?: boolean;
 }
 
-export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () => void; base: string; search?: string }) {
+export function NetworksPanel({ onChanged, base, search = '', canWrite = false }: { onChanged: () => void; base: string; search?: string; canWrite?: boolean }) {
   const [networks, setNetworks] = useState<NetworkItem[]>([]);
   const [form, setForm] = useState({ name: '', driver: 'bridge', internal: false, subnet: '' });
   const [loading, setLoading] = useState(false);
@@ -407,7 +407,7 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
             {t('Réseau interne', 'Internal network')}
           </label>
           <div className="md:col-span-4">
-            <button type="submit" disabled={loading || !form.name.trim()} className={primaryBtn}>
+            <button type="submit" disabled={!canWrite || loading || !form.name.trim()} className={primaryBtn}>
               <Plus className="w-4 h-4" />{' '}
               {loading ? t('Création...', 'Creating...') : t('Créer le réseau', 'Create network')}
             </button>
@@ -428,7 +428,8 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
             </button>
             <button
               onClick={prune}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium transition-colors"
+              disabled={!canWrite}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium transition-colors disabled:opacity-40"
             >
               <Trash2 className="w-4 h-4" /> {t('Supprimer les inutilisés', 'Remove unused')}
             </button>
@@ -497,7 +498,7 @@ export function NetworksPanel({ onChanged, base, search = '' }: { onChanged: () 
                   <td className="p-3 text-right">
                     <button
                       onClick={() => remove(n)}
-                      disabled={n.in_use || n.virtual}
+                      disabled={!canWrite || n.in_use || n.virtual}
                       title={
                         n.virtual
                           ? t('Mode réseau (non supprimable)', 'Network mode (cannot be removed)')
@@ -535,7 +536,7 @@ interface ImageItem {
   containers: number;
 }
 
-export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () => void; base: string; search?: string }) {
+export function ImagesPanel({ onChanged, base, search = '', canWrite = false }: { onChanged: () => void; base: string; search?: string; canWrite?: boolean }) {
   const [images, setImages] = useState<ImageItem[]>([]);
   const [onlyUnused, setOnlyUnused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -656,7 +657,7 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
           </button>
           <button
             onClick={prune}
-            disabled={busy || unused.length === 0}
+            disabled={!canWrite || busy || unused.length === 0}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium disabled:opacity-40 transition-colors"
           >
             <Trash2 className="w-4 h-4" />{' '}
@@ -723,7 +724,7 @@ export function ImagesPanel({ onChanged, base, search = '' }: { onChanged: () =>
                   <td className="p-3 text-right">
                     <button
                       onClick={() => remove(img)}
-                      disabled={img.in_use}
+                      disabled={!canWrite || img.in_use}
                       title={
                         img.in_use
                           ? t(
@@ -764,7 +765,7 @@ interface VolumeItem {
   scope: string;
 }
 
-export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () => void; base: string; search?: string }) {
+export function VolumesPanel({ onChanged, base, search = '', canWrite = false }: { onChanged: () => void; base: string; search?: string; canWrite?: boolean }) {
   const [volumes, setVolumes] = useState<VolumeItem[]>([]);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -897,7 +898,7 @@ export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () =
               placeholder={t('ex: app-data', 'e.g. app-data')}
             />
           </div>
-          <button type="submit" disabled={busy || !name.trim()} className={primaryBtn}>
+          <button type="submit" disabled={!canWrite || busy || !name.trim()} className={primaryBtn}>
             <Plus className="w-4 h-4" /> {t('Créer le volume', 'Create volume')}
           </button>
         </form>
@@ -923,7 +924,7 @@ export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () =
             </button>
             <button
               onClick={prune}
-              disabled={busy || unused.length === 0}
+              disabled={!canWrite || busy || unused.length === 0}
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20 text-sm font-medium disabled:opacity-40 transition-colors"
             >
               <Trash2 className="w-4 h-4" /> {t('Supprimer les non utilisés', 'Remove unused')}
@@ -971,7 +972,7 @@ export function VolumesPanel({ onChanged, base, search = '' }: { onChanged: () =
                   <td className="p-3 text-right">
                     <button
                       onClick={() => remove(v)}
-                      disabled={v.in_use}
+                      disabled={!canWrite || v.in_use}
                       title={
                         v.in_use
                           ? t('Volume monté par un conteneur', 'Volume mounted by a container')

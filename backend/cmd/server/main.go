@@ -1054,8 +1054,8 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /api/proxmox/clusters", func(w http.ResponseWriter, r *http.Request) {
-		if !canManageSettings(authProvider, r) {
-			http.Error(w, "droits administrateur requis pour configurer Proxmox VE", http.StatusForbidden)
+		if !canManageAgents(authProvider, r) {
+			http.Error(w, "droits administrateur ou utilisateur requis pour déployer un agent Proxmox", http.StatusForbidden)
 			return
 		}
 		var req struct {
@@ -1302,7 +1302,8 @@ func main() {
 
 	addr := ":9015"
 	log.Printf("Homelab Guard Core listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, authMiddleware(mux, authProvider)))
+	handler := authMiddleware(rbacMiddleware(mux, authProvider), authProvider)
+	log.Fatal(http.ListenAndServe(addr, handler))
 }
 
 // sshPublicKeyFingerprint returns the SHA256 fingerprint of an authorized_keys

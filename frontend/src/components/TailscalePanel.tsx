@@ -264,13 +264,9 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   };
 
   useEffect(() => {
-    if (!isAdmin) {
-      setLoading(false);
-      return;
-    }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, view]);
+  }, [view]);
 
   const applySplitDNS = async () => {
     const domain = dnsForm.domain.trim();
@@ -670,12 +666,64 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   };
 
   if (!isAdmin) {
+    const readOnlyDevices = status?.devices ?? [];
     return (
-      <div className={cardCls}>
-        <div className="flex items-center gap-2 text-amber-400">
-          <Lock className="w-4 h-4" />
-          <span className="text-sm">{t('Accès administrateur requis pour Tailscale.', 'Administrator access required for Tailscale.')}</span>
+      <div className="space-y-4">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4" />
+            <span>
+              {t(
+                'Lecture seule : l’état Tailscale est visible, les modifications sont réservées aux administrateurs.',
+                'Read-only: Tailscale state is visible, changes are restricted to administrators.'
+              )}
+            </span>
+          </div>
         </div>
+        {error && (
+          <div className="rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-300">
+            <pre className="whitespace-pre-wrap font-sans">{error}</pre>
+          </div>
+        )}
+        {loading ? (
+          <div className={cardCls}>{t('Chargement…', 'Loading…')}</div>
+        ) : (
+          <>
+            <div className={cardCls}>
+              <h3 className="mb-3 text-sm font-semibold">{t('Configuration Tailscale', 'Tailscale configuration')}</h3>
+              <dl className="grid grid-cols-1 gap-2 text-sm md:grid-cols-2">
+                <div><dt className="text-xs text-faint">Tailnet</dt><dd className="font-mono text-xs">{config?.tailnet || status?.config?.tailnet || '—'}</dd></div>
+                <div><dt className="text-xs text-faint">Clé API</dt><dd className="text-xs">{config ? (config.has_api_key ? t('configurée', 'configured') : t('absente', 'not set')) : '—'}</dd></div>
+                <div><dt className="text-xs text-faint">Conteneurs gérés</dt><dd className="text-xs">{String((config?.containers ?? status?.config?.containers ?? []).length)}</dd></div>
+                <div><dt className="text-xs text-faint">MagicDNS</dt><dd className="text-xs">{dns?.magic_dns ? t('activé', 'enabled') : t('désactivé', 'disabled')}</dd></div>
+              </dl>
+            </div>
+            <div className={cardCls}>
+              <h3 className="mb-3 text-sm font-semibold">{t('Appareils du tailnet', 'Tailnet devices')}</h3>
+              {readOnlyDevices.length === 0 ? (
+                <p className="text-xs text-faint">{t('Aucun appareil visible.', 'No device visible.')}</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-line text-faint">
+                      <tr><th className="py-2 pr-3">Nom</th><th className="py-2 pr-3">Adresses</th><th className="py-2 pr-3">OS</th><th className="py-2">État</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-line/60">
+                      {readOnlyDevices.map((device) => (
+                        <tr key={device.id}>
+                          <td className="py-2 pr-3">{device.name || device.hostname || '—'}</td>
+                          <td className="py-2 pr-3 font-mono">{(device.addresses ?? []).join(', ') || '—'}</td>
+                          <td className="py-2 pr-3">{device.os || '—'}</td>
+                          <td className="py-2">{device.authorized ? t('autorisé', 'authorized') : t('non autorisé', 'unauthorized')} · {device.connectedToControl ? t('en ligne', 'online') : t('hors ligne', 'offline')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
     );
   }

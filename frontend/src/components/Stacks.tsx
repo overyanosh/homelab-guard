@@ -76,6 +76,7 @@ export function StacksPanel({
   search = '',
   onUpdate,
   updating,
+  canWrite = true,
 }: {
   refreshKey: number;
   onEdit: (name: string) => void;
@@ -83,6 +84,7 @@ export function StacksPanel({
   search?: string;
   onUpdate?: (name: string) => Promise<{ ok: boolean; message: string }>;
   updating?: string | null;
+  canWrite?: boolean;
 }) {
   const [stacks, setStacks] = useState<StackItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -352,6 +354,7 @@ export function StacksPanel({
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {canWrite && (<>
                   <button
                     onClick={() => runUpdate(s.name)}
                     disabled={busy === `update:${s.name}` || busy === s.name || updating === s.name}
@@ -384,6 +387,7 @@ export function StacksPanel({
                       ? t('Suppression…', 'Removing…')
                       : t('Arrêter et supprimer', 'Stop and remove')}
                   </button>
+                  </>)}
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -433,12 +437,14 @@ export function StackEditor({
   onClose,
   onDeployed,
   base,
+  canWrite = true,
 }: {
   open: boolean;
   initialName: string | null;
   onClose: () => void;
   onDeployed: () => void;
   base: string;
+  canWrite?: boolean;
 }) {
   const [name, setName] = useState('');
   const [yamlDoc, setYamlDoc] = useState('');
@@ -822,7 +828,7 @@ export function StackEditor({
               <span className="max-w-sm text-xs text-emerald-300">{notice}</span>
             )}
             {msg && <span className="text-xs text-red-300">{msg}</span>}
-            {initialName && (
+            {initialName && canWrite && (
               <button
                 onClick={save}
                 disabled={saving || deploying || validating || invalid || !name.trim()}
@@ -849,26 +855,28 @@ export function StackEditor({
                   : t('Enregistrer', 'Save')}
               </button>
             )}
-            <button
-              onClick={deploy}
-              disabled={deploying || saving || validating || invalid || !name.trim()}
-              title={
-                invalid
-                  ? t(
-                      'Corrigez les erreurs de validation avant de déployer',
-                      'Fix validation errors before deploying'
-                    )
-                  : t('Déployer la stack', 'Deploy stack')
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {deploying ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Rocket className="w-4 h-4" />
-              )}
-              {deploying ? t('Déploiement...', 'Deploying...') : t('Déployer la stack', 'Deploy stack')}
-            </button>
+            {canWrite && (
+              <button
+                onClick={deploy}
+                disabled={deploying || saving || validating || invalid || !name.trim()}
+                title={
+                  invalid
+                    ? t(
+                        'Corrigez les erreurs de validation avant de déployer',
+                        'Fix validation errors before deploying'
+                      )
+                    : t('Déployer la stack', 'Deploy stack')
+                }
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {deploying ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Rocket className="w-4 h-4" />
+                )}
+                {deploying ? t('Déploiement...', 'Deploying...') : t('Déployer la stack', 'Deploy stack')}
+              </button>
+            )}
           </div>
         </div>
       </div>

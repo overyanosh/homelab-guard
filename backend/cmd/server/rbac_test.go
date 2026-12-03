@@ -1,0 +1,170 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestAllowedRBACMatrix(t *testing.T) {
+	type tc struct {
+		name   string
+		role   Role
+		method string
+		path   string
+		want   bool
+	}
+	cases := []tc{
+		// No-OIDC viewer: read-only plus AI compose generator.
+		{"viewer lists containers", RoleViewer, http.MethodGet, "/api/docker/containers", true},
+		{"viewer views logs", RoleViewer, http.MethodGet, "/api/docker/containers/abc/logs", true},
+		{"viewer cannot read compose", RoleViewer, http.MethodGet, "/api/docker/containers/abc/compose", false},
+		{"viewer cannot read stack definition", RoleViewer, http.MethodGet, "/api/docker/stacks/web", false},
+		{"viewer cannot validate compose", RoleViewer, http.MethodPost, "/api/docker/compose/validate", false},
+		{"viewer cannot start container", RoleViewer, http.MethodPost, "/api/docker/containers/abc/start", false},
+		{"viewer cannot exec", RoleViewer, http.MethodGet, "/ws/exec/local/abc", false},
+		{"viewer cannot SSH", RoleViewer, http.MethodGet, "/ws/ssh/1", false},
+		{"viewer cannot create SSH host", RoleViewer, http.MethodPost, "/api/ssh/hosts", false},
+		{"viewer cannot manage agents", RoleViewer, http.MethodPost, "/api/nodes", false},
+		{"viewer cannot publish tunnel", RoleViewer, http.MethodPost, "/api/cloudflare/publish", false},
+		{"viewer cannot rewrite DNS", RoleViewer, http.MethodPost, "/api/adguard/rewrites", false},
+		{"viewer cannot change settings", RoleViewer, http.MethodPut, "/api/settings/critical-types", false},
+		{"viewer can generate compose", RoleViewer, http.MethodPost, "/api/ai/generate-compose", true},
+		{"viewer can check updates", RoleViewer, http.MethodPost, "/api/docker/images/check-update", true},
+
+		// OIDC user: compose read-only, agents, SSH create/connect, AI compose.
+		{"user reads compose", RoleUser, http.MethodGet, "/api/docker/containers/abc/compose", true},
+		{"user reads stack definition", RoleUser, http.MethodGet, "/api/docker/stacks/web", true},
+		{"user validates compose", RoleUser, http.MethodPost, "/api/docker/compose/validate", true},
+		{"user cannot save compose", RoleUser, http.MethodPut, "/api/docker/containers/abc/compose", false},
+		{"user cannot apply compose", RoleUser, http.MethodPost, "/api/docker/containers/abc/compose/apply", false},
+		{"user cannot start container", RoleUser, http.MethodPost, "/api/docker/containers/abc/start", false},
+		{"user cannot exec", RoleUser, http.MethodGet, "/ws/exec/local/abc", false},
+		{"user can SSH", RoleUser, http.MethodGet, "/ws/ssh/1", true},
+		{"user can create SSH host", RoleUser, http.MethodPost, "/api/ssh/hosts", true},
+		{"user cannot delete SSH host", RoleUser, http.MethodDelete, "/api/ssh/hosts/1", false},
+		{"user cannot reset host key", RoleUser, http.MethodDelete, "/api/ssh/hosts/1/host-key", false},
+		{"user cannot re-display public key", RoleUser, http.MethodGet, "/api/ssh/hosts/1/public-key", false},
+		{"user can create agent", RoleUser, http.MethodPost, "/api/nodes", true},
+		{"user can rename agent", RoleUser, http.MethodPatch, "/api/nodes/7", true},
+		{"user can delete agent", RoleUser, http.MethodDelete, "/api/nodes/7", true},
+		{"user can deploy Proxmox agent", RoleUser, http.MethodPost, "/api/proxmox/clusters", true},
+		{"user cannot act on Proxmox VM", RoleUser, http.MethodPost, "/api/proxmox/clusters/1/nodes/pve/qemu/100/power/start", false},
+		{"user cannot publish tunnel", RoleUser, http.MethodPost, "/api/cloudflare/publish", false},
+		{"user cannot rewrite DNS", RoleUser, http.MethodPost, "/api/adguard/rewrites", false},
+		{"user cannot write settings", RoleUser, http.MethodPut, "/api/settings/critical-types", false},
+		{"user cannot use AI console", RoleUser, http.MethodPost, "/api/ai/chat", false},
+		{"user can generate compose", RoleUser, http.MethodPost, "/api/ai/generate-compose", true},
+
+		// Admin: full access.
+		{"admin can start container", RoleAdmin, http.MethodPost, "/api/docker/containers/abc/start", true},
+		{"admin can exec", RoleAdmin, http.MethodGet, "/ws/exec/local/abc", true},
+		{"admin can delete SSH host", RoleAdmin, http.MethodDelete, "/api/ssh/hosts/1", true},
+		{"admin can publish tunnel", RoleAdmin, http.MethodPost, "/api/cloudflare/publish", true},
+		{"admin can write settings", RoleAdmin, http.MethodPut, "/api/settings/critical-types", true},
+
+		// Anonymous never reaches protected routes, but must not be allowed if it did.
+		{"anonymous cannot read", RoleAnonymous, http.MethodGet, "/api/docker/containers", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := allowed(c.role, c.method, c.path); got != c.want {
+				t.Fatalf("allowed(%s, %s, %s) = %v, want %v", c.role, c.method, c.path, got, c.want)
+			}
+		})
+	}
+}
+
+func TestCapabilitiesForRole(t *testing.T) {
+	viewer := capabilitiesFor(RoleViewer)
+	if !viewer.Read || !viewer.AICompose {
+		t.Fatalf("viewer must read and generate compose: %+v", viewer)
+	}
+	if viewer.ComposeRead || viewer.ComposeWrite || viewer.Exec || viewer.AgentsManage ||
+		viewer.SSHCreate || viewer.SSHConnect || viewer.SSHManage || viewer.CloudflareWrite ||
+		viewer.AdGuardWrite || viewer.TailscaleWrite || viewer.ProxmoxWrite || viewer.SettingsWrite ||
+		viewer.AIConsole {
+		t.Fatalf("viewer has unexpected write capability: %+v", viewer)
+	}
+
+	user := capabilitiesFor(RoleUser)
+	if !user.Read || !user.ComposeRead || !user.AgentsManage ||
+		!user.SSHCreate || !user.SSHConnect || !user.AICompose {
+		t.Fatalf("user is missing expected capabilities: %+v", user)
+	}
+	if user.ComposeWrite || user.Exec || user.SSHManage || user.CloudflareWrite ||
+		user.AdGuardWrite || user.TailscaleWrite || user.ProxmoxWrite || user.SettingsWrite ||
+		user.AIConsole {
+		t.Fatalf("user has unexpected write capability: %+v", user)
+	}
+
+	admin := capabilitiesFor(RoleAdmin)
+	if !admin.Read || !admin.ComposeWrite || !admin.Exec || !admin.SettingsWrite || !admin.AIConsole {
+		t.Fatalf("admin is missing full capabilities: %+v", admin)
+	}
+}
+
+func TestAuthMeNoOIDCReportsViewer(t *testing.T) {
+	mux := http.NewServeMux()
+	registerAuthRoutes(mux, nil)
+	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var body struct {
+		Role        string      `json:"role"`
+		Permissions Permissions `json:"permissions"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Role != string(RoleViewer) {
+		t.Fatalf("role = %q, want %q", body.Role, RoleViewer)
+	}
+	if !body.Permissions.Read || !body.Permissions.AICompose || body.Permissions.DockerWrite {
+		t.Fatalf("unexpected viewer permissions: %+v", body.Permissions)
+	}
+}
+
+func TestRBACMiddlewareNoOIDC(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := authMiddleware(rbacMiddleware(next, nil), nil)
+
+	t.Run("read allowed", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/docker/containers", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	})
+
+	t.Run("write denied", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/docker/containers/abc/start", nil))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403", rec.Code)
+		}
+	})
+
+	t.Run("compose read denied", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/docker/containers/abc/compose", nil))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403", rec.Code)
+		}
+	})
+
+	t.Run("ai compose allowed", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai/generate-compose", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	})
+}
