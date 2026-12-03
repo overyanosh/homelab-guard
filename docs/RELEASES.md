@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.9.68** (main, non publiée) | 2026-12-03 | La page **Agents** passe en tête du menu et devient l'onglet d'accueil : on commence par déployer les agents avant d'utiliser les autres modules. | Aucune. |
 | **0.9.67** (main, non publiée) | 2026-12-03 | Nouvelle page **Agents** dédiée au déploiement et à la gestion. L'agent détecte automatiquement Docker ou Podman et expose son moteur, sa version et ses capacités ; la gestion des agents quitte les réglages Conteneurs. | Mettre à jour les agents et vérifier leur présence dans la page Agents. |
 | **0.9.66** | 2026-12-03 | Le mode sans OIDC est strictement en lecture seule ; les utilisateurs OIDC gardent lecture, compose en lecture seule et générateur IA ; agents et SSH sont réservés aux administrateurs. Le bastion SSH passe par l'agent relais : Guard ne joint plus directement les cibles. | Mettre à jour les agents ; vérifier le relais SSH sur les hôtes sensibles. |
 | **0.9.65** | 2026-12-02 | Le sélecteur de modèle IA devient filtrable et trié, pratique avec les fournisseurs à nombreux modèles (OpenRouter). | Aucune. |

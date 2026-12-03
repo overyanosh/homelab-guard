@@ -9,7 +9,7 @@
 > Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
-> Version de départ : **0.9.66** · Dernière mise à jour : **2026-12-02**
+> Version de départ : **0.9.68** · Dernière mise à jour : **2026-12-03**
 >
 > Légende : `[ ]` planifié · `[x]` livré
 

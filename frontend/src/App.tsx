@@ -363,8 +363,8 @@ interface AiConfigResponse {
 }
 
 const NAV: { id: Tab; fr: string; en: string; icon: LucideIcon }[] = [
-  { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
   { id: 'agents', fr: 'Agents', en: 'Agents', icon: Server },
+  { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
   { id: 'cloudflare', fr: 'Cloudflare', en: 'Cloudflare', icon: Cloud },
   { id: 'tailscale', fr: 'Tailscale', en: 'Tailscale', icon: Network },
@@ -384,7 +384,7 @@ const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
 
 export default function App() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>('docker');
+  const [tab, setTab] = useState<Tab>('agents');
   const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
   const [dockerTab, setDockerTab] = useState<DockerTab>('containers');
   const [containerSearch, setContainerSearch] = useState('');

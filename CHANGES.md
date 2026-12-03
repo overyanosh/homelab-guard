@@ -2,6 +2,13 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.68 (2026-12-03) — Agents en tête de navigation
+
+- La page **Agents** devient le premier élément du menu et l'onglet par défaut,
+  pour refléter l'ordre logique : déployer les agents, puis utiliser les autres
+  modules.
+- Aucun changement de comportement serveur ou de protocole agent.
+
 ## Version 0.9.67 (2026-12-03) — Agent agnostique et page dédiée
 
 - **Nouvelle page `Agents`** dans la navigation principale : déploiement,

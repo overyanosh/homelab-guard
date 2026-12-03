@@ -37,7 +37,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.67"
+const agentVersion = "0.9.68"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
