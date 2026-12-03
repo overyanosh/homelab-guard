@@ -101,6 +101,69 @@ vérifier les permissions du socket et le montage. Voir
 [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md) et
 [`REQUIRED-SERVICES.md`](REQUIRED-SERVICES.md).
 
+### Agent sur un nouveau PC — « Cannot connect to the Docker daemon »
+
+**Symptôme :** l'agent démarre mais affiche ou journalise :
+
+```
+Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?
+```
+
+Deux causes possibles, à vérifier dans cet ordre :
+
+1. **Le socket n'est pas monté** dans le conteneur de l'agent.
+2. **L'utilisateur de l'agent n'a pas les droits sur le socket** : sur l'hôte, il
+   appartient souvent à `root:docker` en mode `660`.
+
+**Diagnostic :**
+
+```bash
+# Le montage est-il présent ?
+docker inspect homelab-guard-agent --format '{{json .Mounts}}'
+
+# Propriétaire et GID du socket sur l'hôte
+ls -l /var/run/docker.sock
+stat -c '%u:%g' /var/run/docker.sock
+
+# Journaux de l'agent (distroless : pas de shell dans le conteneur)
+docker logs --tail 100 homelab-guard-agent
+```
+
+Le montage doit contenir explicitement :
+
+```bash
+-v /var/run/docker.sock:/var/run/docker.sock
+```
+
+**Résolution :**
+
+- **Droits du socket** : relancer l'agent avec le GID du socket, sans donner
+  root au conteneur :
+
+  ```bash
+  docker run -d --name homelab-guard-agent --restart unless-stopped \
+    --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    ... ghcr.io/overyanosh/homelab-guard-agent:latest
+  ```
+
+  Podman rootless : `--group-add keep-groups` permet de conserver les groupes
+  supplémentaires de l'utilisateur hôte ; sinon, mapper le socket de l'hôte
+  comme dans [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
+
+- **Solution de dernier recours** : `--user 0:0`. Cela donne root dans le
+  conteneur et, via le socket Docker, un pouvoir équivalent root sur l'hôte.
+  À éviter hors dépannage, et à remplacer par `--group-add` ou un socket proxy.
+
+Après correction, l'agent doit journaliser :
+
+```
+Docker API reachable (unix:///var/run/docker.sock)
+```
+
+Puis forcer un contrôle dans l'interface et vérifier que les conteneurs du
+nœud remontent. Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
+
 ---
 
 ## 3. Compose incomplet ou source `generated`
