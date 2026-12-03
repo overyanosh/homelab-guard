@@ -5,12 +5,10 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -347,9 +345,10 @@ type sshOpenRequest struct {
 }
 
 type agentSSHSession struct {
-	client  *ssh.Client
-	session *ssh.Session
-	stdin   io.WriteCloser
+	client    *ssh.Client
+	session   *ssh.Session
+	stdin     io.WriteCloser
+	closeOnce sync.Once
 }
 
 func validateProxmoxEndpoint(raw string) (*url.URL, error) {
