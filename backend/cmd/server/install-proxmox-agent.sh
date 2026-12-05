@@ -202,6 +202,7 @@ Wants=network-online.target
 Type=simple
 User=homelab-guard
 Group=homelab-guard
+StateDirectory=homelab-guard-agent
 EnvironmentFile=/etc/homelab-guard/agent.env
 ExecStart=/usr/local/bin/homelab-guard-agent
 Restart=always
