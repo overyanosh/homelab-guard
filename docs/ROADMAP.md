@@ -65,6 +65,7 @@
 - [ ] Analyse des configurations Docker.
 - [ ] Intégration scanner de vulnérabilités.
 - [ ] Contrôles de durcissement.
+- [ ] mTLS interne NPM ↔ Guard (durcissement recommandé, non bloquant).
 - [ ] Vérification des sauvegardes.
 - [ ] Rapports de sécurité.
 

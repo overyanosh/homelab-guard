@@ -11,14 +11,14 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** `0.9.69`
-**Dernière mise à jour :** `2026-12-02`
+**Version de Guard déployée :** `0.9.70`
+**Dernière mise à jour :** `2026-12-05`
 
 ## Matrice
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.9.69` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
+| **Homelab Guard** | `0.9.70` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
 | **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard (NAS). |
 | **Docker Engine** | `29.10.1` (API 1.57) | **Testé** | Hôte agent Docker (Ubuntu 24.04.5). |
 | **Docker Engine** | versions antérieures | **Non testé** | Aucune garantie sur les anciennes API. |
@@ -31,9 +31,9 @@ n'est pas une garantie pour toutes les configurations.
 | **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du laboratoire. |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
 | **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
-| **Agent Docker** | `0.9.70` (main, identité X25519) | **Non déployé** | Alignement progressif ; les agents 0.9.67 restent compatibles. |
+| **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Déployé sur NAS, Dockerbay, PC-IA et Nobara. |
 | **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
-| **Agent Proxmox** | `≥ 0.9.51` | **Supporté** | Compatibilité documentée ; non testé dans ce laboratoire actuellement. |
+| **Agent Proxmox** | `0.9.70` | **Testé** | Déployé sur pve-games (systemd, identité X25519 persistante). |
 | **Authentik / OIDC** | `2026.8.7` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
 | **Firefox** | `160` | **Testé** | Navigateur du laboratoire. |
 | **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce laboratoire. |

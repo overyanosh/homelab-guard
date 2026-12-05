@@ -234,6 +234,29 @@ est déjà positionné entre l'agent relais et la cible.
 
 Voir [`SSH-BASTION.md`](SSH-BASTION.md).
 
+### 4.8 mTLS interne NPM ↔ Guard — durcissement recommandé
+
+**Statut : durcissement recommandé, non bloquant.** Ce n’est pas une correction
+manquante prioritaire.
+
+Le déploiement actuel est protégé par le TLS public terminé par NPM, par le
+réseau Docker privé `proxy` et par l’absence de publication du port `9015` sur
+le LAN. La liaison NPM → Guard reste toutefois en HTTP à l’intérieur de ce
+réseau privé.
+
+Le durcissement à planifier consiste à :
+
+- fournir à Guard un certificat serveur et une clé configurables, ou un
+  certificat signé par une autorité interne ;
+- faire présenter à NPM un certificat client signé par cette autorité ;
+- vérifier ce certificat côté Guard avant d’accepter les requêtes et les
+  WebSockets ;
+- conserver la validation TLS active : ne pas utiliser `InsecureSkipVerify`
+  comme solution de fonctionnement normal.
+
+Cette évolution sera traitée plus tard, sans remettre en cause le déploiement
+actuel.
+
 ---
 
 ## 5. Secrets et fichiers sensibles

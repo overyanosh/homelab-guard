@@ -110,6 +110,10 @@ Points importants :
 - **Les agents initient leur WSS** vers l'URL publique HTTPS
   (`https://guard.example.com` → `wss://…/ws/agent`) et ne doivent pas utiliser
   `http://<ip-lan>:9015`.
+- **mTLS interne NPM ↔ Guard** : durcissement recommandé, non bloquant, à
+  planifier. Le déploiement actuel reste protégé par le TLS public NPM et le
+  réseau Docker privé ; la liaison interne NPM → Guard est encore en HTTP dans
+  ce réseau.
 - **Le worker IA est interne** : il n'écoute que sur la boucle locale du
   conteneur et n'est jamais exposé.
 - **Les agents sont sortants** : Guard ne se connecte ni à l'agent ni à la cible

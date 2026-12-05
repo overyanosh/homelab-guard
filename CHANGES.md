@@ -20,6 +20,10 @@
 - Les agents utilisent désormais le point d'entrée public HTTPS/WSS
   (`https://guard.example.com`) ; le port interne `9015` n'est plus exposé sur
   le LAN et reste privé au réseau Docker de NPM.
+- Le mTLS interne NPM ↔ Guard est requalifié en **durcissement recommandé**,
+  non bloquant, à planifier. Le déploiement actuel reste protégé par le TLS
+  public NPM et le réseau Docker privé ; la liaison interne reste en HTTP dans
+  ce réseau.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 
