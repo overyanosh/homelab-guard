@@ -103,8 +103,13 @@ flowchart LR
 
 Points importants :
 
-- **Un seul point d'entrée** : le navigateur ne joint que `:9015` (directement ou
-  via NPM, Cloudflare Tunnel, Tailscale/WARP).
+- **Un seul point d'entrée public** : navigateur et agents joignent `443` via
+  NPM. Guard écoute sur `:9015` **uniquement dans le réseau Docker privé** de
+  NPM ; le port n'est pas exposé sur le LAN. Le tunnel Cloudflare, Tailscale ou
+  WARP reste devant NPM.
+- **Les agents initient leur WSS** vers l'URL publique HTTPS
+  (`https://guard.example.com` → `wss://…/ws/agent`) et ne doivent pas utiliser
+  `http://<ip-lan>:9015`.
 - **Le worker IA est interne** : il n'écoute que sur la boucle locale du
   conteneur et n'est jamais exposé.
 - **Les agents sont sortants** : Guard ne se connecte ni à l'agent ni à la cible
@@ -130,7 +135,7 @@ flowchart TB
     end
 
     subgraph LAN["LAN / VPN"]
-        G["Guard :9015"]
+        G["Guard :9015<br/>réseau Docker privé"]
         AI["Worker IA<br/>127.0.0.1:8001"]
         SOCK["Socket Docker<br/>pouvoir équivalent root"]
         SSH["Hôtes SSH :22"]

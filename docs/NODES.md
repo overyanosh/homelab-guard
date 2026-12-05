@@ -54,7 +54,7 @@ et de tous les agents enregistrés.
 Les agents hors ligne ne contribuent pas à la liste tant qu’ils ne sont pas
 reconnectés ; leur pastille reste orange dans le sélecteur.
 
-### Agent hors ligne : vérifier l’accès au port 9015
+### Agent hors ligne : vérifier l’accès HTTPS public
 
 Si l’agent tourne mais apparaît hors ligne :
 
@@ -62,23 +62,36 @@ Si l’agent tourne mais apparaît hors ligne :
    `docker ps --filter name=homelab-guard-agent` ;
 2. lire ses journaux :
    `docker logs --tail 50 homelab-guard-agent` ;
-3. si les journaux indiquent `connect: connection refused` vers
-   `http://<serveur>:9015`, tester depuis la machine de l’agent :
-   `curl -s http://<ip-serveur>:9015/api/health`.
+3. l’agent doit afficher une connexion vers le point d’entrée public, par
+   exemple `Connected to control plane: wss://guard.example.com` ;
+4. depuis la machine de l’agent, tester le health check public :
+   `curl -s https://guard.example.com/api/health`.
 
-Le serveur doit répondre sur son **adresse IP LAN**, pas uniquement sur
-`127.0.0.1`. L’adresse IP de l’hôte est la configuration par défaut ; le réseau
-Docker `proxy` est spécifique aux installations NPM/cloudflared et ne doit pas
-être supposé présent.
+L’URL d’agent doit être le **point d’entrée HTTPS/WSS du reverse proxy**, pas
+l’adresse LAN du serveur ni le port 9015. Le port interne reste privé au réseau
+Docker partagé avec NPM (`homelab-guard:9015`).
 
-Si `127.0.0.1:9015` fonctionne mais pas `<ip-lan>:9015`, redémarrer Guard :
+Si l’agent utilise encore `http://<ip-lan>:9015`, le remplacer par
+`https://guard.example.com` puis recréer le conteneur en conservant le volume
+d’identité :
 
 ```bash
-docker restart homelab-guard
+docker stop homelab-guard-agent && docker rm homelab-guard-agent
+docker run -d --name homelab-guard-agent --restart unless-stopped \
+  --group-add "$(stat -c %g /var/run/docker.sock)" \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
+  -e GUARD_SERVER_URL=https://guard.example.com \
+  -e GUARD_ENROLL_TOKEN=<jeton de l'agent> \
+  ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
 
-C’est notamment nécessaire après un `docker network connect` effectué après la
-création du conteneur.
+Vérifier côté serveur que le port interne n’est plus publié :
+
+```bash
+docker port homelab-guard          # ne doit rien afficher pour 9015
+curl -s --max-time 3 http://<ip-lan>:9015/api/health   # doit échouer
+```
 
 ## Renommer un agent
 

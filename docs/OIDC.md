@@ -101,9 +101,9 @@ provider OAuth2/OIDC et application. Un script automatise l'ensemble :
 ```bash
 AUTHENTIK_URL=https://sso.example.com \
 AUTHENTIK_TOKEN=<token API admin> \
-GUARD_URL=http://192.0.2.10:9015 \
+GUARD_URL=https://guard.example.com \
 AUTHENTIK_ADMIN_USER=<votre_login> \
-EXTRA_REDIRECTS=http://192.0.2.20:9015/auth/callback \
+EXTRA_REDIRECTS=https://guard2.example.com/auth/callback \
 ./deploy/setup-authentik.sh
 ```
 
@@ -127,7 +127,7 @@ Le script :
    - **Grant types** : cocher **Authorization Code** (et Refresh Token) — sans
      cela Authentik répond `invalid_request` (« Invalid grant_type for
      provider ») au clic sur « Se connecter »
-   - Redirect URI : `http://<guard>:9015/auth/callback`
+   - Redirect URI : `https://guard.example.com/auth/callback`
    - Scopes : ajouter le mapping `groups` à ceux par défaut (openid, profile, email)
 4. **Application** : Applications → Create, slug `homelab-guard`, provider ci-dessus.
    - Issuer : `https://<authentik>/application/o/homelab-guard/`

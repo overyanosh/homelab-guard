@@ -53,7 +53,7 @@ podman run -d \
   --restart=unless-stopped \
   --userns=keep-id:uid=10001,gid=10001 \
   --security-opt label=disable \
-  -p 9015:9015 \
+  -p 127.0.0.1:9015:9015 \
   -v $(pwd)/../data:/data \
   -v /run/user/1000/podman/podman.sock:/var/run/docker.sock \
   -e DOCKER_HOST=unix:///var/run/docker.sock \
@@ -120,4 +120,4 @@ podman run -d ... homelab-guard   # même commande qu'à l'étape 5
 - Testez: `curl http://localhost:11434/api/tags`
 
 ### Ports déjà utilisés
-- Changez le port hôte: `-p 9443:9015` au lieu de `-p 9015:9015`
+- Changez le port hôte: `-p 127.0.0.1:9443:9015` au lieu de `-p 127.0.0.1:9015:9015`

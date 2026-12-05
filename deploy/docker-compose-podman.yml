@@ -15,8 +15,11 @@ services:
     security_opt:
       - no-new-privileges:true
       - label=disable
+    # Secure default: bind only on loopback. In production, attach Guard to the
+    # reverse proxy's private Docker network and proxy to homelab-guard:9015.
+    # Remote agents must use the public HTTPS/WSS URL, never this port directly.
     ports:
-      - "9015:9015"
+      - "${GUARD_BIND_ADDR:-127.0.0.1}:9015:9015"
     labels:
       guard.enable: "true"
       guard.group: "platform"

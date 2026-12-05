@@ -108,7 +108,12 @@ internes de joindre NPM directement.
 
 Le proxy host NPM `guard.lebas.me` doit pointer vers `http://homelab-guard:9015`
 et activer les **WebSockets** avec un timeout long pour les sessions SSH
-interactives. Guard doit être attaché au réseau Docker `proxy` de NPM.
+interactives. Guard doit être attaché au réseau Docker `proxy` de NPM, sans
+publication du port `9015` sur l'hôte.
+
+Les agents utilisent l'URL publique `https://guard.lebas.me` : Guard la convertit
+en `wss://guard.lebas.me`, et NPM relaie vers le réseau Docker privé. Ne jamais
+configurer un agent avec `http://<ip-lan>:9015`.
 
 La validation TLS reste active par défaut ; ne pas désactiver
 `InsecureSkipVerify` pour faire fonctionner NPM ou le tunnel. Utiliser un

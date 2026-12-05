@@ -140,6 +140,8 @@ loginctl enable-linger "$USER"
 podman compose -f docker-compose-podman.yml up -d --build
 ```
 
-Ouvrir ensuite `http://<hôte>:9015`. **Sans OIDC, Guard est en lecture seule**
-(voir la section **Mode sans OIDC** ci-dessus) : l'authentification et les
-écritures nécessitent OIDC.
+Ouvrir ensuite `http://127.0.0.1:9015` en local, ou l'URL HTTPS du reverse
+proxy. **Sans OIDC, Guard est en lecture seule** (voir la section **Mode sans
+OIDC** ci-dessus) : l'authentification et les écritures nécessitent OIDC. Le
+port 9015 ne doit pas être publié sur le LAN ; les agents passent par le point
+d'entrée HTTPS/WSS du proxy.

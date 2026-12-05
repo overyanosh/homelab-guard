@@ -17,6 +17,9 @@
   absence de sérialisation des secrets, et intégration agent → serveur SSH local.
 - Documentation : architecture, bastion SSH, sécurité, déploiement/NPM et
   variables d'environnement.
+- Les agents utilisent désormais le point d'entrée public HTTPS/WSS
+  (`https://guard.example.com`) ; le port interne `9015` n'est plus exposé sur
+  le LAN et reste privé au réseau Docker de NPM.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 

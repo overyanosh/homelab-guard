@@ -185,8 +185,10 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
 ### 4.5 Agents distants
 
 - le jeton d’enrôlement est un secret : ne pas le committer ;
-- faire communiquer l’agent vers Guard par un réseau privé (LAN, Tailscale,
-  tunnel) ;
+- faire communiquer l’agent en **WSS sortant** vers l’URL HTTPS publique de
+  Guard (`https://guard.example.com`), jamais vers `http://<ip-lan>:9015` ;
+- ne pas publier le port interne `9015` sur l’hôte : NPM et Guard partagent un
+  réseau Docker privé, NPM relaie vers `homelab-guard:9015` ;
 - exécuter l’agent avec le minimum de privilèges (utilisateur dédié, groupe
   Docker, `cap_drop: ALL` si possible) ;
 - restreindre l’accès au socket Docker du nœud ;

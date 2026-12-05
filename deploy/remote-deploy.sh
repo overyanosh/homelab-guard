@@ -8,7 +8,12 @@
 # so no registry access or GHCR login is required on the remote host.
 #
 # Environment:
-#   GUARD_SERVER_URL    server URL the agent must reach (example default: http://guard.example.com:9015)
+#   GUARD_SERVER_URL    public HTTPS/WSS URL the agent must reach through the
+#                       reverse proxy (default: https://guard.example.com)
+#                       Never use http://<nas>:9015 for remote agents.
+#   GUARD_BIND_ADDR     host bind address for the "full" mode (default:
+#                       127.0.0.1; use a private Docker network instead of
+#                       publishing Guard on the LAN)
 #   GUARD_ENROLL_TOKEN  enrollment token (required for "agent"; create it from
 #                       Settings -> Docker & Swarm -> "Déployer un nouvel agent")
 #   MASTER_KEY          master key (required for "full")
@@ -21,7 +26,8 @@ set -euo pipefail
 
 MODE="${1:-}"
 TARGET="${2:-}"
-SERVER_URL="${GUARD_SERVER_URL:-http://guard.example.com:9015}"
+SERVER_URL="${GUARD_SERVER_URL:-https://guard.example.com}"
+BIND_ADDR="${GUARD_BIND_ADDR:-127.0.0.1}"
 TOKEN="${GUARD_ENROLL_TOKEN:-}"
 MASTER_KEY="${MASTER_KEY:-}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -113,7 +119,7 @@ case "$MODE" in
     remote "docker rm -f homelab-guard >/dev/null 2>&1 || true
       docker run -d --name homelab-guard --restart unless-stopped \
         --user 0:0 \
-        -p 9015:9015 \
+        -p ${BIND_ADDR}:9015:9015 \
         -v /var/run/docker.sock:/var/run/docker.sock \
         -v homelab-guard-data:/data \
         $COMPOSE_OPTS \
@@ -129,7 +135,7 @@ case "$MODE" in
         homelab-guard:remote >/dev/null"
     sleep 5
     remote 'docker ps --filter name=homelab-guard --format "{{.Names}} | {{.Status}} | {{.Ports}}"'
-    echo "==> Web UI should be reachable at http://<remote-ip>:9015"
+    echo "==> Web UI should be reachable at http://127.0.0.1:9015 on the remote host (or through the reverse proxy)"
     ;;
 
   *)

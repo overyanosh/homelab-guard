@@ -90,7 +90,7 @@ OIDC_USER_GROUP=homelab_guard_user
 L'application OIDC doit autoriser le callback :
 
 ```text
-http(s)://<guard>:9015/auth/callback
+https://guard.example.com/auth/callback
 ```
 
 Les panneaux sensibles (SSH, Cloudflare, Tailscale, Proxmox, fichiers compose)

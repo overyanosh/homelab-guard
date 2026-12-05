@@ -149,7 +149,8 @@ curl -fsS http://127.0.0.1:9015/api/health
 curl -fsS http://127.0.0.1:9015/api/version
 ```
 
-L'interface est ensuite accessible sur `http://<ip-de-l-hôte>:9015`.
+L'interface locale est accessible sur `http://127.0.0.1:9015`. Pour un accès
+LAN ou distant, utiliser le reverse proxy HTTPS, pas le port 9015 directement.
 
 > Une installation minimale est prévue pour un réseau de confiance. Sans OIDC,
 > aucune identité n'est demandée. Voir la section **Sécurisé** avant toute
@@ -159,22 +160,31 @@ L'interface est ensuite accessible sur `http://<ip-de-l-hôte>:9015`.
 
 ## 4. Port et réseau
 
-Le fichier Compose publie `9015:9015`, donc l'interface écoute sur toutes les
-interfaces de l'hôte.
+Le fichier Compose de référence lie le port à **`127.0.0.1` uniquement** :
 
-- **Accès local uniquement** : remplacez par `127.0.0.1:9015:9015`.
-- **Accès LAN pour les agents** : gardez `9015:9015` mais limitez l'accès par
-  pare-feu aux réseaux de confiance.
-- **Accès Internet** : ne publiez pas 9015 directement. Utilisez un reverse
-  proxy TLS sur 443, avec OIDC, et idéalement Cloudflare Access, un VPN ou
-  Tailscale.
+```yaml
+ports:
+  - "${GUARD_BIND_ADDR:-127.0.0.1}:9015:9015"
+```
+
+- **Accès local** : `http://127.0.0.1:9015` pour le diagnostic.
+- **Accès LAN/distant** : ne pas publier 9015. Attacher Guard au réseau Docker
+  privé du reverse proxy et proxifier vers `homelab-guard:9015`.
+- **Agents** : utiliser l'URL publique HTTPS/WSS (`https://guard.example.com`),
+  jamais `http://<ip-lan>:9015`.
+- **Accès Internet** : reverse proxy TLS sur 443, avec OIDC, et idéalement
+  Cloudflare Access, un VPN ou Tailscale.
+
+`GUARD_BIND_ADDR=0.0.0.0` reste possible pour un laboratoire isolé, mais est
+déconseillé : il réexpose le port interne sur le LAN.
 
 Exemple de proxy inverse : upstream `homelab-guard:9015`, WebSockets activés
 pour `/ws/` et `/ws/ssh/`, timeouts longs pour les terminaux.
 
-Vérifier le port :
+Vérifier que le port n'est pas exposé sur le LAN :
 
 ```bash
+docker port homelab-guard
 ss -ltnp | grep 9015
 ```
 
@@ -182,7 +192,7 @@ ss -ltnp | grep 9015
 
 ## 5. Première connexion
 
-1. Ouvrir `http://<ip>:9015` (ou l'URL HTTPS du proxy inverse).
+1. Ouvrir `http://127.0.0.1:9015` (ou l'URL HTTPS du proxy inverse).
 2. Sans OIDC : l'interface s'ouvre directement — **aucune authentification**, mode lecture seule.
 3. Vérifier que le nœud local apparaît et que les conteneurs sont listés.
 4. Si la liste est vide ou si Guard ne voit pas Docker/Podman, voir
@@ -220,7 +230,8 @@ Points à vérifier :
 - le scope `groups` est activé côté IdP ;
 - `OIDC_ADMIN_GROUP` contient les administrateurs ;
 - l'interface est servie en HTTPS par le proxy inverse ;
-- le port 9015 n'est pas exposé directement sur Internet.
+- le port 9015 n'est publié ni sur Internet ni sur le LAN ; il reste privé au
+  réseau Docker du reverse proxy.
 
 Après modification du `.env` :
 

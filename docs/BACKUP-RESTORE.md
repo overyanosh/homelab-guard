@@ -288,7 +288,7 @@ podman unshare stat -c '%u:%g %n' data
 
    ```bash
    docker run -d --name homelab-guard --restart unless-stopped \
-     --user 0:0 -p 9015:9015 --env-file /root/guard.env \
+     --user 0:0 -p 127.0.0.1:9015:9015 --env-file /root/guard.env \
      -v homelab-guard-data:/data \
      -v "$DOCKER_DATA_DIR":/host/srv/docker:ro \
      -v /var/run/docker.sock:/var/run/docker.sock \

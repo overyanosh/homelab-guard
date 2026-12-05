@@ -46,8 +46,8 @@ L'interface indique la source dans la modale :
 Vérifiable par API :
 
 ```bash
-curl -s http://<guard>:9015/api/docker/stacks/<stack> | jq '{source, env_exists}'
-curl -s http://<guard>:9015/api/docker/containers/<id>/compose | jq '{service, source}'
+curl -s https://guard.example.com/api/docker/stacks/<stack> | jq '{source, env_exists}'
+curl -s https://guard.example.com/api/docker/containers/<id>/compose | jq '{service, source}'
 ```
 
 ### Activer la lecture des fichiers d'origine
@@ -95,7 +95,7 @@ Monter un répertoire de composes expose **de fait** son contenu à la console.
 1. **Protéger l'accès à la console.** Si l'instance est joignable au-delà de votre
    réseau de confiance, activez **OIDC** (`OIDC_ISSUER`, `OIDC_CLIENT_ID`,
    `OIDC_CLIENT_SECRET`, éventuellement `OIDC_ALLOWED_DOMAINS`). Sans
-   authentification, toute personne atteignant le port 9015 peut lire les `.env`.
+   authentification, toute personne atteignant l'interface Guard peut lire les `.env`.
 2. **Restreindre le montage au strict nécessaire.** Un répertoire de composes,
    pas `/` :
 

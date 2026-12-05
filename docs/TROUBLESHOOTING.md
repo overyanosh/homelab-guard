@@ -205,12 +205,13 @@ masqués, le `.env` réel n'est pas visible.
   `journalctl -u homelab-guard-agent -f`.
 - Depuis la machine de l'agent :
   ```bash
-  curl -fsS http://<serveur-guard>:9015/api/health
+  curl -fsS https://guard.example.com/api/health
   ```
-- Vérifier l'URL Guard, le jeton `hlg_...`, le port 9015, le pare-feu et le WSS.
+- Vérifier l'URL Guard HTTPS/WSS, le jeton `hlg_...`, le pare-feu et le WSS.
+  L'URL ne doit pas être `http://<ip-lan>:9015`.
 
 **Causes probables :** URL Guard incorrecte, jeton expiré/révoqué, agent arrêté,
-port 9015 non joignable depuis l'agent, proxy qui ne laisse pas passer le WSS.
+port interne 9015 non joignable depuis NPM, proxy qui ne laisse pas passer le WSS.
 
 **Résolution :** recréer la connexion/le jeton si nécessaire, corriger le réseau,
 redémarrer l'agent. Voir [`NODES.md`](NODES.md) et
@@ -294,11 +295,12 @@ Cloudflare qui ne répond pas.
 
 **Diagnostic :**
 
-- tester l'upstream NPM `homelab-guard:9015` ;
+- tester l'upstream NPM `homelab-guard:9015` depuis le réseau Docker privé ;
 - vérifier l'ingress du tunnel Cloudflare et le DNS ;
 - vérifier que les WebSockets `/ws/` et `/ws/ssh/` sont autorisés et que les
   timeouts sont assez longs ;
-- tester en direct sur le LAN avant de tester via Cloudflare.
+- tester le point d'entrée public, puis le health check interne via
+  `docker exec` si nécessaire.
 
 **Résolution :** corriger le tunnel, le DNS, le proxy ou les WebSockets. Voir
 [`CLOUDFLARE.md`](CLOUDFLARE.md) et [`SECURITY.md`](SECURITY.md).

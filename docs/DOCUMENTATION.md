@@ -82,6 +82,7 @@ produit utilise des variables explicites :
 | `BACKUP_DIR` | Répertoire des sauvegardes | `/srv/backups` |
 | `MEDIA_DIR` | Répertoire des médias, si utilisé | `/srv/media` |
 | `GUARD_PUBLIC_URL` | URL publique de Guard | `https://guard.example.com` |
+| `GUARD_BIND_ADDR` | Adresse d'écoute du port Compose (défaut `127.0.0.1`) | `127.0.0.1` |
 | `EXAMPLE_DOMAIN` | Domaine d'exemple | `example.com` |
 | `LAN_SUBNET` | Sous-réseau d'exemple (RFC 5737) | `192.0.2.0/24` |
 | `GUARD_NODE` | Hôte principal | `node-a` |

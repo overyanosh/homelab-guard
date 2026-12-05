@@ -25,8 +25,9 @@ SSH_KEY=~/.ssh/id_ed25519 \
 
 ### `full` — instance complète et indépendante
 
-Déploie un second Homelab Guard (port 9015, sa propre base SQLite). Il ne voit
-que les conteneurs de la machine distante.
+Déploie un second Homelab Guard (port interne 9015 lié à `127.0.0.1` par
+défaut, sa propre base SQLite). Il ne voit que les conteneurs de la machine
+distante.
 
 ```bash
 MASTER_KEY=$(openssl rand -hex 32) \
@@ -47,34 +48,39 @@ SSH_KEY=~/.ssh/id_ed25519 \
 
 Résultat :
 
-- `http://192.0.2.10:9015` → UI, version affichée en bas de la barre latérale
+- `http://127.0.0.1:9015` sur l'hôte distant (ou l'URL HTTPS du reverse proxy)
+  → UI, version affichée en bas de la barre latérale
 - moteur détecté : **`docker`** (via `/version`), plusieurs conteneurs listés
 - réseaux multiples correctement détectés
 - « Local Host » enregistré et en ligne
 
-## URL du serveur (piège classique)
+## URL du serveur (HTTPS public obligatoire pour les agents)
 
-`GUARD_SERVER_URL` accepte indifféremment :
+Les agents initient une connexion **sortante** vers le point d'entrée public de
+Guard, de préférence via le reverse proxy TLS :
 
-| Forme | Exemple |
-|---|---|
-| http(s) (converti automatiquement en ws(s)) | `http://192.0.2.10:9015` |
-| websocket explicite | `ws://192.0.2.10:9015` |
-| hôte nu (ws par défaut) | `192.0.2.10:9015` |
-
-Si l'agent tourne **sur la même machine** que le serveur (conteneurs séparés),
-utilisez la passerelle de l'hôte :
-
-```bash
-docker run ... --add-host host.containers.internal:host-gateway \
-  -e GUARD_SERVER_URL=http://host.containers.internal:9015 ...
+```text
+https://guard.example.com   →   wss://guard.example.com/ws/agent
 ```
+
+`GUARD_SERVER_URL` accepte les formes suivantes :
+
+| Forme | Usage |
+|---|---|
+| `https://guard.example.com` | **recommandé** : TLS public terminé par NPM |
+| `wss://guard.example.com` | websocket explicite |
+| `http://192.0.2.10:9015` | diagnostic local uniquement ; jamais pour un agent distant |
+
+Le port `9015` n'est **pas exposé sur le LAN** dans le déploiement de référence.
+Il reste accessible uniquement depuis le réseau Docker privé partagé avec NPM
+(`homelab-guard:9015`). Un agent ne doit donc plus utiliser l'adresse LAN du NAS
+et le port 9015.
 
 ### Vérifier qu'un agent se connecte
 
 ```bash
-docker logs homelab-guard-agent          # doit afficher "Connected to control plane"
-curl -s http://<serveur>:9015/api/nodes  # le nœud doit être online:true
+docker logs homelab-guard-agent          # doit afficher "Connected to control plane" et wss://
+curl -s https://guard.example.com/api/nodes  # le nœud doit être online:true
 ```
 
 Le **jeton d'enrôlement doit être créé sur l'instance cible** (celle qui doit
@@ -104,58 +110,38 @@ conteneur perd l'identité et Guard refuse la nouvelle clé sans rotation admin.
 
 ## Connectivité réseau de Guard vers les agents
 
-Le serveur Guard doit être joignable depuis chaque agent sur l'**adresse IP de
-l'hôte**, et pas seulement depuis `127.0.0.1` :
+Le flux est toujours initié par l'agent :
 
 ```text
-http://192.0.2.10:9015
+agent → WSS sortant → NPM (443) → réseau Docker privé → Guard:9015
 ```
 
-L'installation par défaut utilise simplement le port publié :
+Guard **ne joint jamais** l'agent ni les cibles SSH en TCP. Le port `9015` ne
+doit pas être publié sur l'hôte : NPM et Guard partagent un réseau Docker privé
+et NPM relaie vers `http://homelab-guard:9015` (WebSockets activés).
 
-```bash
-docker run -d --name homelab-guard --restart unless-stopped   -p 9015:9015   ...
-```
-
-Aucun réseau Docker supplémentaire n'est requis. Le réseau `proxy` n'existe que
-sur les installations qui hébergent NPM/cloudflared : il ne faut pas le
-considérer comme obligatoire dans les scripts ou la documentation.
-
-Pour un reverse proxy sur le même hôte, deux approches sont valables :
-
-| Approche | Exemple |
-|---|---|
-| **Adresse IP de l'hôte** (par défaut, sans réseau partagé) | `http://192.0.2.10:9015` |
-| Réseau Docker partagé avec NPM/cloudflared | `http://homelab-guard:9015` |
-
-Si Guard est attaché à un réseau Docker **après** sa création :
+Pour un déploiement de référence derrière NPM :
 
 ```bash
 docker network connect proxy homelab-guard
 ```
 
-il faut redémarrer Guard pour que Docker recrée correctement le proxy de port :
-
-```bash
-docker restart homelab-guard
-```
-
-Symptôme sans ce redémarrage : `127.0.0.1:9015` répond, mais
-`<ip-hôte>:9015` renvoie `connection refused` et les agents restent hors ligne.
+Puis, dans NPM, utiliser l'upstream `homelab-guard:9015` avec TLS public sur
+`443`. Ne pas utiliser `http://<ip-lan>:9015` comme URL d'agent.
 
 ### Vérification
 
-Depuis la machine qui héberge l'agent :
+Depuis un poste ou un agent :
 
 ```bash
-curl -s http://<ip-hôte>:9015/api/health
+curl -s https://guard.example.com/api/health
 ```
 
-Depuis le serveur, sur son **IP LAN** et non `127.0.0.1` :
+Le port interne ne doit plus répondre depuis le LAN :
 
 ```bash
-curl -s http://<ip-hôte>:9015/api/health
-docker port homelab-guard
+curl -s --max-time 3 http://<ip-hôte>:9015/api/health   # doit échouer
+docker port homelab-guard                               # ne doit rien publier sur 9015
 ```
 
 ## L'agent se connecte mais l'UI affiche « Cannot connect to the Docker daemon »
@@ -167,7 +153,7 @@ socket Docker** de sa machine : le conteneur agent a été lancé **sans le mont
 docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \   # ← indispensable
   -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
-  -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
+  -e GUARD_SERVER_URL=https://guard.example.com \
   -e GUARD_ENROLL_TOKEN=<jeton de l'instance> \
   ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
@@ -196,7 +182,7 @@ sudo docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
   --group-add <gid> \
-  -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
+  -e GUARD_SERVER_URL=https://guard.example.com \
   -e GUARD_ENROLL_TOKEN=<jeton de l'instance> \
   ghcr.io/overyanosh/homelab-guard-agent:latest
 ```
