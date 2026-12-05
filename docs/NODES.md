@@ -105,6 +105,7 @@ d’un serveur existant :
 podman run -d --name homelab-guard-agent --restart unless-stopped \
   --user 0:0 --security-opt label=disable \
   -v /var/run/docker.sock:/var/run/docker.sock \
+  -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
   -e GUARD_SERVER_URL=https://guard.example.com \
   -e GUARD_ENROLL_TOKEN=hlg_xxx \
   ghcr.io/overyanosh/homelab-guard-agent:latest

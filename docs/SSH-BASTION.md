@@ -29,12 +29,41 @@ Hôte cible enregistré (192.0.2.20:22)
 - L'agent relais est choisi à la création de l'hôte (`node_id`). Par défaut, le
   **agent local** est utilisé ; les hôtes existants sans relais explicite sont
   migrés vers l'agent local.
-- La clé privée Ed25519 reste **chiffrée dans la base** (AES-256-GCM avec
-  `MASTER_KEY`). Elle n'est jamais envoyée au navigateur : Guard la déchiffre
-  uniquement pour la session et la transmet à l'agent relais via le canal WSS.
-  L'agent ne la persiste pas.
+- Chaque agent possède une **identité cryptographique X25519** distincte de son
+  jeton d'enrôlement. La clé privée est conservée dans un fichier `0600` sur un
+  volume persistant (`GUARD_AGENT_KEY_FILE`, défaut
+  `/var/lib/homelab-guard-agent/agent.key`) ; elle n'est jamais placée dans une
+  variable d'environnement, un argument de processus ou le protocole.
+- La clé privée SSH Ed25519 n'est **jamais stockée en clair ni envoyée en PEM**
+  dans le WebSocket. Elle est chiffrée au repos dans une **enveloppe hybride**
+  destinée à l'agent : clé symétrique XChaCha20-Poly1305 aléatoire, elle-même
+  chiffrée avec X25519 + HKDF pour la clé publique de l'agent. L'AAD lie
+  `agent_id`, `ssh_host_id`, la version du format et `purpose=ssh_private_key`.
+- Guard ne déchiffre plus la clé SSH au moment de la session : il transmet
+  l'enveloppe et l'agent la déchiffre **en mémoire**, uniquement pour ouvrir le
+  SSH. Aucun secret n'est journalisé.
 - Chaque hôte enregistré reçoit une paire de clés dédiée ; la clé publique doit
   être ajoutée dans `~/.ssh/authorized_keys` de l'utilisateur cible.
+
+## Identité de l'agent et migration
+
+Lors de sa première connexion, l'agent génère sa paire X25519 et publie sa clé
+publique dans l'en-tête `X-Agent-Public-Key`. Guard l'enregistre pour ce nœud.
+Une clé différente est refusée : une rotation doit être une action administrateur
+explicite.
+
+- **Volume obligatoire** : monter `homelab-guard-agent-data` sur
+  `/var/lib/homelab-guard-agent` pour conserver l'identité entre les recréations.
+- **Migration** : les hôtes SSH historiques encore chiffrés avec `MASTER_KEY`
+  sont ré-enveloppés automatiquement à la première connexion de leur agent, puis
+  l'ancien chiffrement est effacé. Si l'agent n'a pas encore publié de clé,
+  aucune nouvelle session n'est ouverte.
+- **Rotation** : le bouton admin **Identité** de la page Agents réinitialise la
+  clé de l'agent et invalide ses enveloppes. L'agent doit être recréé avec un
+  nouveau fichier d'identité ; les hôtes SSH doivent ensuite être réassociés et
+  leur nouvelle clé publique ajoutée sur les cibles.
+- **Révocation** : supprimer un agent invalide ses enveloppes et empêche toute
+  nouvelle session pour ses hôtes.
 
 ## Interface
 
@@ -173,9 +202,10 @@ ajoute un seul `UPDATE` après authentification.
 - L'agent relais doit être **en ligne** : sans WebSocket actif, aucune session
   SSH n'est possible.
 - La cible doit être **joignable depuis l'agent**, pas depuis Guard.
-- La clé privée transite sur le canal WSS vers l'agent pour la durée de la
-  session : un agent compromis peut la lire. La protection repose sur le jeton
-  d'enrôlement, TLS/mTLS et le durcissement de l'agent.
+- L'agent destinataire peut déchiffrer l'enveloppe pendant la session : un agent
+  compromis peut lire la clé SSH de ses hôtes. La protection repose sur
+  l'identité X25519, le jeton d'enrôlement, TLS/mTLS et le durcissement de
+  l'agent.
 - Le hub conserve les sessions **en mémoire** : un redémarrage de Guard
   interrompt les sessions en cours, puis les agents se reconnectent.
 - Pas d'enregistrement de session, pas de replay et pas de contrôle de commande.

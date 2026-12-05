@@ -1,6 +1,6 @@
 # Architecture de Homelab Guard
 
-> Version de référence : **0.9.69** · Dernière mise à jour : **2026-12-02**
+> Version de référence : **0.9.70** · Dernière mise à jour : **2026-12-05**
 
 Ce document décrit l'**architecture réellement implémentée** dans la version
 courante, la compare à l'**architecture cible** de [`STRATEGY.md`](STRATEGY.md)
@@ -179,8 +179,10 @@ Principes de sécurité illustrés :
   (`GUARD_CA_CERT`). Sans certificat, la connexion reste protégée par TLS et le
   jeton Bearer.
 - **Le bastion SSH ne sort pas de Guard** : Guard relaie la session vers
-  l'agent déjà enrôlé, qui ouvre lui-même le SSH vers la cible avec la clé
-  Ed25519 du coffre ; le navigateur ne reçoit jamais la clé privée.
+  l'agent déjà enrôlé, qui ouvre lui-même le SSH vers la cible. La clé privée
+  SSH est chiffrée dans une enveloppe hybride destinée à l'identité X25519 de
+  cet agent ; Guard ne transmet jamais de PEM et le navigateur ne reçoit jamais
+  la clé privée.
 - **Le worker IA reste local** : seul Guard peut l'appeler ; il ne reçoit que les
   données nécessaires à la requête.
 
@@ -298,7 +300,7 @@ une procédure de restauration testée. Voir
 
 ## 6. Architecture actuelle et architecture cible
 
-| Domaine | Architecture actuelle (0.9.69) | Architecture cible (`STRATEGY.md`) |
+| Domaine | Architecture actuelle (0.9.70) | Architecture cible (`STRATEGY.md`) |
 |---|---|---|
 | **Cœur** | Serveur Go monolithique, packages `internal/*` par domaine | Cœur métier séparé des technologies (`core/`, `adapters/`, `modules/`, `api/`) |
 | **Interface** | SPA React embarquée via `go:embed` | Conservée |
@@ -327,7 +329,7 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
 | Stacks | Éditeur Compose, validation, application avec retour arrière | [`COMPOSE-FILES.md`](COMPOSE-FILES.md) |
 | Mises à jour | Détection OCI, bac à sable, tests, promotion/retour arrière | [`IMAGE-UPDATES.md`](IMAGE-UPDATES.md) |
 | Proxmox | VM/LXC, instantanés, clone Cloud-Init, métriques, agent dédié | [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md) |
-| SSH | Bastion web via agent relais, coffre Ed25519, TOFU, pré-épinglage | [`SSH-BASTION.md`](SSH-BASTION.md) |
+| SSH | Bastion web via agent relais, enveloppes X25519, TOFU, pré-épinglage | [`SSH-BASTION.md`](SSH-BASTION.md) |
 | Réseau | Cloudflare Tunnel, NPM, WARP, DNS interne AdGuard | [`CLOUDFLARE.md`](CLOUDFLARE.md) |
 | VPN | Tailscale, appareils, routes, DNS sélectif | [`TAILSCALE.md`](TAILSCALE.md) |
 | IA | Points de terminaison multiples, console, outils, approbations | [`AI.md`](AI.md) |

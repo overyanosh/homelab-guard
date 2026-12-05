@@ -194,7 +194,24 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
 
 Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
 
-### 4.6 Bastion SSH et vérification TOFU
+### 4.6 Identité des agents et secrets SSH
+
+Chaque agent possède une paire **X25519** distincte de son jeton d'enrôlement.
+La clé privée est un fichier `0600` sur un volume persistant
+(`/var/lib/homelab-guard-agent`, ou `GUARD_AGENT_KEY_FILE`), jamais une variable
+d'environnement ou un argument de processus.
+
+- Les clés privées SSH sont chiffrées au repos dans une **enveloppe hybride**
+  pour l'agent destinataire : clé symétrique XChaCha20-Poly1305, chiffrée avec
+  X25519 + HKDF, avec AAD lié à `agent_id`, `ssh_host_id`, la version et l'usage.
+- Guard ne transmet **jamais de PEM** dans le WebSocket ; il transmet l'enveloppe.
+  Seul l'agent destinataire la déchiffre, en mémoire, au moment de la session.
+- La rotation/révocation de l'identité d'un agent invalide ses enveloppes et
+  empêche toute nouvelle session ; les hôtes doivent être réassociés.
+- Monter le volume d'identité de l'agent est **obligatoire** : sans lui, une
+  recréation de conteneur perd la clé et Guard refuse la nouvelle identité.
+
+### 4.7 Bastion SSH et vérification TOFU
 
 Le bastion utilise un modèle **Trust On First Use** : à la première connexion,
 la clé d’hôte présentée est mémorisée après une authentification réussie. Cette

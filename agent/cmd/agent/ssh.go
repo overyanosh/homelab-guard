@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -62,16 +63,30 @@ func (s *agentSSHSession) close() {
 	})
 }
 
-func handleSSHOpen(ctx context.Context, writeJSON func(any) error, sessions map[string]*agentSSHSession, mu *sync.Mutex, msg AgentMessage) {
+func handleSSHOpen(ctx context.Context, writeJSON func(any) error, agentPrivateKey []byte, agentNodeID int64, sessions map[string]*agentSSHSession, mu *sync.Mutex, msg AgentMessage) {
 	var req sshOpenRequest
 	if err := json.Unmarshal(msg.Payload, &req); err != nil || strings.TrimSpace(req.Host) == "" ||
-		strings.TrimSpace(req.Username) == "" || strings.TrimSpace(req.PrivateKeyPEM) == "" {
+		strings.TrimSpace(req.Username) == "" || req.Envelope == nil || req.AgentID <= 0 || req.SSHHostID <= 0 {
 		writeSSHExit(writeJSON, msg.RequestID, "requête SSH invalide")
 		return
 	}
-	signer, err := ssh.ParsePrivateKey([]byte(req.PrivateKeyPEM))
+	if agentNodeID <= 0 || req.AgentID != agentNodeID {
+		writeSSHExit(writeJSON, msg.RequestID, "enveloppe destinée à un autre agent")
+		return
+	}
+	ctxInfo := agentcrypto.Context{
+		AgentID: req.AgentID, SSHHostID: req.SSHHostID,
+		Purpose: agentcrypto.PurposeSSHPrivateKey, Version: agentcrypto.Version,
+	}
+	secret, err := agentcrypto.Open(req.Envelope, agentPrivateKey, ctxInfo)
 	if err != nil {
-		writeSSHExit(writeJSON, msg.RequestID, "clé privée SSH invalide : "+err.Error())
+		writeSSHExit(writeJSON, msg.RequestID, "enveloppe SSH refusée : "+err.Error())
+		return
+	}
+	signer, err := ssh.ParsePrivateKey(secret)
+	secret = nil
+	if err != nil {
+		writeSSHExit(writeJSON, msg.RequestID, "clé privée SSH invalide dans l'enveloppe")
 		return
 	}
 

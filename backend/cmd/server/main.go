@@ -20,6 +20,7 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/gorilla/websocket"
+	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
@@ -57,7 +58,7 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.69"
+const appVersion = "0.9.70"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -213,9 +214,30 @@ func main() {
 			http.Error(w, "unauthorized agent token", http.StatusUnauthorized)
 			return
 		}
+		agentPublicKey := strings.TrimSpace(r.Header.Get("X-Agent-Public-Key"))
+		if node.PublicKey != "" && agentPublicKey == "" {
+			http.Error(w, "agent identity required", http.StatusUnauthorized)
+			return
+		}
+		if agentPublicKey != "" {
+			if _, err := dbStore.SetAgentPublicKeyIfEmpty(node.ID, agentPublicKey); err != nil {
+				log.Printf("agent identity rejected for %s: %v", node.Name, err)
+				http.Error(w, "agent identity rejected: explicit rotation required", http.StatusConflict)
+				return
+			}
+		}
 		ws, err := wsUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
+		}
+		registered, _ := json.Marshal(map[string]any{"node_id": node.ID})
+		_ = ws.WriteJSON(agenthub.AgentMessage{Type: "registered", Payload: registered})
+		if agentPublicKey != "" {
+			if migrated, err := dbStore.MigrateLegacySSHHosts(node.ID, agentPublicKey); err != nil {
+				log.Printf("SSH envelope migration failed for agent %s: %v", node.Name, err)
+			} else if migrated > 0 {
+				log.Printf("SSH envelope migration: %d host(s) re-encrypted for agent %s", migrated, node.Name)
+			}
 		}
 		log.Printf("Agent enrolled & connected: %s (id=%d)", node.Name, node.ID)
 		hub.Register(node.ID, node.Name, ws)
@@ -296,6 +318,23 @@ func main() {
 			return
 		}
 		writeJSON(w, http.StatusOK, node)
+	})
+
+	mux.HandleFunc("POST /api/nodes/{id}/reset-key", func(w http.ResponseWriter, r *http.Request) {
+		if !isAdminRequest(authProvider, r) {
+			http.Error(w, "réinitialisation de l'identité agent réservée aux administrateurs OIDC", http.StatusForbidden)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid node id", http.StatusBadRequest)
+			return
+		}
+		if err := dbStore.ResetAgentKey(id); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	mux.HandleFunc("DELETE /api/nodes/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -934,14 +973,43 @@ func main() {
 				return
 			}
 		}
-		id, pubKey, err := dbStore.SaveSSHHost(req)
+		agentNode, err := dbStore.GetAgentNode(req.NodeID)
+		if err != nil || agentNode.PublicKey == "" {
+			http.Error(w, "l'agent relais doit être connecté au moins une fois pour publier sa clé de chiffrement", http.StatusConflict)
+			return
+		}
+		recipientKey, err := base64.RawStdEncoding.DecodeString(agentNode.PublicKey)
+		if err != nil || len(recipientKey) != 32 {
+			http.Error(w, "clé publique de chiffrement de l'agent invalide", http.StatusConflict)
+			return
+		}
+		privPEM, pubKey, err := store.GenerateEd25519KeyPair("homelab-guard@" + req.Name)
 		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		req.PublicKey = pubKey
+		id, err := dbStore.InsertSSHHostPending(req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		ctx := agentcrypto.Context{AgentID: req.NodeID, SSHHostID: id, Purpose: agentcrypto.PurposeSSHPrivateKey, Version: agentcrypto.Version}
+		envelope, err := agentcrypto.Seal(recipientKey, []byte(privPEM), ctx)
+		if err != nil {
+			_ = dbStore.DeleteSSHHost(id)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		rawEnvelope, _ := json.Marshal(envelope)
+		if err := dbStore.SetSSHHostEnvelope(id, string(rawEnvelope)); err != nil {
+			_ = dbStore.DeleteSSHHost(id)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		req.ID = id
 		req.PrivateKeyPEM = ""
-		req.PublicKey = pubKey
+		req.SecretEnvelope = ""
 		writeJSON(w, http.StatusCreated, req)
 	})
 
@@ -969,15 +1037,42 @@ func main() {
 				return
 			}
 		}
-		if _, err := dbStore.GetAgentNode(req.NodeID); err != nil {
-			http.Error(w, "agent relais introuvable", http.StatusBadRequest)
+		agentNode, err := dbStore.GetAgentNode(req.NodeID)
+		if err != nil || agentNode.PublicKey == "" {
+			http.Error(w, "agent relais introuvable ou sans clé de chiffrement publiée", http.StatusConflict)
 			return
 		}
-		if err := dbStore.UpdateSSHHostNode(id, req.NodeID); err != nil {
+		host, err := dbStore.GetSSHHost(id)
+		if err != nil {
+			http.Error(w, "ssh host not found", http.StatusNotFound)
+			return
+		}
+		if host.NodeID == req.NodeID {
+			writeJSON(w, http.StatusOK, map[string]any{"id": id, "node_id": req.NodeID, "public_key": "", "changed": false})
+			return
+		}
+		recipientKey, err := base64.RawStdEncoding.DecodeString(agentNode.PublicKey)
+		if err != nil || len(recipientKey) != 32 {
+			http.Error(w, "clé publique de chiffrement de l'agent invalide", http.StatusConflict)
+			return
+		}
+		privPEM, pubKey, err := store.GenerateEd25519KeyPair("homelab-guard@" + host.Name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		ctx := agentcrypto.Context{AgentID: req.NodeID, SSHHostID: id, Purpose: agentcrypto.PurposeSSHPrivateKey, Version: agentcrypto.Version}
+		envelope, err := agentcrypto.Seal(recipientKey, []byte(privPEM), ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		rawEnvelope, _ := json.Marshal(envelope)
+		if err := dbStore.ReassociateSSHHost(id, req.NodeID, pubKey, string(rawEnvelope)); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"id": id, "node_id": req.NodeID})
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "node_id": req.NodeID, "public_key": pubKey, "changed": true})
 	})
 
 	mux.HandleFunc("DELETE /api/ssh/hosts/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -1079,11 +1174,17 @@ func main() {
 		defer cleanup()
 		defer func() { _ = hub.SendSSHClose(nodeID, sessionID) }()
 
+		if strings.TrimSpace(host.SecretEnvelope) == "" {
+			http.Error(w, "secret SSH non ré-enveloppé pour cet agent : réassociez l'hôte à son agent", http.StatusConflict)
+			return
+		}
 		openPayload, _ := json.Marshal(map[string]any{
 			"host":                          host.Host,
 			"port":                          host.Port,
 			"username":                      host.Username,
-			"private_key_pem":               host.PrivateKeyPEM,
+			"agent_id":                      nodeID,
+			"ssh_host_id":                   host.ID,
+			"envelope":                      json.RawMessage(host.SecretEnvelope),
 			"host_key":                      host.HostKey,
 			"expected_host_key_fingerprint": host.ExpectedHostKeyFingerprint,
 		})

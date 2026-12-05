@@ -303,6 +303,11 @@ func (h *Hub) SendExecMessage(nodeID int64, msg AgentMessage) error {
 	return sess.conn.WriteJSON(msg)
 }
 
+// Send writes a control message to an agent session.
+func (h *Hub) Send(nodeID int64, msg AgentMessage) error {
+	return h.SendExecMessage(nodeID, msg)
+}
+
 func (h *Hub) SendExecClose(nodeID int64, execID string) error {
 	return h.SendExecMessage(nodeID, AgentMessage{Type: "exec_close", RequestID: execID})
 }

@@ -98,11 +98,13 @@ Construire un **bastion SSH web relayé par un agent déjà enrôlé**, avec un
   SSH n'est possible, même si Guard voit la cible.
 - **La cible doit être joignable depuis l'agent** : un hôte accessible seulement
   depuis Guard ne peut plus être joint par le bastion.
-- **La clé privée transite vers l'agent** : un agent compromis peut la lire
-  pendant la session. La protection repose sur le jeton d'enrôlement, TLS/mTLS
-  et le durcissement de l'agent.
-- **Le serveur détient les clés au repos** : la compromission de Guard ou de
-  `MASTER_KEY` permet de déchiffrer les clés privées.
+- **L'enveloppe est déchiffrable par l'agent destinataire** : un agent compromis
+  peut lire les clés SSH de ses hôtes. La protection repose sur l'identité
+  X25519, le jeton d'enrôlement, TLS/mTLS et le durcissement de l'agent.
+- **Le serveur détient les enveloppes au repos** : la compromission de Guard ne
+  suffit pas à déchiffrer les clés SSH ; il faut aussi la clé privée de l'agent.
+  Les anciens hôtes migrés peuvent temporairement dépendre de `MASTER_KEY`
+  jusqu'à leur ré-enveloppement.
 - **Surface WebSocket** : une faille XSS dans l'interface pourrait détourner une
   session ouverte ; maintenir une politique CSP stricte et des cookies `HttpOnly`.
 - **Fenêtre TOFU** : à la toute première connexion, l'agent fait confiance à la

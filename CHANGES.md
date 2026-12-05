@@ -2,6 +2,22 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.70 (2026-12-05) — Identité agent et enveloppes SSH
+
+- Chaque agent possède une **identité X25519** persistante, distincte du jeton
+  d'enrôlement. La clé privée est un fichier `0600` sur volume, jamais en
+  variable d'environnement ni dans le protocole.
+- Les clés privées SSH sont stockées dans des **enveloppes hybrides** liées à
+  l'agent, à l'hôte, à la version et à l'usage. Guard ne transmet plus de PEM.
+- Migration automatique des hôtes existants vers les enveloppes à la première
+  connexion de leur agent ; aucun fallback PEM.
+- Rotation/révocation admin de l'identité agent ; invalidation des enveloppes.
+- AAD et version d'enveloppe vérifiées strictement par l'agent.
+- Tests : cryptographie, mauvais destinataire, AAD, migration, révocation,
+  absence de sérialisation des secrets, et intégration agent → serveur SSH local.
+- Documentation : architecture, bastion SSH, sécurité, déploiement/NPM et
+  variables d'environnement.
+
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 
 - La page **Agents** n'est plus imposée comme vue par défaut : la vue d'ouverture

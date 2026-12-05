@@ -1280,9 +1280,19 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
     load();
   };
 
-  const updateRelay = async (id: number, nodeID: number) => {
+  const updateRelay = async (host: SshHost, nodeID: number) => {
+    const current = host.node_id || 0;
+    if (nodeID !== current) {
+      const ok = confirm(
+        t(
+          "Changer l'agent relais génère une nouvelle paire de clés SSH pour cet hôte. Vous devrez ajouter la nouvelle clé publique sur la cible avant de reconnecter. Continuer ?",
+          'Changing the relay agent generates a new SSH key pair for this host. You must add the new public key on the target before reconnecting. Continue?'
+        )
+      );
+      if (!ok) return;
+    }
     setError(null);
-    const res = await fetch(`/api/ssh/hosts/${id}`, {
+    const res = await fetch(`/api/ssh/hosts/${host.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ node_id: nodeID }),
@@ -1290,6 +1300,28 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
     if (!res.ok) {
       setError(await res.text());
       return;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (data?.changed && data?.public_key) {
+      try {
+        await navigator.clipboard.writeText(data.public_key);
+      } catch {
+        /* clipboard may be unavailable */
+      }
+      alert(
+        t(
+          `Nouvelle clé publique pour « ${host.name} » (copiée si possible) :
+
+${data.public_key}
+
+Ajoutez-la dans ~/.ssh/authorized_keys de la cible.`,
+          `New public key for “${host.name}” (copied when possible):
+
+${data.public_key}
+
+Add it to ~/.ssh/authorized_keys on the target.`
+        )
+      );
     }
     await load();
   };
@@ -1490,7 +1522,7 @@ export function SshSettings({ isAdmin = false, canCreate = false }: { isAdmin?: 
                     {isAdmin ? (
                       <select
                         value={h.node_id || 0}
-                        onChange={(e) => updateRelay(h.id, Number(e.target.value))}
+                        onChange={(e) => updateRelay(h, Number(e.target.value))}
                         className="rounded-md border border-line bg-app px-2 py-1 text-xs text-ink focus:border-orange-500 focus:outline-none"
                         title={t("Changer l'agent relais SSH", 'Change the SSH relay agent')}
                       >

@@ -81,6 +81,27 @@ Le **jeton d'enrôlement doit être créé sur l'instance cible** (celle qui doi
 recevoir l'agent) : un jeton généré sur une autre instance est refusé
 (`401 unauthorized agent token`).
 
+## Identité cryptographique de l'agent
+
+L'agent génère une paire X25519 à son premier démarrage. La clé privée est
+stockée dans un fichier `0600` sur un volume persistant :
+
+```bash
+-v homelab-guard-agent-data:/var/lib/homelab-guard-agent
+```
+
+Variables :
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `GUARD_AGENT_KEY_FILE` | `/var/lib/homelab-guard-agent/agent.key` | Fichier d'identité X25519 de l'agent |
+| `GUARD_SERVER_URL` | — | URL du serveur Guard |
+| `GUARD_ENROLL_TOKEN` | — | Jeton d'enrôlement (distinct de l'identité) |
+
+Ne jamais placer la clé privée dans une variable d'environnement, un argument de
+processus, un log ou une réponse API. Sans volume persistant, une recréation du
+conteneur perd l'identité et Guard refuse la nouvelle clé sans rotation admin.
+
 ## Connectivité réseau de Guard vers les agents
 
 Le serveur Guard doit être joignable depuis chaque agent sur l'**adresse IP de
@@ -145,6 +166,7 @@ socket Docker** de sa machine : le conteneur agent a été lancé **sans le mont
 ```bash
 docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \   # ← indispensable
+  -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
   -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
   -e GUARD_ENROLL_TOKEN=<jeton de l'instance> \
   ghcr.io/overyanosh/homelab-guard-agent:latest
@@ -172,6 +194,7 @@ Exemple concret (socket `root:docker`, gid **`<gid>`**) :
 ```bash
 sudo docker run -d --name homelab-guard-agent --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
+  -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
   --group-add <gid> \
   -e GUARD_SERVER_URL=http://192.0.2.10:9015 \
   -e GUARD_ENROLL_TOKEN=<jeton de l'instance> \

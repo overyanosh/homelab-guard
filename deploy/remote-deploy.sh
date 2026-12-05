@@ -81,6 +81,7 @@ case "$MODE" in
       docker run -d --name homelab-guard-agent --restart unless-stopped \
         $GROUP_OPT \
         -v /var/run/docker.sock:/var/run/docker.sock \
+        -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
         -e GUARD_SERVER_URL='$SERVER_URL' \
         -e GUARD_ENROLL_TOKEN='$TOKEN' \
         homelab-guard-agent:remote >/dev/null"

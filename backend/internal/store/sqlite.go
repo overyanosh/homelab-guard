@@ -8,10 +8,12 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"strings"
 
+	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
 	"golang.org/x/crypto/ssh"
 	_ "modernc.org/sqlite"
@@ -39,21 +41,27 @@ type SSHHost struct {
 	Port                       int    `json:"port"`
 	Username                   string `json:"username"`
 	NodeID                     int64  `json:"node_id"`
-	PrivateKeyPEM              string `json:"private_key_pem,omitempty"`
+	PrivateKeyPEM              string `json:"-"`
 	PublicKey                  string `json:"public_key,omitempty"`
 	HostKey                    string `json:"-"`
 	HostKeyFingerprint         string `json:"host_key_fingerprint,omitempty"`
 	ExpectedHostKeyFingerprint string `json:"expected_host_key_fingerprint,omitempty"`
 	HostKeyFirstSeen           string `json:"host_key_first_seen,omitempty"`
+	SecretEnvelope             string `json:"-"`
+	SecretFormat               int    `json:"secret_format,omitempty"`
+	SecretUpdatedAt            string `json:"secret_updated_at,omitempty"`
 }
 
 type AgentNode struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	IsLocal     bool   `json:"local"`
-	EnrollToken string `json:"enroll_token,omitempty"`
-	CreatedAt   string `json:"created_at,omitempty"`
+	ID             int64  `json:"id"`
+	Name           string `json:"name"`
+	Kind           string `json:"kind"`
+	IsLocal        bool   `json:"local"`
+	PublicKey      string `json:"-"`
+	KeyFingerprint string `json:"key_fingerprint,omitempty"`
+	HasKey         bool   `json:"has_key"`
+	EnrollToken    string `json:"enroll_token,omitempty"`
+	CreatedAt      string `json:"created_at,omitempty"`
 }
 
 func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
@@ -86,6 +94,9 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		host_key_fingerprint TEXT NOT NULL DEFAULT '',
 		expected_host_key_fingerprint TEXT NOT NULL DEFAULT '',
 		host_key_first_seen DATETIME,
+		secret_envelope TEXT NOT NULL DEFAULT '',
+		secret_format INTEGER NOT NULL DEFAULT 0,
+		secret_updated_at DATETIME,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 	CREATE TABLE IF NOT EXISTS agent_nodes (
@@ -94,6 +105,9 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		token_hash TEXT NOT NULL UNIQUE,
 		kind TEXT NOT NULL DEFAULT 'docker',
 		is_local INTEGER NOT NULL DEFAULT 0,
+		public_key TEXT NOT NULL DEFAULT '',
+		key_fingerprint TEXT NOT NULL DEFAULT '',
+		key_created_at DATETIME,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 	CREATE TABLE IF NOT EXISTS compose_files (
@@ -135,6 +149,18 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE agent_nodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'docker'`); err != nil &&
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return nil, fmt.Errorf("agent kind migration failed: %w", err)
+	}
+	for _, stmt := range []string{
+		`ALTER TABLE agent_nodes ADD COLUMN public_key TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_nodes ADD COLUMN key_fingerprint TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_nodes ADD COLUMN key_created_at DATETIME`,
+		`ALTER TABLE ssh_hosts ADD COLUMN secret_envelope TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE ssh_hosts ADD COLUMN secret_format INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE ssh_hosts ADD COLUMN secret_updated_at DATETIME`,
+	} {
+		if _, err := db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+			return nil, fmt.Errorf("agent identity migration failed: %w", err)
+		}
 	}
 
 	// Proxmox clusters can be reached directly by the server (node_id = 0) or
@@ -241,12 +267,13 @@ func (s *Store) ValidateAgentToken(rawToken string) (*AgentNode, error) {
 	var n AgentNode
 	var local int
 	err := s.db.QueryRow(
-		`SELECT id, name, kind, is_local FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
-	).Scan(&n.ID, &n.Name, &n.Kind, &local)
+		`SELECT id, name, kind, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, '') FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
+	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.PublicKey, &n.KeyFingerprint)
 	if err != nil {
 		return nil, err
 	}
 	n.IsLocal = local == 1
+	n.HasKey = n.PublicKey != ""
 	return &n, nil
 }
 
@@ -254,12 +281,13 @@ func (s *Store) GetAgentNode(id int64) (*AgentNode, error) {
 	var n AgentNode
 	var local int
 	err := s.db.QueryRow(
-		`SELECT id, name, kind, is_local, created_at FROM agent_nodes WHERE id = ?`, id,
-	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.CreatedAt)
+		`SELECT id, name, kind, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, ''), COALESCE(created_at, '') FROM agent_nodes WHERE id = ?`, id,
+	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.PublicKey, &n.KeyFingerprint, &n.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	n.IsLocal = local == 1
+	n.HasKey = n.PublicKey != ""
 	return &n, nil
 }
 
@@ -288,7 +316,7 @@ func (s *Store) RenameAgentNode(id int64, name string) (*AgentNode, error) {
 }
 
 func (s *Store) ListAgentNodes() ([]AgentNode, error) {
-	rows, err := s.db.Query(`SELECT id, name, kind, is_local, created_at FROM agent_nodes ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, kind, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, ''), COALESCE(created_at, '') FROM agent_nodes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -298,10 +326,11 @@ func (s *Store) ListAgentNodes() ([]AgentNode, error) {
 	for rows.Next() {
 		var n AgentNode
 		var local int
-		if err := rows.Scan(&n.ID, &n.Name, &n.Kind, &local, &n.CreatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.Name, &n.Kind, &local, &n.PublicKey, &n.KeyFingerprint, &n.CreatedAt); err != nil {
 			return nil, err
 		}
 		n.IsLocal = local == 1
+		n.HasKey = n.PublicKey != ""
 		list = append(list, n)
 	}
 	return list, nil
@@ -313,6 +342,120 @@ func (s *Store) LocalAgentID() (int64, error) {
 	var id int64
 	err := s.db.QueryRow(`SELECT id FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`).Scan(&id)
 	return id, err
+}
+
+// SetAgentPublicKeyIfEmpty registers the agent's X25519 public key on first
+// contact. A different key is rejected: key rotation must be an explicit admin
+// action.
+func (s *Store) SetAgentPublicKeyIfEmpty(id int64, encodedPublicKey string) (bool, error) {
+	raw, err := base64.RawStdEncoding.DecodeString(encodedPublicKey)
+	if err != nil || len(raw) != 32 {
+		return false, fmt.Errorf("invalid agent public key")
+	}
+	fingerprint := agentcrypto.Fingerprint(raw)
+	var existing string
+	if err := s.db.QueryRow(`SELECT COALESCE(public_key, '') FROM agent_nodes WHERE id = ?`, id).Scan(&existing); err != nil {
+		return false, err
+	}
+	if existing != "" {
+		if existing == encodedPublicKey {
+			return false, nil
+		}
+		return false, fmt.Errorf("agent public key mismatch: explicit rotation required")
+	}
+	res, err := s.db.Exec(`UPDATE agent_nodes SET public_key = ?, key_fingerprint = ?, key_created_at = CURRENT_TIMESTAMP
+		WHERE id = ? AND COALESCE(public_key, '') = ''`, encodedPublicKey, fingerprint, id)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return false, fmt.Errorf("agent not found or key already set")
+	}
+	return true, nil
+}
+
+// ResetAgentKey revokes the current agent identity and invalidates all SSH
+// secret envelopes bound to that agent. Existing hosts keep their public SSH
+// key but require an explicit re-association before a session can succeed.
+func (s *Store) ResetAgentKey(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE agent_nodes SET public_key = '', key_fingerprint = '', key_created_at = NULL WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE ssh_hosts SET secret_envelope = '', secret_format = 0, secret_updated_at = NULL,
+		encrypted_private_key = '' WHERE node_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// MigrateLegacySSHHosts re-encrypts hosts that still use the former
+// MASTER_KEY-encrypted PEM, once the destination agent has published its key.
+func (s *Store) MigrateLegacySSHHosts(agentID int64, encodedPublicKey string) (int, error) {
+	publicKey, err := base64.RawStdEncoding.DecodeString(encodedPublicKey)
+	if err != nil || len(publicKey) != 32 {
+		return 0, fmt.Errorf("invalid agent public key")
+	}
+	rows, err := s.db.Query(`SELECT id, encrypted_private_key FROM ssh_hosts
+		WHERE node_id = ? AND COALESCE(secret_envelope, '') = '' AND encrypted_private_key != ''`, agentID)
+	if err != nil {
+		return 0, err
+	}
+	type item struct {
+		id        int64
+		encrypted string
+	}
+	items := []item{}
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.encrypted); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		items = append(items, it)
+	}
+	rows.Close()
+	migrated := 0
+	for _, it := range items {
+		plain, err := s.vault.Decrypt(it.encrypted)
+		if err != nil {
+			return migrated, fmt.Errorf("legacy key decrypt for host %d: %w", it.id, err)
+		}
+		ctx := agentcrypto.Context{AgentID: agentID, SSHHostID: it.id, Purpose: agentcrypto.PurposeSSHPrivateKey, Version: agentcrypto.Version}
+		env, err := agentcrypto.Seal(publicKey, plain, ctx)
+		if err != nil {
+			return migrated, err
+		}
+		raw, _ := json.Marshal(env)
+		if _, err := s.db.Exec(`UPDATE ssh_hosts SET secret_envelope = ?, secret_format = ?, secret_updated_at = CURRENT_TIMESTAMP,
+			encrypted_private_key = '' WHERE id = ? AND COALESCE(secret_envelope, '') = ''`, string(raw), agentcrypto.Version, it.id); err != nil {
+			return migrated, err
+		}
+		migrated++
+	}
+	return migrated, nil
+}
+
+// ReassociateSSHHost installs a new SSH public key and envelope for an agent.
+// The caller must have generated a new SSH key pair: the old private key cannot
+// be re-encrypted because only the previous agent could decrypt it.
+func (s *Store) ReassociateSSHHost(id, nodeID int64, publicKeySSH, envelope string) error {
+	res, err := s.db.Exec(`UPDATE ssh_hosts SET node_id = ?, public_key = ?, secret_envelope = ?,
+		secret_format = ?, secret_updated_at = CURRENT_TIMESTAMP, encrypted_private_key = '' WHERE id = ?`,
+		nodeID, publicKeySSH, envelope, agentcrypto.Version, id)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return fmt.Errorf("ssh host not found")
+	}
+	return nil
 }
 
 // UpdateSSHHostNode changes the agent relay used by an SSH host.
@@ -345,15 +488,7 @@ func GenerateEd25519KeyPair(comment string) (privatePEM string, authorizedKey st
 }
 
 func (s *Store) SaveSSHHost(h SSHHost) (int64, string, error) {
-	privPEM := h.PrivateKeyPEM
 	pubKey := h.PublicKey
-	if privPEM == "" {
-		var err error
-		privPEM, pubKey, err = GenerateEd25519KeyPair("homelab-guard@" + h.Name)
-		if err != nil {
-			return 0, "", err
-		}
-	}
 	if h.Port == 0 {
 		h.Port = 22
 	}
@@ -361,19 +496,75 @@ func (s *Store) SaveSSHHost(h SSHHost) (int64, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	encKey, err := s.vault.Encrypt([]byte(privPEM))
-	if err != nil {
-		return 0, "", err
+
+	var encKey string
+	secretEnvelope := h.SecretEnvelope
+	secretFormat := h.SecretFormat
+	if secretEnvelope == "" {
+		// Legacy path used only for migration/tests. New hosts must provide an
+		// envelope encrypted for their agent.
+		privPEM := h.PrivateKeyPEM
+		if privPEM == "" {
+			privPEM, pubKey, err = GenerateEd25519KeyPair("homelab-guard@" + h.Name)
+			if err != nil {
+				return 0, "", err
+			}
+		}
+		encKey, err = s.vault.Encrypt([]byte(privPEM))
+		if err != nil {
+			return 0, "", err
+		}
+	} else {
+		secretFormat = agentcrypto.Version
 	}
 	res, err := s.db.Exec(
-		`INSERT INTO ssh_hosts (name, host, port, username, node_id, encrypted_private_key, public_key, expected_host_key_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO ssh_hosts (name, host, port, username, node_id, encrypted_private_key, public_key,
+		 expected_host_key_fingerprint, secret_envelope, secret_format, secret_updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = '' THEN NULL ELSE CURRENT_TIMESTAMP END)`,
 		h.Name, h.Host, h.Port, h.Username, h.NodeID, encKey, pubKey, expectedFingerprint,
+		secretEnvelope, secretFormat, secretEnvelope,
 	)
 	if err != nil {
 		return 0, "", err
 	}
 	id, _ := res.LastInsertId()
 	return id, pubKey, nil
+}
+
+// InsertSSHHostPending creates the SSH host row before its envelope is built.
+// The caller must immediately call SetSSHHostEnvelope and delete the row on
+// failure; no plaintext key is ever stored.
+func (s *Store) InsertSSHHostPending(h SSHHost) (int64, error) {
+	if h.Port == 0 {
+		h.Port = 22
+	}
+	expected, err := NormalizeSSHHostKeyFingerprint(h.ExpectedHostKeyFingerprint)
+	if err != nil {
+		return 0, err
+	}
+	res, err := s.db.Exec(`INSERT INTO ssh_hosts (name, host, port, username, node_id, encrypted_private_key,
+		public_key, expected_host_key_fingerprint, secret_envelope, secret_format)
+		VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 0)`,
+		h.Name, h.Host, h.Port, h.Username, h.NodeID, h.PublicKey, expected)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// SetSSHHostEnvelope attaches the agent-bound envelope to an existing host.
+func (s *Store) SetSSHHostEnvelope(id int64, envelope string) error {
+	res, err := s.db.Exec(`UPDATE ssh_hosts SET secret_envelope = ?, secret_format = ?,
+		secret_updated_at = CURRENT_TIMESTAMP, encrypted_private_key = '' WHERE id = ?`,
+		envelope, agentcrypto.Version, id)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return fmt.Errorf("ssh host not found")
+	}
+	return nil
 }
 
 // NormalizeSSHHostKeyFingerprint accepts the SHA256 fingerprint printed by
@@ -455,25 +646,41 @@ func (s *Store) ResetSSHHostKey(id int64) error {
 
 func (s *Store) GetSSHHost(id int64) (*SSHHost, error) {
 	var h SSHHost
-	var encKey string
 	err := s.db.QueryRow(
-		`SELECT id, name, host, port, username, COALESCE(node_id, 0), encrypted_private_key, COALESCE(public_key, ''),
+		`SELECT id, name, host, port, username, COALESCE(node_id, 0), COALESCE(public_key, ''),
 		 COALESCE(host_key, ''), COALESCE(host_key_fingerprint, ''),
-		 COALESCE(expected_host_key_fingerprint, ''), COALESCE(host_key_first_seen, '')
+		 COALESCE(expected_host_key_fingerprint, ''), COALESCE(host_key_first_seen, ''),
+		 COALESCE(secret_envelope, ''), COALESCE(secret_format, 0),
+		 COALESCE(secret_updated_at, '')
 		 FROM ssh_hosts WHERE id = ?`, id,
 	).Scan(
-		&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.NodeID, &encKey, &h.PublicKey,
+		&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.NodeID, &h.PublicKey,
 		&h.HostKey, &h.HostKeyFingerprint, &h.ExpectedHostKeyFingerprint, &h.HostKeyFirstSeen,
+		&h.SecretEnvelope, &h.SecretFormat, &h.SecretUpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
-	plainKey, err := s.vault.Decrypt(encKey)
-	if err != nil {
-		return nil, err
-	}
-	h.PrivateKeyPEM = string(plainKey)
+	// PrivateKeyPEM is intentionally never populated here: only the agent
+	// destination can decrypt the envelope.
 	return &h, nil
+}
+
+// GetSSHHostLegacyPrivateKey returns the legacy MASTER_KEY-encrypted PEM. It is
+// used only by the migration path and must never be exposed by an API.
+func (s *Store) GetSSHHostLegacyPrivateKey(id int64) (string, error) {
+	var encKey string
+	if err := s.db.QueryRow(`SELECT encrypted_private_key FROM ssh_hosts WHERE id = ?`, id).Scan(&encKey); err != nil {
+		return "", err
+	}
+	if encKey == "" {
+		return "", fmt.Errorf("no legacy SSH private key for host %d", id)
+	}
+	plain, err := s.vault.Decrypt(encKey)
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
 }
 
 // GetSSHHostPublicKey returns only the name and public key of a host, without
@@ -489,7 +696,8 @@ func (s *Store) ListSSHHosts() ([]SSHHost, error) {
 	rows, err := s.db.Query(
 		`SELECT id, name, host, port, username, COALESCE(node_id, 0), COALESCE(public_key, ''),
 		 COALESCE(host_key_fingerprint, ''), COALESCE(expected_host_key_fingerprint, ''),
-		 COALESCE(host_key_first_seen, '')
+		 COALESCE(host_key_first_seen, ''), COALESCE(secret_envelope, ''),
+		 COALESCE(secret_format, 0), COALESCE(secret_updated_at, '')
 		 FROM ssh_hosts ORDER BY id`,
 	)
 	if err != nil {
@@ -503,6 +711,7 @@ func (s *Store) ListSSHHosts() ([]SSHHost, error) {
 		if err := rows.Scan(
 			&h.ID, &h.Name, &h.Host, &h.Port, &h.Username, &h.NodeID, &h.PublicKey,
 			&h.HostKeyFingerprint, &h.ExpectedHostKeyFingerprint, &h.HostKeyFirstSeen,
+			&h.SecretEnvelope, &h.SecretFormat, &h.SecretUpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -575,7 +784,18 @@ func (s *Store) ListProxmoxClusters() ([]ProxmoxCluster, error) {
 // DeleteAgentNode removes a remote agent node. The self-registered local agent
 // is protected by the stable is_local flag and can never be deleted.
 func (s *Store) DeleteAgentNode(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM agent_nodes WHERE id = ? AND is_local = 0`, id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Revocation: envelopes encrypted for this agent become useless and must not
+	// be offered again to another agent.
+	if _, err := tx.Exec(`UPDATE ssh_hosts SET node_id = 0, secret_envelope = '', secret_format = 0,
+		secret_updated_at = NULL, encrypted_private_key = '' WHERE node_id = ?`, id); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`DELETE FROM agent_nodes WHERE id = ? AND is_local = 0`, id)
 	if err != nil {
 		return err
 	}
@@ -583,7 +803,7 @@ func (s *Store) DeleteAgentNode(id int64) error {
 	if affected == 0 {
 		return fmt.Errorf("node not found or protected (the local agent cannot be removed)")
 	}
-	return nil
+	return tx.Commit()
 }
 
 // DeleteProxmoxCluster removes a stored Proxmox VE connection.

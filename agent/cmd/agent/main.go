@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,6 +28,7 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/gorilla/websocket"
+	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/criticaltypes"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
@@ -37,7 +40,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.68"
+const agentVersion = "0.9.70"
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -122,6 +125,11 @@ func main() {
 	}
 
 	runtimeName := ctrinfo.RuntimeName(dockerCli)
+	agentPrivateKey, agentPublicKey, keyFile, err := loadOrCreateAgentIdentity()
+	if err != nil {
+		log.Fatalf("Agent identity error: %v", err)
+	}
+	log.Printf("Agent identity loaded (%s, fingerprint=%s)", keyFile, agentcrypto.Fingerprint(agentPublicKey))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -132,7 +140,7 @@ func main() {
 			log.Println("Shutting down homelab-guard-agent")
 			return
 		default:
-			if err := runSession(ctx, dialer, wsURL, enrollToken, dockerCli, engine, pmxCfg, runtimeName); err != nil {
+			if err := runSession(ctx, dialer, wsURL, enrollToken, agentPrivateKey, agentPublicKey, dockerCli, engine, pmxCfg, runtimeName); err != nil {
 				log.Printf("Connection lost (%v), reconnecting in 5s...", err)
 				time.Sleep(5 * time.Second)
 			}
@@ -341,12 +349,14 @@ type proxmoxProxyResponse struct {
 }
 
 type sshOpenRequest struct {
-	Host                       string `json:"host"`
-	Port                       int    `json:"port"`
-	Username                   string `json:"username"`
-	PrivateKeyPEM              string `json:"private_key_pem"`
-	HostKey                    string `json:"host_key,omitempty"`
-	ExpectedHostKeyFingerprint string `json:"expected_host_key_fingerprint,omitempty"`
+	Host                       string                `json:"host"`
+	Port                       int                   `json:"port"`
+	Username                   string                `json:"username"`
+	AgentID                    int64                 `json:"agent_id"`
+	SSHHostID                  int64                 `json:"ssh_host_id"`
+	Envelope                   *agentcrypto.Envelope `json:"envelope"`
+	HostKey                    string                `json:"host_key,omitempty"`
+	ExpectedHostKeyFingerprint string                `json:"expected_host_key_fingerprint,omitempty"`
 }
 
 type agentSSHSession struct {
@@ -551,9 +561,10 @@ func normalizeServerURL(raw string) string {
 	}
 }
 
-func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, runtimeName string) error {
+func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, agentPrivateKey, agentPublicKey []byte, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, runtimeName string) error {
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+token)
+	headers.Set("X-Agent-Public-Key", base64.RawStdEncoding.EncodeToString(agentPublicKey))
 
 	ws, _, err := dialer.DialContext(ctx, serverURL+"/ws/agent", headers)
 	if err != nil {
@@ -576,6 +587,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 
 	execSessions := make(map[string]*agentExecSession)
 	var execMu sync.Mutex
+	var agentNodeID atomic.Int64
 	sshSessions := make(map[string]*agentSSHSession)
 	var sshMu sync.Mutex
 	go func() {
@@ -605,6 +617,14 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			return err
 		}
 		switch msg.Type {
+		case "registered":
+			var payload struct {
+				NodeID int64 `json:"node_id"`
+			}
+			if err := json.Unmarshal(msg.Payload, &payload); err == nil {
+				agentNodeID.Store(payload.NodeID)
+				log.Printf("Registered as agent node id=%d", payload.NodeID)
+			}
 		case "command":
 			go handleCommand(sessionCtx, writeJSON, dockerCli, engine, pmxCfg, msg)
 		case "exec_start":
@@ -616,7 +636,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		case "exec_close":
 			handleExecClose(execSessions, &execMu, msg)
 		case "ssh_open":
-			go handleSSHOpen(sessionCtx, writeJSON, sshSessions, &sshMu, msg)
+			go handleSSHOpen(sessionCtx, writeJSON, agentPrivateKey, agentNodeID.Load(), sshSessions, &sshMu, msg)
 		case "ssh_input":
 			handleSSHInput(sshSessions, &sshMu, msg)
 		case "ssh_resize":

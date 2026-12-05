@@ -10,6 +10,7 @@ import {
   Trash2,
   Pencil,
   Lock,
+  KeyRound,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -41,6 +42,8 @@ interface AgentNode {
   kind?: string;
   local?: boolean;
   online?: boolean;
+  has_key?: boolean;
+  key_fingerprint?: string;
   last_heartbeat?: Heartbeat;
 }
 
@@ -145,6 +148,26 @@ export function AgentsPanel({
     onNodesChanged?.();
   };
 
+  const resetIdentity = async (node: AgentNode) => {
+    if (
+      !confirm(
+        t(
+          `Réinitialiser l'identité de « ${node.name} » ? Les secrets SSH enveloppés pour cet agent seront invalidés.`,
+          `Reset “${node.name}” identity? SSH secrets enveloped for this agent will be invalidated.`
+        )
+      )
+    )
+      return;
+    setError(null);
+    const res = await fetch(`/api/nodes/${node.id}/reset-key`, { method: 'POST' });
+    if (!res.ok) {
+      setError(await res.text());
+      return;
+    }
+    await load();
+    onNodesChanged?.();
+  };
+
   const commitRename = async (id: number) => {
     const value = editName.trim();
     if (!value) return;
@@ -176,6 +199,7 @@ export function AgentsPanel({
         'docker run -d --name homelab-guard-agent --restart unless-stopped \\',
         '  --group-add "$(stat -c \'%g\' /var/run/docker.sock)" \\',
         '  -v /var/run/docker.sock:/var/run/docker.sock \\',
+        '  -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \\',
         `  -e GUARD_SERVER_URL=${created.serverUrl} \\`,
         `  -e GUARD_ENROLL_TOKEN=${created.token} \\`,
         '  ghcr.io/overyanosh/homelab-guard-agent:latest',
@@ -187,6 +211,7 @@ export function AgentsPanel({
         'podman run -d --name homelab-guard-agent --restart unless-stopped \\',
         '  --userns=keep-id:uid=65532,gid=65532 --group-add keep-groups \\',
         '  -v "$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock" \\',
+        '  -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \\',
         `  -e GUARD_SERVER_URL=${created.serverUrl} \\`,
         `  -e GUARD_ENROLL_TOKEN=${created.token} \\`,
         '  ghcr.io/overyanosh/homelab-guard-agent:latest',
@@ -359,6 +384,13 @@ export function AgentsPanel({
                               {t('local', 'local')}
                             </span>
                           )}
+                          <span
+                            className={`ml-2 inline-flex items-center gap-1 text-[10px] ${node.has_key ? 'text-emerald-400' : 'text-amber-400'}`}
+                            title={node.key_fingerprint || t('Aucune identité de chiffrement publiée', 'No encryption identity published')}
+                          >
+                            <KeyRound className="w-3 h-3" />
+                            {node.has_key ? t('identité', 'identity') : t('sans clé', 'no key')}
+                          </span>
                         </span>
                       )}
                     </td>
@@ -392,6 +424,16 @@ export function AgentsPanel({
                             title={t("Renommer l'agent", 'Rename agent')}
                           >
                             <Pencil className="w-3.5 h-3.5" /> {t('Renommer', 'Rename')}
+                          </button>
+                        )}
+                        {canManage && node.has_key && (
+                          <button
+                            onClick={() => resetIdentity(node)}
+                            className={ghostBtn}
+                            type="button"
+                            title={t("Réinitialiser l'identité de chiffrement", 'Reset encryption identity')}
+                          >
+                            <KeyRound className="w-3.5 h-3.5" /> {t('Identité', 'Identity')}
                           </button>
                         )}
                         {!local && (

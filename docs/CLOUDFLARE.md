@@ -104,6 +104,16 @@ AdGuard**, coché par défaut. Le passage en **Local Only** garantit la réécri
 la publication publique l'ajoute aussi par défaut, ce qui permet aux clients
 internes de joindre NPM directement.
 
+## Reverse proxy NPM pour Guard
+
+Le proxy host NPM `guard.lebas.me` doit pointer vers `http://homelab-guard:9015`
+et activer les **WebSockets** avec un timeout long pour les sessions SSH
+interactives. Guard doit être attaché au réseau Docker `proxy` de NPM.
+
+La validation TLS reste active par défaut ; ne pas désactiver
+`InsecureSkipVerify` pour faire fonctionner NPM ou le tunnel. Utiliser un
+certificat valide ou une autorité interne correctement installée.
+
 ## Liste d'accès NPM et WARP
 
 Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit

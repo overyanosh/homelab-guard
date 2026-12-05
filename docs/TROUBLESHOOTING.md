@@ -144,6 +144,7 @@ Le montage doit contenir explicitement :
   docker run -d --name homelab-guard-agent --restart unless-stopped \
     --group-add "$(stat -c '%g' /var/run/docker.sock)" \
     -v /var/run/docker.sock:/var/run/docker.sock \
+    -v homelab-guard-agent-data:/var/lib/homelab-guard-agent \
     ... ghcr.io/overyanosh/homelab-guard-agent:latest
   ```
 

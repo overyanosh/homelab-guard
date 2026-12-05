@@ -11,7 +11,7 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard de référence :** `0.9.69`
+**Version de Guard déployée :** `0.9.69`
 **Dernière mise à jour :** `2026-12-02`
 
 ## Matrice
@@ -31,7 +31,7 @@ n'est pas une garantie pour toutes les configurations.
 | **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du laboratoire. |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
 | **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
-| **Agent Docker** | `0.9.68` (NAS) / `0.9.67` (autres agents) | **Testé** | Alignement progressif ; les agents 0.9.67 restent compatibles. |
+| **Agent Docker** | `0.9.70` (main, identité X25519) | **Non déployé** | Alignement progressif ; les agents 0.9.67 restent compatibles. |
 | **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
 | **Agent Proxmox** | `≥ 0.9.51` | **Supporté** | Compatibilité documentée ; non testé dans ce laboratoire actuellement. |
 | **Authentik / OIDC** | `2026.8.7` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
