@@ -50,6 +50,38 @@ curl -s https://guard.example.com/api/docker/stacks/<stack> | jq '{source, env_e
 curl -s https://guard.example.com/api/docker/containers/<id>/compose | jq '{service, source}'
 ```
 
+### Commandes et entrypoints : scalaire ou liste
+
+Guard interprète `command` et `entrypoint` comme Docker Compose :
+
+- **liste YAML** : les arguments sont figés tels quels ;
+- **chaîne scalaire** : découpage shell-like (espaces, guillemets simples/doubles,
+  échappements), sans exécuter de shell.
+
+Les opérateurs shell (`;`, `&&`, `|`, `>`, `$`…) ne sont **pas** interprétés : ils
+restent des arguments littéraux. Pour utiliser un shell, l’écrire explicitement :
+
+```yaml
+command: ["sh", "-c", "echo one && echo two"]
+```
+
+La validation signale les formes scalaires contenant plusieurs mots et les
+opérateurs shell. Une liste YAML est recommandée pour éviter toute ambiguïté :
+
+```yaml
+# ✅ arguments figés
+command:
+  - valkey-server
+  - --save
+  - "30"
+  - "1"
+  - --loglevel
+  - warning
+
+# ⚠️ découpage shell-like, avec avertissement de validation
+command: valkey-server --save 30 1 --loglevel warning
+```
+
 ### Activer la lecture des fichiers d'origine
 
 Montez **uniquement** le répertoire des composes, en lecture seule, et indiquez

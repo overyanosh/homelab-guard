@@ -206,8 +206,8 @@ func ValidateCompose(doc, dotEnv string) ValidationResult {
 
 		// command / entrypoint
 		for _, key := range []string{"command", "entrypoint"} {
-			if n := fields[key]; n != nil && n.Kind != yaml.ScalarNode && n.Kind != yaml.SequenceNode {
-				errf(n.Line, n.Column, name+"."+key, "doit être une chaîne ou une liste")
+			if n := fields[key]; n != nil {
+				validateCommandValue(n, name, key, vars, errf, warnf)
 			}
 		}
 
@@ -222,6 +222,35 @@ func ValidateCompose(doc, dotEnv string) ValidationResult {
 
 	res.Valid = len(res.Errors) == 0
 	return res
+}
+
+func validateCommandValue(n *yaml.Node, service, key string, vars map[string]string, errf, warnf func(int, int, string, string)) {
+	field := service + "." + key
+	switch n.Kind {
+	case yaml.ScalarNode:
+		expanded := substituteEnv(n.Value, vars)
+		if strings.TrimSpace(expanded) == "" {
+			return
+		}
+		args, err := splitCommandLine(expanded)
+		if err != nil {
+			errf(n.Line, n.Column, field, "forme scalaire invalide : "+err.Error())
+			return
+		}
+		if len(args) > 1 {
+			warnf(n.Line, n.Column, field, fmt.Sprintf(
+				"forme scalaire découpée en %d arguments (style Compose) ; utilisez une liste YAML pour figer les arguments",
+				len(args)))
+		}
+		if hasShellSyntax(expanded) {
+			warnf(n.Line, n.Column, field,
+				"les opérateurs shell (;, &&, |, >, $, …) ne sont pas interprétés ; utilisez une liste avec sh -c si nécessaire")
+		}
+	case yaml.SequenceNode:
+		// A sequence already freezes the arguments; nothing to warn about.
+	default:
+		errf(n.Line, n.Column, field, "doit être une chaîne ou une liste")
+	}
 }
 
 func validatePorts(n *yaml.Node, service string, vars map[string]string, errf func(int, int, string, string), warnf func(int, int, string, string)) {

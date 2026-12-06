@@ -200,18 +200,21 @@ func ParseComposeServiceProject(doc, service string, vars map[string]string, pro
 	for k, v := range mapVal(rawSvc["labels"]) {
 		svc.Labels[k] = substituteEnv(v, vars)
 	}
-	switch cmd := rawSvc["command"].(type) {
-	case string:
-		svc.Command = []string{substituteEnv(cmd, vars)}
-	case []any:
-		for _, c := range cmd {
-			svc.Command = append(svc.Command, substituteEnv(strVal(c), vars))
+	if raw, ok := rawSvc["command"]; ok {
+		command, err := parseCommandValue(raw, vars)
+		if err != nil {
+			return nil, fmt.Errorf("service %q command: %w", service, err)
 		}
+		svc.Command = command
 	}
 
 	if raw, ok := rawSvc["entrypoint"]; ok {
 		svc.EntrypointSet = true
-		svc.Entrypoint = stringOrList(raw, vars)
+		entrypoint, err := parseCommandValue(raw, vars)
+		if err != nil {
+			return nil, fmt.Errorf("service %q entrypoint: %w", service, err)
+		}
+		svc.Entrypoint = entrypoint
 	}
 	svc.User = substituteEnv(strVal(rawSvc["user"]), vars)
 	svc.WorkingDir = substituteEnv(strVal(rawSvc["working_dir"]), vars)

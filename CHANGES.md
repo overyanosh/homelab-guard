@@ -24,6 +24,11 @@
   non bloquant, à planifier. Le déploiement actuel reste protégé par le TLS
   public NPM et le réseau Docker privé ; la liaison interne reste en HTTP dans
   ce réseau.
+- `command` et `entrypoint` scalaires sont désormais découpés en arguments selon
+  la syntaxe shell-like de Compose (guillemets et échappements), sans exécution
+  de shell. La validation avertit sur les formes scalaires multi-mots et les
+  opérateurs shell ; des tests couvrent le cas Valkey, les listes et les
+  guillemets.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 
