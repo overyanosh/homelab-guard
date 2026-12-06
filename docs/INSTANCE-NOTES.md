@@ -45,7 +45,7 @@ Il ne doit pas être lu comme une architecture recommandée.
 | Homelab Guard | `0.9.70` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | Docker Engine | `29.6.2` (API 1.55) | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | Podman | `5.8.9` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
-| Authentik | `2026.8.7` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
+| Authentik | `2026.11.0` | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 
 Ces versions servent de base aux tests de l'installation de référence. Elles ne
 constituent pas un minimum supporté : voir la matrice de compatibilité.

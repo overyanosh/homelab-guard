@@ -34,7 +34,7 @@ n'est pas une garantie pour toutes les configurations.
 | **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Déployé sur NAS, Dockerbay, PC-IA et Nobara. |
 | **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
 | **Agent Proxmox** | `0.9.70` | **Testé** | Déployé sur pve-games (systemd, identité X25519 persistante). |
-| **Authentik / OIDC** | `2026.8.7` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
+| **Authentik / OIDC** | `2026.11.0` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
 | **Firefox** | `160` | **Testé** | Navigateur du laboratoire. |
 | **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce laboratoire. |
 | **Navigateurs anciens** | — | **Non testé** | Aucun support annoncé. |
