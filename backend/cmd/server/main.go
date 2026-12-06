@@ -177,7 +177,7 @@ func main() {
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs)
-	registerConfigExportRoutes(mux, dockerCli, dbStore, authProvider, criticalCfg)
+	registerConfigExportRoutes(mux, dockerCli, hub, dbStore, authProvider, criticalCfg)
 	registerNodeComposeRoutes(mux, hub, dbStore, authProvider, criticalCfg, jobs)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {

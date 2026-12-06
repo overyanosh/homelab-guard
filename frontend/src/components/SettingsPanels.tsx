@@ -202,6 +202,7 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
   const [criticalSaving, setCriticalSaving] = useState(false);
   const [criticalMsg, setCriticalMsg] = useState<string | null>(null);
   const [criticalError, setCriticalError] = useState<string | null>(null);
+  const [exportNode, setExportNode] = useState('0');
   const [exportStacks, setExportStacks] = useState<ExportStackItem[]>([]);
   const [exportContainers, setExportContainers] = useState<ExportContainerItem[]>([]);
   const [exportMode, setExportMode] = useState<'all' | 'selection'>('all');
@@ -233,11 +234,12 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     }
   };
 
-  const loadExportItems = async () => {
+  const loadExportItems = async (nodeId: string) => {
     try {
+      const base = nodeId === '0' ? '/api/docker' : `/api/nodes/${nodeId}`;
       const [stacksRes, containersRes] = await Promise.all([
-        fetch('/api/docker/stacks', { cache: 'no-store' }),
-        fetch('/api/docker/containers', { cache: 'no-store' }),
+        fetch(`${base}/stacks`, { cache: 'no-store' }),
+        fetch(`${base}/containers`, { cache: 'no-store' }),
       ]);
       if (stacksRes.ok) {
         setExportStacks(((await stacksRes.json()) ?? []) as ExportStackItem[]);
@@ -254,8 +256,15 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
   useEffect(() => {
     load();
     loadCritical();
-    loadExportItems();
   }, []);
+
+  useEffect(() => {
+    loadExportItems(exportNode);
+    setSelectedExportStacks({});
+    setSelectedExportContainers({});
+    setExportNotice(null);
+    setExportError(null);
+  }, [exportNode]);
 
   const saveCritical = async () => {
     if (!critical) return;
@@ -343,6 +352,7 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     setExportNotice(null);
     try {
       const params = new URLSearchParams();
+      if (exportNode !== '0') params.set('node', exportNode);
       if (exportMode === 'all') {
         params.set('all', 'true');
       } else {
@@ -710,8 +720,8 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
             icon={Download}
             title={t('Exporter les configurations Docker', 'Export Docker configurations')}
             subtitle={t(
-              'Télécharge une archive ZIP avec les fichiers docker-compose.yml et .env locaux, pour une ou plusieurs stacks ou conteneurs.',
-              'Download a ZIP archive with local docker-compose.yml and .env files for one or more stacks or containers.'
+              "Télécharge une archive ZIP avec les fichiers docker-compose.yml et .env, en local ou depuis un agent, pour une ou plusieurs stacks ou conteneurs.",
+              'Download a ZIP archive with docker-compose.yml and .env files, locally or from an agent, for one or more stacks or containers.'
             )}
           />
         </div>
@@ -730,6 +740,28 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
                 "L'archive peut contenir des secrets présents dans les fichiers .env. Conservez-la de façon protégée et ne la committez jamais.",
                 'The archive may contain secrets from .env files. Store it securely and never commit it.'
               )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <label className="text-xs font-medium text-muted" htmlFor="export-node">
+                {t('Environnement', 'Environment')}
+              </label>
+              <select
+                id="export-node"
+                className={`${inputCls} max-w-xs`}
+                value={exportNode}
+                onChange={(e) => setExportNode(e.target.value)}
+              >
+                <option value="0">{t('Local', 'Local')}</option>
+                {nodes
+                  .filter((node) => !node.local)
+                  .map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {node.name}
+                      {node.online === false ? ` (${t('hors ligne', 'offline')})` : ''}
+                    </option>
+                  ))}
+              </select>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-4 text-sm text-ink-soft">
@@ -773,7 +805,7 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
                   </div>
                   <div className="max-h-64 overflow-y-auto rounded-lg border border-line bg-app p-2">
                     {exportStacks.length === 0 ? (
-                      <p className="p-2 text-xs text-faint">{t('Aucune stack locale.', 'No local stack.')}</p>
+                      <p className="p-2 text-xs text-faint">{t('Aucune stack disponible.', 'No stack available.')}</p>
                     ) : (
                       exportStacks.map((stack) => (
                         <label key={stack.name} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-panel/60">

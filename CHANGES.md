@@ -30,9 +30,9 @@
   opérateurs shell ; des tests couvrent le cas Valkey, les listes et les
   guillemets.
 - Nouvelle exportation ZIP des configurations Docker depuis les réglages :
-  sélection partielle ou export total des stacks et conteneurs locaux, avec
-  `docker-compose.yml`, `.env` disponible, manifeste et avertissements. Export
-  réservé aux administrateurs OIDC.
+  sélection partielle ou export total des stacks et conteneurs, en local ou
+  depuis un agent, avec `docker-compose.yml`, `.env` disponible, manifeste et
+  avertissements. Export réservé aux administrateurs OIDC.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 

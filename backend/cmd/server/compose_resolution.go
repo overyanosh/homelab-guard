@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
@@ -103,5 +106,80 @@ func resolveContainerDefinition(ctx context.Context, dockerCli *client.Client, d
 	}
 	return &resolvedComposeDefinition{
 		Name: service, Service: service, YAML: yamlDoc, Env: env, Source: source, FilesAllowed: filesAllowed,
+	}, nil
+}
+
+func resolveRemoteStackDefinition(hub *agenthub.Hub, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, name string, filesAllowed bool) (*resolvedComposeDefinition, error) {
+	key := fmt.Sprintf("node%d/stack/%s", nodeID, name)
+	if stored, err := dbStore.GetCompose(key); err == nil && strings.TrimSpace(stored) != "" {
+		env, _ := dbStore.GetComposeEnv(key)
+		return &resolvedComposeDefinition{Name: name, YAML: stored, Env: env, Source: "stored", FilesAllowed: filesAllowed}, nil
+	}
+
+	raw, err := hub.SendCommand(nodeID, "stack_compose", map[string]any{
+		"name": name, "allow_files": filesAllowed,
+	}, 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if msg := commandError(raw); msg != "" {
+		return nil, fmt.Errorf("%s", msg)
+	}
+	var payload struct {
+		Name   string `json:"name"`
+		YAML   string `json:"yaml"`
+		Env    string `json:"env"`
+		Source string `json:"source"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, err
+	}
+	if payload.Name == "" {
+		payload.Name = name
+	}
+	if payload.Source == "generated" {
+		payload.YAML, _ = criticalCfg.Augment(payload.YAML)
+	}
+	return &resolvedComposeDefinition{
+		Name: payload.Name, YAML: payload.YAML, Env: payload.Env, Source: payload.Source, FilesAllowed: filesAllowed,
+	}, nil
+}
+
+func resolveRemoteContainerDefinition(hub *agenthub.Hub, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, containerID string, filesAllowed bool) (*resolvedComposeDefinition, error) {
+	raw, err := hub.SendCommand(nodeID, "compose_get", map[string]any{
+		"container_id": containerID, "allow_files": filesAllowed,
+	}, 20*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if msg := commandError(raw); msg != "" {
+		return nil, fmt.Errorf("%s", msg)
+	}
+	var payload struct {
+		Service string `json:"service"`
+		YAML    string `json:"yaml"`
+		Env     string `json:"env"`
+		Source  string `json:"source"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, err
+	}
+	service := strings.TrimSpace(payload.Service)
+	if service == "" {
+		service = containerID
+	}
+	key := fmt.Sprintf("node%d/%s", nodeID, service)
+	if stored, err := dbStore.GetCompose(key); err == nil && strings.TrimSpace(stored) != "" {
+		payload.YAML = stored
+		payload.Source = "stored"
+	}
+	if env, err := dbStore.GetComposeEnv(key); err == nil && strings.TrimSpace(env) != "" {
+		payload.Env = env
+	}
+	if payload.Source == "generated" {
+		payload.YAML, _ = criticalCfg.Augment(payload.YAML)
+	}
+	return &resolvedComposeDefinition{
+		Name: service, Service: service, YAML: payload.YAML, Env: payload.Env, Source: payload.Source, FilesAllowed: filesAllowed,
 	}, nil
 }

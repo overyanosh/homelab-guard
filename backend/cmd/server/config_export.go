@@ -9,12 +9,14 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
@@ -32,9 +34,16 @@ type exportManifestItem struct {
 type exportManifest struct {
 	GeneratedAt  string               `json:"generated_at"`
 	GuardVersion string               `json:"guard_version"`
+	NodeID       int64                `json:"node_id,omitempty"`
 	Scope        string               `json:"scope"`
 	Items        []exportManifestItem `json:"items"`
 	Warnings     []string             `json:"warnings,omitempty"`
+}
+
+type exportConfigItem struct {
+	Kind       string
+	Name       string
+	Definition *resolvedComposeDefinition
 }
 
 var unsafeExportName = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
@@ -68,10 +77,10 @@ func addZipFile(zw *zip.Writer, name, content string) error {
 	return err
 }
 
-// registerConfigExportRoutes provides an admin-only ZIP export of local Docker
-// compose definitions and their .env files. It can export every live stack and
-// standalone container, or only the selected ones.
-func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
+// registerConfigExportRoutes provides an admin-only ZIP export of Docker
+// compose definitions and their .env files. It supports local configurations
+// and remote agents (node=<id>).
+func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
 	mux.HandleFunc("GET /api/docker/config/export", func(w http.ResponseWriter, r *http.Request) {
 		if !isAdminRequest(authProvider, r) {
 			http.Error(w, "export des configurations réservé aux administrateurs OIDC", http.StatusForbidden)
@@ -84,125 +93,65 @@ func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, db
 			http.Error(w, "sélectionnez au moins une stack ou un conteneur", http.StatusBadRequest)
 			return
 		}
+		nodeID, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("node")), 10, 64)
+		if nodeID < 0 {
+			nodeID = 0
+		}
 
-		list, err := dockerCli.ContainerList(r.Context(), container.ListOptions{All: true})
+		var items []exportConfigItem
+		var warnings []string
+		var err error
+		if nodeID > 0 {
+			items, warnings, err = collectRemoteExportItems(r, hub, dbStore, criticalCfg, nodeID, all, stackFilter, containerFilter)
+		} else {
+			items, warnings, err = collectLocalExportItems(r, dockerCli, dbStore, criticalCfg, authProvider, all, stackFilter, containerFilter)
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-
-		stackNames := []string{}
-		seenStacks := map[string]bool{}
-		standalone := []dockerTypes.Container{}
-		for _, c := range list {
-			if name := stackNameOfLabels(c.Labels); name != "" {
-				if !seenStacks[name] {
-					seenStacks[name] = true
-					stackNames = append(stackNames, name)
-				}
-				continue
-			}
-			standalone = append(standalone, c)
-		}
-		sort.Strings(stackNames)
-		sort.Slice(standalone, func(i, j int) bool {
-			return standalone[i].ID < standalone[j].ID
-		})
-
-		selectedStacks := []string{}
-		for _, name := range stackNames {
-			if all || stackFilter[name] {
-				selectedStacks = append(selectedStacks, name)
-			}
-		}
-		selectedContainers := []dockerTypes.Container{}
-		for _, c := range standalone {
-			name := strings.TrimPrefix(c.Names[0], "/")
-			if all || containerFilter[c.ID] || containerFilter[ctrinfo.ShortID(c.ID)] || containerFilter[name] {
-				selectedContainers = append(selectedContainers, c)
-			}
-		}
-		if len(selectedStacks) == 0 && len(selectedContainers) == 0 {
-			http.Error(w, "aucune configuration correspondante", http.StatusNotFound)
-			return
-		}
-
-		buf := &bytes.Buffer{}
-		zw := zip.NewWriter(buf)
-		manifest := exportManifest{
-			GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
-			GuardVersion: appVersion,
-			Scope:        map[bool]string{true: "all", false: "partial"}[all],
-			Items:        []exportManifestItem{},
-		}
-
-		for _, name := range selectedStacks {
-			definition, rerr := resolveStackDefinition(r.Context(), dockerCli, dbStore, criticalCfg, authProvider, r, name)
-			if rerr != nil {
-				manifest.Warnings = append(manifest.Warnings, fmt.Sprintf("stack %q ignorée : %v", name, rerr))
-				continue
-			}
-			dir := path.Join("stacks", safeExportName(name))
-			item := exportManifestItem{Kind: "stack", Name: name, Source: definition.Source}
-			if err := addZipFile(zw, path.Join(dir, "docker-compose.yml"), definition.YAML); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			item.Files = append(item.Files, path.Join(dir, "docker-compose.yml"))
-			if strings.TrimSpace(definition.Env) != "" {
-				if err := addZipFile(zw, path.Join(dir, ".env"), definition.Env); err != nil {
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-				item.EnvIncluded = true
-				item.Files = append(item.Files, path.Join(dir, ".env"))
-			} else {
-				item.Warnings = append(item.Warnings, "aucun fichier .env disponible")
-			}
-			if definition.Source == "generated" {
-				item.Warnings = append(item.Warnings, "compose reconstruit depuis le conteneur ; à vérifier avant réutilisation")
-			}
-			manifest.Items = append(manifest.Items, item)
-		}
-
-		for _, c := range selectedContainers {
-			name := strings.TrimPrefix(c.Names[0], "/")
-			if name == "" {
-				name = ctrinfo.ShortID(c.ID)
-			}
-			definition, rerr := resolveContainerDefinition(r.Context(), dockerCli, dbStore, criticalCfg, authProvider, r, c.ID)
-			if rerr != nil {
-				manifest.Warnings = append(manifest.Warnings, fmt.Sprintf("conteneur %q ignoré : %v", name, rerr))
-				continue
-			}
-			dir := path.Join("containers", safeExportName(name))
-			item := exportManifestItem{Kind: "container", Name: name, Source: definition.Source}
-			if err := addZipFile(zw, path.Join(dir, "docker-compose.yml"), definition.YAML); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			item.Files = append(item.Files, path.Join(dir, "docker-compose.yml"))
-			if strings.TrimSpace(definition.Env) != "" {
-				if err := addZipFile(zw, path.Join(dir, ".env"), definition.Env); err != nil {
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-				item.EnvIncluded = true
-				item.Files = append(item.Files, path.Join(dir, ".env"))
-			} else {
-				item.Warnings = append(item.Warnings, "aucun fichier .env disponible")
-			}
-			if definition.Source == "generated" {
-				item.Warnings = append(item.Warnings, "compose reconstruit depuis le conteneur ; à vérifier avant réutilisation")
-			}
-			manifest.Items = append(manifest.Items, item)
-		}
-
-		if len(manifest.Items) == 0 {
+		if len(items) == 0 {
 			http.Error(w, "aucune configuration exportable", http.StatusNotFound)
 			return
 		}
 
+		manifest := exportManifest{
+			GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
+			GuardVersion: appVersion,
+			NodeID:       nodeID,
+			Scope:        map[bool]string{true: "all", false: "partial"}[all],
+			Items:        []exportManifestItem{},
+			Warnings:     warnings,
+		}
+		buf := &bytes.Buffer{}
+		zw := zip.NewWriter(buf)
+		for _, item := range items {
+			kindDir := "containers"
+			if item.Kind == "stack" {
+				kindDir = "stacks"
+			}
+			dir := path.Join(kindDir, safeExportName(item.Name))
+			entry := exportManifestItem{Kind: item.Kind, Name: item.Name, Source: item.Definition.Source}
+			if err := addZipFile(zw, path.Join(dir, "docker-compose.yml"), item.Definition.YAML); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			entry.Files = append(entry.Files, path.Join(dir, "docker-compose.yml"))
+			if strings.TrimSpace(item.Definition.Env) != "" {
+				if err := addZipFile(zw, path.Join(dir, ".env"), item.Definition.Env); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				entry.EnvIncluded = true
+				entry.Files = append(entry.Files, path.Join(dir, ".env"))
+			} else {
+				entry.Warnings = append(entry.Warnings, "aucun fichier .env disponible")
+			}
+			if item.Definition.Source == "generated" {
+				entry.Warnings = append(entry.Warnings, "compose reconstruit depuis le conteneur ; à vérifier avant réutilisation")
+			}
+			manifest.Items = append(manifest.Items, entry)
+		}
 		manifest.Warnings = append(manifest.Warnings,
 			"les fichiers .env peuvent contenir des secrets : protéger l'archive et ne pas la committer")
 
@@ -245,4 +194,125 @@ Sans fichier .env, utiliser les variables d'environnement du fichier Compose.
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(buf.Bytes())
 	})
+}
+
+func collectLocalExportItems(r *http.Request, dockerCli *client.Client, dbStore *store.Store, criticalCfg *criticalSettings, authProvider *oidc.Provider, all bool, stackFilter, containerFilter map[string]bool) ([]exportConfigItem, []string, error) {
+	list, err := dockerCli.ContainerList(r.Context(), container.ListOptions{All: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	stackNames := []string{}
+	seenStacks := map[string]bool{}
+	standalone := []dockerTypes.Container{}
+	for _, c := range list {
+		if name := stackNameOfLabels(c.Labels); name != "" {
+			if !seenStacks[name] {
+				seenStacks[name] = true
+				stackNames = append(stackNames, name)
+			}
+			continue
+		}
+		standalone = append(standalone, c)
+	}
+	sort.Strings(stackNames)
+	sort.Slice(standalone, func(i, j int) bool { return standalone[i].ID < standalone[j].ID })
+
+	items := []exportConfigItem{}
+	warnings := []string{}
+	for _, name := range stackNames {
+		if !all && !stackFilter[name] {
+			continue
+		}
+		definition, rerr := resolveStackDefinition(r.Context(), dockerCli, dbStore, criticalCfg, authProvider, r, name)
+		if rerr != nil {
+			warnings = append(warnings, fmt.Sprintf("stack %q ignorée : %v", name, rerr))
+			continue
+		}
+		items = append(items, exportConfigItem{Kind: "stack", Name: name, Definition: definition})
+	}
+	for _, c := range standalone {
+		name := ctrinfo.ShortID(c.ID)
+		if len(c.Names) > 0 {
+			name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		if !all && !containerFilter[c.ID] && !containerFilter[ctrinfo.ShortID(c.ID)] && !containerFilter[name] {
+			continue
+		}
+		if name == "" {
+			name = ctrinfo.ShortID(c.ID)
+		}
+		definition, rerr := resolveContainerDefinition(r.Context(), dockerCli, dbStore, criticalCfg, authProvider, r, c.ID)
+		if rerr != nil {
+			warnings = append(warnings, fmt.Sprintf("conteneur %q ignoré : %v", name, rerr))
+			continue
+		}
+		items = append(items, exportConfigItem{Kind: "container", Name: name, Definition: definition})
+	}
+	return items, warnings, nil
+}
+
+func collectRemoteExportItems(r *http.Request, hub *agenthub.Hub, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, all bool, stackFilter, containerFilter map[string]bool) ([]exportConfigItem, []string, error) {
+	rawStacks, err := hub.SendCommand(nodeID, "stacks_list", nil, 20*time.Second)
+	if err != nil {
+		return nil, nil, err
+	}
+	if msg := commandError(rawStacks); msg != "" {
+		return nil, nil, fmt.Errorf("%s", msg)
+	}
+	var stacks []struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(rawStacks, &stacks); err != nil {
+		return nil, nil, err
+	}
+	sort.Slice(stacks, func(i, j int) bool { return stacks[i].Name < stacks[j].Name })
+
+	rawContainers, err := hub.SendCommand(nodeID, "list_containers", nil, 15*time.Second)
+	if err != nil {
+		return nil, nil, err
+	}
+	if msg := commandError(rawContainers); msg != "" {
+		return nil, nil, fmt.Errorf("%s", msg)
+	}
+	var containers []ContainerSummary
+	if err := json.Unmarshal(rawContainers, &containers); err != nil {
+		return nil, nil, err
+	}
+	containerName := func(c ContainerSummary) string {
+		if len(c.Names) > 0 {
+			return strings.TrimPrefix(c.Names[0], "/")
+		}
+		return c.ID
+	}
+	sort.Slice(containers, func(i, j int) bool { return containerName(containers[i]) < containerName(containers[j]) })
+
+	items := []exportConfigItem{}
+	warnings := []string{}
+	for _, stack := range stacks {
+		if !all && !stackFilter[stack.Name] {
+			continue
+		}
+		definition, rerr := resolveRemoteStackDefinition(hub, dbStore, criticalCfg, nodeID, stack.Name, true)
+		if rerr != nil {
+			warnings = append(warnings, fmt.Sprintf("stack %q ignorée : %v", stack.Name, rerr))
+			continue
+		}
+		items = append(items, exportConfigItem{Kind: "stack", Name: stack.Name, Definition: definition})
+	}
+	for _, c := range containers {
+		if c.Stack != "" {
+			continue
+		}
+		name := containerName(c)
+		if !all && !containerFilter[c.ID] && !containerFilter[name] {
+			continue
+		}
+		definition, rerr := resolveRemoteContainerDefinition(hub, dbStore, criticalCfg, nodeID, c.ID, true)
+		if rerr != nil {
+			warnings = append(warnings, fmt.Sprintf("conteneur %q ignoré : %v", name, rerr))
+			continue
+		}
+		items = append(items, exportConfigItem{Kind: "container", Name: name, Definition: definition})
+	}
+	return items, warnings, nil
 }

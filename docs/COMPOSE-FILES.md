@@ -85,11 +85,17 @@ command: valkey-server --save 30 1 --loglevel warning
 ### Exporter les configurations Docker (ZIP)
 
 Dans **Réglages → Docker**, la section **Exporter les configurations Docker**
-permet de télécharger une archive ZIP :
+permet de télécharger une archive ZIP pour l'hôte local ou pour un agent
+enregistré :
 
-- **exportation totale** : toutes les stacks locales et tous les conteneurs hors
-  stack ;
+- **exportation totale** : toutes les stacks et tous les conteneurs hors stack
+  de l'environnement choisi ;
 - **exportation partielle** : stacks et/ou conteneurs sélectionnés.
+
+Le sélecteur **Environnement** propose l'hôte local et les agents Docker/Podman
+en ligne ou hors ligne. Pour un agent, Guard utilise ses commandes existantes
+(`stacks_list`, `stack_compose`, `list_containers`, `compose_get`) ; aucune
+nouvelle version d'agent n'est requise.
 
 L’archive contient, pour chaque élément :
 
