@@ -174,6 +174,19 @@ function criticalDraft(cfg: CriticalConfigAPI): CriticalConfigDraft {
   };
 }
 
+interface ExportStackItem {
+  name: string;
+  total: number;
+  services?: { service: string }[];
+}
+
+interface ExportContainerItem {
+  id: string;
+  names: string[];
+  stack?: string;
+  state?: string;
+}
+
 export function DockerSettings({ onNodesChanged, canManageAgents = false, canSettingsWrite = false, showAgents = false }: { onNodesChanged?: () => void; canManageAgents?: boolean; canSettingsWrite?: boolean; showAgents?: boolean }) {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
@@ -189,6 +202,14 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
   const [criticalSaving, setCriticalSaving] = useState(false);
   const [criticalMsg, setCriticalMsg] = useState<string | null>(null);
   const [criticalError, setCriticalError] = useState<string | null>(null);
+  const [exportStacks, setExportStacks] = useState<ExportStackItem[]>([]);
+  const [exportContainers, setExportContainers] = useState<ExportContainerItem[]>([]);
+  const [exportMode, setExportMode] = useState<'all' | 'selection'>('all');
+  const [selectedExportStacks, setSelectedExportStacks] = useState<Record<string, boolean>>({});
+  const [selectedExportContainers, setSelectedExportContainers] = useState<Record<string, boolean>>({});
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const { t } = useI18n();
 
   const load = async () => {
@@ -212,9 +233,28 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     }
   };
 
+  const loadExportItems = async () => {
+    try {
+      const [stacksRes, containersRes] = await Promise.all([
+        fetch('/api/docker/stacks', { cache: 'no-store' }),
+        fetch('/api/docker/containers', { cache: 'no-store' }),
+      ]);
+      if (stacksRes.ok) {
+        setExportStacks(((await stacksRes.json()) ?? []) as ExportStackItem[]);
+      }
+      if (containersRes.ok) {
+        const containers = ((await containersRes.json()) ?? []) as ExportContainerItem[];
+        setExportContainers(containers.filter((c) => !c.stack));
+      }
+    } catch {
+      /* ignore: the export card still shows the all/selection buttons */
+    }
+  };
+
   useEffect(() => {
     load();
     loadCritical();
+    loadExportItems();
   }, []);
 
   const saveCritical = async () => {
@@ -285,6 +325,70 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     } finally {
       setCriticalSaving(false);
     }
+  };
+
+  const exportConfigurations = async () => {
+    const stacks = Object.entries(selectedExportStacks)
+      .filter(([, selected]) => selected)
+      .map(([name]) => name);
+    const containers = Object.entries(selectedExportContainers)
+      .filter(([, selected]) => selected)
+      .map(([id]) => id);
+    if (exportMode === 'selection' && stacks.length === 0 && containers.length === 0) {
+      setExportError(t('Sélectionnez au moins une configuration.', 'Select at least one configuration.'));
+      return;
+    }
+    setExporting(true);
+    setExportError(null);
+    setExportNotice(null);
+    try {
+      const params = new URLSearchParams();
+      if (exportMode === 'all') {
+        params.set('all', 'true');
+      } else {
+        if (stacks.length > 0) params.set('stacks', stacks.join(','));
+        if (containers.length > 0) params.set('containers', containers.join(','));
+      }
+      const res = await fetch(`/api/docker/config/export?${params.toString()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        setExportError(await res.text());
+        return;
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const filename = match?.[1] || 'homelab-guard-configs.zip';
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setExportNotice(
+        t(
+          'Archive exportée. Elle peut contenir des secrets : conservez-la de façon protégée.',
+          'Archive exported. It may contain secrets: store it securely.'
+        )
+      );
+    } catch (err) {
+      setExportError(String(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const selectAllExportItems = () => {
+    setSelectedExportStacks(Object.fromEntries(exportStacks.map((stack) => [stack.name, true])));
+    setSelectedExportContainers(
+      Object.fromEntries(exportContainers.map((container) => [container.id, true]))
+    );
+  };
+
+  const clearExportSelection = () => {
+    setSelectedExportStacks({});
+    setSelectedExportContainers({});
   };
 
   const updateCategory = (id: string, patch: Partial<CriticalCategoryDraft>) => {
@@ -599,6 +703,145 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
       </div>
 
       </>)}
+
+      <div className={cardCls}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <SectionTitle
+            icon={Download}
+            title={t('Exporter les configurations Docker', 'Export Docker configurations')}
+            subtitle={t(
+              'Télécharge une archive ZIP avec les fichiers docker-compose.yml et .env locaux, pour une ou plusieurs stacks ou conteneurs.',
+              'Download a ZIP archive with local docker-compose.yml and .env files for one or more stacks or containers.'
+            )}
+          />
+        </div>
+
+        {!canSettingsWrite ? (
+          <p className="text-xs text-amber-400">
+            {t(
+              "L'export des configurations est réservé aux administrateurs OIDC.",
+              'Configuration export is restricted to OIDC administrators.'
+            )}
+          </p>
+        ) : (
+          <>
+            <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 text-xs text-amber-300">
+              {t(
+                "L'archive peut contenir des secrets présents dans les fichiers .env. Conservez-la de façon protégée et ne la committez jamais.",
+                'The archive may contain secrets from .env files. Store it securely and never commit it.'
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-4 text-sm text-ink-soft">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="export-mode"
+                  checked={exportMode === 'all'}
+                  onChange={() => setExportMode('all')}
+                  className="h-4 w-4 accent-orange-500"
+                />
+                {t('Exportation totale', 'Full export')}
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="export-mode"
+                  checked={exportMode === 'selection'}
+                  onChange={() => setExportMode('selection')}
+                  className="h-4 w-4 accent-orange-500"
+                />
+                {t('Exportation partielle', 'Partial export')}
+              </label>
+            </div>
+
+            {exportMode === 'selection' && (
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted">
+                      {t('Stacks ({n})', 'Stacks ({n})', { n: exportStacks.length })}
+                    </span>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={selectAllExportItems} className={ghostBtn}>
+                        {t('Tout', 'All')}
+                      </button>
+                      <button type="button" onClick={clearExportSelection} className={ghostBtn}>
+                        {t('Vider', 'Clear')}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto rounded-lg border border-line bg-app p-2">
+                    {exportStacks.length === 0 ? (
+                      <p className="p-2 text-xs text-faint">{t('Aucune stack locale.', 'No local stack.')}</p>
+                    ) : (
+                      exportStacks.map((stack) => (
+                        <label key={stack.name} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-panel/60">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-orange-500"
+                            checked={Boolean(selectedExportStacks[stack.name])}
+                            onChange={(e) =>
+                              setSelectedExportStacks((prev) => ({ ...prev, [stack.name]: e.target.checked }))
+                            }
+                          />
+                          <span className="min-w-0 flex-1 truncate">{stack.name}</span>
+                          <span className="text-[10px] text-faint">{stack.total}</span>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted">
+                      {t('Conteneurs hors stack ({n})', 'Standalone containers ({n})', { n: exportContainers.length })}
+                    </span>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto rounded-lg border border-line bg-app p-2">
+                    {exportContainers.length === 0 ? (
+                      <p className="p-2 text-xs text-faint">{t('Aucun conteneur hors stack.', 'No standalone container.')}</p>
+                    ) : (
+                      exportContainers.map((container) => {
+                        const containerName = container.names?.[0]?.replace(/^\//, '') || container.id;
+                        return (
+                          <label key={container.id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-panel/60">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-orange-500"
+                              checked={Boolean(selectedExportContainers[container.id])}
+                              onChange={(e) =>
+                                setSelectedExportContainers((prev) => ({ ...prev, [container.id]: e.target.checked }))
+                              }
+                            />
+                            <span className="min-w-0 flex-1 truncate">{containerName}</span>
+                            <span className="text-[10px] text-faint">{container.state || ''}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={exportConfigurations}
+                disabled={exporting || !canSettingsWrite}
+                className={primaryBtn}
+              >
+                <Download className="w-4 h-4" />
+                {exporting ? t('Export en cours...', 'Exporting...') : t('Exporter (.zip)', 'Export (.zip)')}
+              </button>
+              {exportNotice && <span className="text-xs text-emerald-400">{exportNotice}</span>}
+            </div>
+            {exportError && <ErrorNote message={exportError} />}
+          </>
+        )}
+      </div>
 
       <div className={cardCls}>
         <div className="flex flex-wrap items-start justify-between gap-3 mb-4">

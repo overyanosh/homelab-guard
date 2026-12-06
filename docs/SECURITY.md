@@ -262,6 +262,9 @@ actuel.
 ## 5. Secrets et fichiers sensibles
 
 - `.env` : `chmod 600`, propriétaire dédié, **jamais dans Git** ;
+- les **archives d'export Docker** peuvent contenir des `.env` en clair :
+  les stocker de façon protégée, les chiffrer si nécessaire et les supprimer
+  après usage ; l'export est réservé aux administrateurs OIDC ;
 - éviter de mettre les `.env` dans un répertoire monté en lecture seule dans
   Guard si ce n’est pas nécessaire ;
 - privilégier Docker secrets, SOPS/age ou un coffre pour les secrets critiques ;

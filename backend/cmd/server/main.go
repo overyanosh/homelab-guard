@@ -22,7 +22,6 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
-	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
 	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
@@ -178,6 +177,7 @@ func main() {
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs)
+	registerConfigExportRoutes(mux, dockerCli, dbStore, authProvider, criticalCfg)
 	registerNodeComposeRoutes(mux, hub, dbStore, authProvider, criticalCfg, jobs)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -566,44 +566,18 @@ func main() {
 	// --- Per-service Compose (view / edit) ---
 	mux.HandleFunc("GET /api/docker/containers/{id}/compose", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		insp, err := dockerCli.ContainerInspect(context.Background(), id)
+		definition, err := resolveContainerDefinition(r.Context(), dockerCli, dbStore, criticalCfg, authProvider, r, id)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		service := strings.TrimPrefix(insp.Name, "/")
-		if service == "" {
-			service = id
-		}
-		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
-		filesAllowed := isAdminRequest(authProvider, r)
-		yaml, err := dbStore.GetCompose(service)
-		source := "stored"
-		env := ""
-		if err == nil && strings.TrimSpace(yaml) != "" {
-			if storedEnv, eerr := dbStore.GetComposeEnv(service); eerr == nil {
-				env = storedEnv
-			}
-		} else if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); filesAllowed && ok {
-			// Original docker-compose.yml + .env found on disk (read-only mount).
-			yaml, env, source = fileYAML, fileEnv, "filesystem"
-		} else {
-			yaml = composegen.FromInspect(insp)
-			source = "generated"
-			if detected := composegen.DetectEnvFile(insp); detected != "" {
-				env = detected
-			}
-		}
-		if source == "generated" {
-			yaml, _ = criticalCfg.Augment(yaml)
-		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"service":       service,
-			"yaml":          yaml,
-			"source":        source,
-			"env":           env,
-			"env_exists":    strings.TrimSpace(env) != "",
-			"files_allowed": filesAllowed,
+			"service":       definition.Name,
+			"yaml":          definition.YAML,
+			"source":        definition.Source,
+			"env":           definition.Env,
+			"env_exists":    strings.TrimSpace(definition.Env) != "",
+			"files_allowed": definition.FilesAllowed,
 		})
 	})
 

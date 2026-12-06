@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
-	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
@@ -189,56 +187,16 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 
 	mux.HandleFunc("GET /api/docker/stacks/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		filesAllowed := isAdminRequest(authProvider, r)
-		yamlDoc, env, err := dbStore.GetStack(name)
-		if err == nil {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"name": name, "yaml": yamlDoc, "env": env, "source": "stored",
-				"files_allowed": filesAllowed,
-			})
+		definition, err := resolveStackDefinition(r.Context(), dockerCli, dbStore, criticalCfg, authProvider, r, name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-
-		// Stack deployed by another instance (no local definition): try the
-		// original project files on disk, then rebuild from its containers.
-		list, lerr := dockerCli.ContainerList(r.Context(), container.ListOptions{All: true})
-		if lerr != nil {
-			http.Error(w, lerr.Error(), http.StatusBadGateway)
-			return
-		}
-		inspections := []dockerTypes.ContainerJSON{}
-		for _, c := range list {
-			if !strings.EqualFold(stackNameOfLabels(c.Labels), name) {
-				continue
-			}
-			if insp, ierr := dockerCli.ContainerInspect(r.Context(), c.ID); ierr == nil {
-				inspections = append(inspections, insp)
-			}
-		}
-		if len(inspections) == 0 {
-			http.Error(w, "stack not found", http.StatusNotFound)
-			return
-		}
-		hostRoot := strings.TrimSpace(os.Getenv("GUARD_HOST_ROOT"))
-		for _, insp := range inspections {
-			if !filesAllowed {
-				break
-			}
-			if fileYAML, fileEnv, ok := composegen.ProjectFiles(insp, hostRoot); ok {
-				writeJSON(w, http.StatusOK, map[string]any{
-					"name": name, "yaml": fileYAML, "env": fileEnv,
-					"env_exists": strings.TrimSpace(fileEnv) != "", "source": "filesystem",
-					"files_allowed": true,
-				})
-				return
-			}
-		}
-
-		rebuilt := composegen.FromStack(inspections, serviceNameOfInspect)
-		rebuilt, _ = criticalCfg.Augment(rebuilt)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"name": name, "yaml": rebuilt, "env": "", "env_exists": false,
-			"source": "generated", "files_allowed": filesAllowed,
+			"name": name, "yaml": definition.YAML, "env": definition.Env,
+			"env_exists":    strings.TrimSpace(definition.Env) != "",
+			"source":        definition.Source,
+			"files_allowed": definition.FilesAllowed,
 		})
 	})
 

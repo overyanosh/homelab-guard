@@ -82,6 +82,31 @@ command:
 command: valkey-server --save 30 1 --loglevel warning
 ```
 
+### Exporter les configurations Docker (ZIP)
+
+Dans **Réglages → Docker**, la section **Exporter les configurations Docker**
+permet de télécharger une archive ZIP :
+
+- **exportation totale** : toutes les stacks locales et tous les conteneurs hors
+  stack ;
+- **exportation partielle** : stacks et/ou conteneurs sélectionnés.
+
+L’archive contient, pour chaque élément :
+
+```text
+stacks/<nom>/docker-compose.yml
+stacks/<nom>/.env          # si disponible
+containers/<nom>/docker-compose.yml
+containers/<nom>/.env      # si disponible
+manifest.json              # source, fichiers inclus, avertissements
+README.txt                 # rappel de restauration et de sécurité
+```
+
+L’export est **réservé aux administrateurs OIDC**. Les fichiers `.env` peuvent
+contenir des secrets : l’archive doit être conservée de façon protégée et ne
+jamais être commitée. Une configuration dont la source est `generated` est
+reconstruite depuis les conteneurs ; elle doit être vérifiée avant réutilisation.
+
 ### Activer la lecture des fichiers d'origine
 
 Montez **uniquement** le répertoire des composes, en lecture seule, et indiquez
