@@ -1178,6 +1178,13 @@ interface ViewedSshKey {
   fingerprint: string;
 }
 
+// The saved-hosts table lives in a narrow settings column. Keep the full
+// fingerprint in the tooltip and shorten the visible value by 13 characters.
+const compactHostFingerprint = (fingerprint: string) => {
+  if (fingerprint.length <= 13) return fingerprint;
+  return `${fingerprint.slice(0, fingerprint.length - 13)}…`;
+};
+
 interface RelayNode {
   id: number;
   name: string;
@@ -1542,7 +1549,9 @@ Add it to ~/.ssh/authorized_keys on the target.`
                         title={h.host_key_fingerprint}
                       >
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                        <span className="max-w-[13rem] truncate">{h.host_key_fingerprint}</span>
+                        <span className="max-w-[calc(13rem-13ch)] truncate">
+                          {compactHostFingerprint(h.host_key_fingerprint)}
+                        </span>
                       </span>
                     ) : h.expected_host_key_fingerprint ? (
                       <span
