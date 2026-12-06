@@ -12,7 +12,6 @@ import (
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
-	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
@@ -20,6 +19,10 @@ import (
 
 // resolvedComposeDefinition is a compose file and optional .env resolved from
 // the stored definition, the original project files, or container inspection.
+type agentCommandSender interface {
+	SendCommand(nodeID int64, action string, payload any, timeout time.Duration) (json.RawMessage, error)
+}
+
 type resolvedComposeDefinition struct {
 	Name         string
 	Service      string
@@ -109,7 +112,7 @@ func resolveContainerDefinition(ctx context.Context, dockerCli *client.Client, d
 	}, nil
 }
 
-func resolveRemoteStackDefinition(hub *agenthub.Hub, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, name string, filesAllowed bool) (*resolvedComposeDefinition, error) {
+func resolveRemoteStackDefinition(hub agentCommandSender, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, name string, filesAllowed bool) (*resolvedComposeDefinition, error) {
 	key := fmt.Sprintf("node%d/stack/%s", nodeID, name)
 	if stored, err := dbStore.GetCompose(key); err == nil && strings.TrimSpace(stored) != "" {
 		env, _ := dbStore.GetComposeEnv(key)
@@ -145,7 +148,7 @@ func resolveRemoteStackDefinition(hub *agenthub.Hub, dbStore *store.Store, criti
 	}, nil
 }
 
-func resolveRemoteContainerDefinition(hub *agenthub.Hub, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, containerID string, filesAllowed bool) (*resolvedComposeDefinition, error) {
+func resolveRemoteContainerDefinition(hub agentCommandSender, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, containerID string, filesAllowed bool) (*resolvedComposeDefinition, error) {
 	raw, err := hub.SendCommand(nodeID, "compose_get", map[string]any{
 		"container_id": containerID, "allow_files": filesAllowed,
 	}, 20*time.Second)

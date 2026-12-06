@@ -16,7 +16,6 @@ import (
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
-	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
@@ -80,7 +79,7 @@ func addZipFile(zw *zip.Writer, name, content string) error {
 // registerConfigExportRoutes provides an admin-only ZIP export of Docker
 // compose definitions and their .env files. It supports local configurations
 // and remote agents (node=<id>).
-func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agenthub.Hub, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
+func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, hub agentCommandSender, dbStore *store.Store, authProvider *oidc.Provider, criticalCfg *criticalSettings) {
 	mux.HandleFunc("GET /api/docker/config/export", func(w http.ResponseWriter, r *http.Request) {
 		if !isAdminRequest(authProvider, r) {
 			http.Error(w, "export des configurations réservé aux administrateurs OIDC", http.StatusForbidden)
@@ -251,7 +250,7 @@ func collectLocalExportItems(r *http.Request, dockerCli *client.Client, dbStore 
 	return items, warnings, nil
 }
 
-func collectRemoteExportItems(r *http.Request, hub *agenthub.Hub, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, all bool, stackFilter, containerFilter map[string]bool) ([]exportConfigItem, []string, error) {
+func collectRemoteExportItems(r *http.Request, hub agentCommandSender, dbStore *store.Store, criticalCfg *criticalSettings, nodeID int64, all bool, stackFilter, containerFilter map[string]bool) ([]exportConfigItem, []string, error) {
 	rawStacks, err := hub.SendCommand(nodeID, "stacks_list", nil, 20*time.Second)
 	if err != nil {
 		return nil, nil, err
