@@ -196,6 +196,9 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
 - restreindre l’accès au socket Docker du nœud. L’appartenance au groupe
   `docker` sur un Docker rootful donne un pouvoir équivalent à root ;
 - ne pas ajouter automatiquement l’utilisateur de l’agent au groupe Docker ;
+- pour Podman rootless, faire tourner l’agent sous l’utilisateur propriétaire du
+  socket et vérifier que ce socket est réellement accessible ; ne pas élargir
+  ses permissions à tout le système ;
 - en cas de perte d’un nœud, révoquer/renouveler son jeton.
 
 Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).

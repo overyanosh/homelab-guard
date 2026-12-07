@@ -17,6 +17,10 @@ PROXMOX_TOKEN_SECRET=""
 INSECURE_TLS="false"
 DOCKER_HOST=""
 DOCKER_GROUP=""
+PODMAN_USER=""
+PODMAN_SOCKET=""
+SERVICE_USER="homelab-guard"
+SERVICE_GROUP="homelab-guard"
 UNINSTALL="false"
 UPGRADE="false"
 
@@ -27,6 +31,7 @@ Usage:
     [--proxmox-url URL --proxmox-token-id ID --proxmox-token-secret SECRET
      [--insecure-tls]]
     [--docker-host URL] [--docker-group GROUP]
+    [--podman-user USER [--podman-socket PATH]]
   install-linux-agent.sh --upgrade
   install-linux-agent.sh --uninstall
 
@@ -48,6 +53,8 @@ while [ "$#" -gt 0 ]; do
     --insecure-tls) INSECURE_TLS="true"; shift ;;
     --docker-host) [ "$#" -ge 2 ] || fail "--docker-host requires a value"; DOCKER_HOST="$2"; shift 2 ;;
     --docker-group) [ "$#" -ge 2 ] || fail "--docker-group requires a value"; DOCKER_GROUP="$2"; shift 2 ;;
+    --podman-user) [ "$#" -ge 2 ] || fail "--podman-user requires a value"; PODMAN_USER="$2"; shift 2 ;;
+    --podman-socket) [ "$#" -ge 2 ] || fail "--podman-socket requires a value"; PODMAN_SOCKET="$2"; shift 2 ;;
     --upgrade) UPGRADE="true"; shift ;;
     --uninstall) UNINSTALL="true"; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -72,6 +79,12 @@ if [ "$UPGRADE" = "true" ]; then
   [ -f "$ENV_FILE" ] || fail "--upgrade requires $ENV_FILE"
   SERVER_URL="$(grep '^GUARD_SERVER_URL=' "$ENV_FILE" | head -1 | cut -d= -f2- | sed 's/^"//; s/"$//')"
   [ -n "$SERVER_URL" ] || fail "GUARD_SERVER_URL is missing from $ENV_FILE"
+  if [ -f "$UNIT" ]; then
+    EXISTING_USER="$(awk -F= '/^User=/{print $2; exit}' "$UNIT")"
+    EXISTING_GROUP="$(awk -F= '/^Group=/{print $2; exit}' "$UNIT")"
+    [ -n "$EXISTING_USER" ] && SERVICE_USER="$EXISTING_USER"
+    [ -n "$EXISTING_GROUP" ] && SERVICE_GROUP="$EXISTING_GROUP"
+  fi
   echo "Updating the existing agent (configuration preserved)..."
 else
   [ -n "$SERVER_URL" ] || fail "--server is required"
@@ -82,7 +95,14 @@ else
   fi
 fi
 
-for value in "$SERVER_URL" "$ENROLL_TOKEN" "$PROXMOX_URL" "$PROXMOX_TOKEN_ID" "$PROXMOX_TOKEN_SECRET" "$DOCKER_HOST" "$DOCKER_GROUP"; do
+if [ -n "$PODMAN_SOCKET" ] && [ -z "$PODMAN_USER" ]; then
+  fail "--podman-socket requires --podman-user"
+fi
+if [ -n "$PODMAN_USER" ] && [ -n "$DOCKER_HOST" ]; then
+  fail "choose --podman-user or --docker-host, not both"
+fi
+
+for value in "$SERVER_URL" "$ENROLL_TOKEN" "$PROXMOX_URL" "$PROXMOX_TOKEN_ID" "$PROXMOX_TOKEN_SECRET" "$DOCKER_HOST" "$DOCKER_GROUP" "$PODMAN_USER" "$PODMAN_SOCKET"; do
   if printf '%s' "$value" | LC_ALL=C grep -q '[[:cntrl:]]'; then
     fail "values must not contain control characters"
   fi
@@ -117,12 +137,34 @@ EXPECTED="$(awk 'NR==1 {print $1}' "$TMP_SUM")"
 ACTUAL="$(sha256sum "$TMP_BIN" | awk '{print $1}')"
 [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || fail "checksum verification failed"
 
-if ! getent group homelab-guard >/dev/null 2>&1; then groupadd --system homelab-guard; fi
-if ! id homelab-guard >/dev/null 2>&1; then
-  useradd --system --gid homelab-guard --no-create-home --shell /usr/sbin/nologin homelab-guard
+if [ -n "$PODMAN_USER" ]; then
+  id "$PODMAN_USER" >/dev/null 2>&1 || fail "Podman rootless user not found: $PODMAN_USER"
+  command -v runuser >/dev/null 2>&1 || fail "runuser is required to validate Podman socket access"
+  PODMAN_UID="$(id -u "$PODMAN_USER")"
+  SERVICE_USER="$PODMAN_USER"
+  SERVICE_GROUP="$(id -gn "$PODMAN_USER")"
+  PODMAN_SOCKET="${PODMAN_SOCKET:-/run/user/$PODMAN_UID/podman/podman.sock}"
+  [ -S "$PODMAN_SOCKET" ] || fail "Podman rootless socket not found: $PODMAN_SOCKET (log in as $PODMAN_USER or enable linger)"
+  runuser -u "$PODMAN_USER" -- test -r "$PODMAN_SOCKET" || fail "Podman socket is not readable by $PODMAN_USER: $PODMAN_SOCKET"
+  if command -v curl >/dev/null 2>&1; then
+    runuser -u "$PODMAN_USER" -- curl --unix-socket "$PODMAN_SOCKET" -fsS http://localhost/_ping >/dev/null 2>&1 ||
+      fail "cannot connect to Podman rootless socket as $PODMAN_USER: $PODMAN_SOCKET"
+  fi
+  DOCKER_HOST="unix://$PODMAN_SOCKET"
+  XDG_RUNTIME_DIR="/run/user/$PODMAN_UID"
+  if command -v loginctl >/dev/null 2>&1; then
+    LINGER="$(loginctl show-user "$PODMAN_USER" -p Linger --value 2>/dev/null || true)"
+    [ "$LINGER" = "yes" ] || echo "WARNING: linger is not enabled for $PODMAN_USER; the socket may disappear after logout."
+  fi
+  echo "Podman rootless validated: user=$PODMAN_USER socket=$PODMAN_SOCKET"
+else
+  if ! getent group homelab-guard >/dev/null 2>&1; then groupadd --system homelab-guard; fi
+  if ! id homelab-guard >/dev/null 2>&1; then
+    useradd --system --gid homelab-guard --no-create-home --shell /usr/sbin/nologin homelab-guard
+  fi
 fi
 mkdir -p "$ENV_DIR"
-chown root:homelab-guard "$ENV_DIR"
+chown root:root "$ENV_DIR"
 chmod 0750 "$ENV_DIR"
 
 write_env() {
@@ -143,8 +185,9 @@ if [ "$UPGRADE" = "false" ]; then
       write_env GUARD_PROXMOX_INSECURE_TLS "$INSECURE_TLS"
     fi
     if [ -n "$DOCKER_HOST" ]; then write_env DOCKER_HOST "$DOCKER_HOST"; fi
+    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then write_env XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR"; fi
   } > "$ENV_FILE"
-  chown root:homelab-guard "$ENV_FILE"
+  chown root:root "$ENV_FILE"
   chmod 0640 "$ENV_FILE"
 fi
 
@@ -166,8 +209,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=homelab-guard
-Group=homelab-guard
+User=SERVICE_USER_PLACEHOLDER
+Group=SERVICE_GROUP_PLACEHOLDER
 StateDirectory=homelab-guard-agent
 EnvironmentFile=/etc/homelab-guard/agent.env
 ExecStart=/usr/local/bin/homelab-guard-agent
@@ -184,6 +227,7 @@ RestrictSUIDSGID=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+sed -i "s/SERVICE_USER_PLACEHOLDER/$SERVICE_USER/; s/SERVICE_GROUP_PLACEHOLDER/$SERVICE_GROUP/" "$UNIT"
 chmod 0644 "$UNIT"
 
 systemctl daemon-reload

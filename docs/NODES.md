@@ -63,9 +63,19 @@ capacité dans Guard. L'option `--docker-group` de l'installateur est explicite 
 ... --docker-group docker
 ```
 
-Pour un socket Podman rootless ou un chemin particulier, utiliser
-`--docker-host unix:///run/user/<uid>/podman/podman.sock` et les permissions
-correspondantes. Aucun socket proxy n'est ajouté.
+Pour Podman rootless, l'installateur peut vérifier l'utilisateur et son socket
+avant de démarrer l'agent :
+
+```bash
+... --podman-user '<utilisateur>'
+```
+
+Il vérifie que l'utilisateur existe, que le socket
+`/run/user/<uid>/podman/podman.sock` est présent et lisible par cet utilisateur,
+puis fait tourner le service sous ce compte avec `XDG_RUNTIME_DIR` et
+`DOCKER_HOST` adaptés. Un chemin explicite peut être fourni avec
+`--podman-socket`. Pour un socket non standard, utiliser `--docker-host` et les
+permissions correspondantes. Aucun socket proxy n'est ajouté.
 
 La capacité Proxmox peut être installée directement sur le même agent avec les
 options `--proxmox-url`, `--proxmox-token-id` et `--proxmox-token-secret`.

@@ -37,6 +37,10 @@
   séparées (`ssh`, `docker`, `exec`, `proxmox`), heartbeat adapté, activation
   explicite de Docker/Podman et affichage des agents Proxmox dans la page
   Agents. Les capacités autorisées sont contrôlées côté serveur et côté agent.
+- Podman rootless : l'installateur valide l'utilisateur, le socket
+  `/run/user/<uid>/podman/podman.sock`, sa lisibilité et la connexion `_ping`,
+  puis configure le service sous ce compte avec `XDG_RUNTIME_DIR` et
+  `DOCKER_HOST`.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 

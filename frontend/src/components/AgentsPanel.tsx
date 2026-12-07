@@ -92,6 +92,7 @@ export function AgentsPanel({
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
   const [agentKind, setAgentKind] = useState<'docker' | 'linux'>('docker');
+  const [podmanUser, setPodmanUser] = useState('');
   const [serverUrl, setServerUrl] = useState(window.location.origin);
   const [created, setCreated] = useState<CreatedAgent | null>(null);
   const [loading, setLoading] = useState(false);
@@ -260,7 +261,7 @@ export function AgentsPanel({
     ? [
         `curl -fsSL ${created.serverUrl.replace(/\/+$/, '')}/install/linux-agent.sh | sh -s -- \\`,
         `  --server ${created.serverUrl} \\`,
-        `  --enroll-token ${created.token}`,
+        `  --enroll-token ${created.token}${podmanUser.trim() ? ` \\\n  --podman-user ${podmanUser.trim()}` : ''}`,
       ].join('\n')
     : '';
 
@@ -325,6 +326,25 @@ export function AgentsPanel({
               placeholder="https://guard.example.com"
             />
           </div>
+          {agentKind === 'linux' && (
+            <div className="md:col-span-2">
+              <label className={labelCls}>
+                {t('Utilisateur Podman rootless (optionnel)', 'Podman rootless user (optional)')}
+              </label>
+              <input
+                className={inputCls}
+                value={podmanUser}
+                onChange={(e) => setPodmanUser(e.target.value)}
+                placeholder={t('ex: drfataliste', 'e.g. drfataliste')}
+              />
+              <p className="mt-1 text-[11px] text-faint">
+                {t(
+                  "L'installateur vérifie que cet utilisateur possède et peut ouvrir le socket Podman rootless, puis fait tourner l'agent sous ce compte.",
+                  'The installer checks that this user owns and can open the rootless Podman socket, then runs the agent under that account.'
+                )}
+              </p>
+            </div>
+          )}
           <div className="flex items-end">
             <button type="submit" disabled={!canManage || loading || !name.trim()} className={primaryBtn}>
               <Plus className="w-4 h-4" />
