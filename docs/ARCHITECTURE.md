@@ -408,4 +408,5 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
   [`deploy/docker-compose.yml`](../deploy/docker-compose.yml),
   [`deploy/docker-compose-podman.yml`](../deploy/docker-compose-podman.yml).
 - Documentation : [`STRATEGY.md`](STRATEGY.md), [`ROADMAP.md`](ROADMAP.md),
-  [`SECURITY.md`](SECURITY.md), [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+  [`AGENT-ARCHITECTURE.md`](AGENT-ARCHITECTURE.md), [`SECURITY.md`](SECURITY.md),
+  [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).

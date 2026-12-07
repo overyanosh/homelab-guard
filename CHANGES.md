@@ -41,6 +41,9 @@
   `/run/user/<uid>/podman/podman.sock`, sa lisibilité et la connexion `_ping`,
   puis configure le service sous ce compte avec `XDG_RUNTIME_DIR` et
   `DOCKER_HOST`.
+- Documentation de la vision d'architecture de l'agent en cinq couches
+  (`docs/AGENT-ARCHITECTURE.md`) : Agent Core, Linux Adapter, Container
+  Adapters, Infrastructure Adapter et Policy Engine.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 
