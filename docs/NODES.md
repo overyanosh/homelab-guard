@@ -80,6 +80,22 @@ permissions correspondantes. Aucun socket proxy n'est ajouté.
 La capacité Proxmox peut être installée directement sur le même agent avec les
 options `--proxmox-url`, `--proxmox-token-id` et `--proxmox-token-secret`.
 
+### Service utilisateur sans root
+
+Sur un poste où l’on ne veut pas créer de service système, l’agent peut tourner
+comme service `systemd --user` sous l’utilisateur propriétaire du Podman
+rootless. Cette variante est adaptée à Nobara : binaire dans
+`~/.local/bin/homelab-guard-agent`, configuration `0600` dans
+`~/.config/homelab-guard/agent.env`, identité dans
+`~/.local/state/homelab-guard-agent/agent.key` via `GUARD_AGENT_KEY_FILE`.
+
+Le service utilisateur doit définir `DOCKER_HOST` vers
+`unix:///run/user/<uid>/podman/podman.sock` et `XDG_RUNTIME_DIR` vers
+`/run/user/<uid>`. Le linger doit être activé pour que le service survive à la
+fermeture de session. Le socket reste vérifié par `--podman-user` lors de
+l’installation système ; en mode utilisateur, l’agent tourne déjà sous le bon
+compte.
+
 ## Vue « Tous les nœuds »
 
 L’option **🌐 Tous les nœuds** agrège dans un seul tableau les conteneurs du NAS
