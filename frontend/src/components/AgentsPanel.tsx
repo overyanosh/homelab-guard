@@ -11,6 +11,7 @@ import {
   Pencil,
   Lock,
   KeyRound,
+  Box,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -40,6 +41,8 @@ interface AgentNode {
   id: number;
   name: string;
   kind?: string;
+  install_mode?: string;
+  capabilities?: string[];
   local?: boolean;
   online?: boolean;
   has_key?: boolean;
@@ -51,6 +54,7 @@ interface CreatedAgent {
   name: string;
   token: string;
   serverUrl: string;
+  kind: 'docker' | 'linux';
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -87,6 +91,7 @@ export function AgentsPanel({
 }) {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
+  const [agentKind, setAgentKind] = useState<'docker' | 'linux'>('docker');
   const [serverUrl, setServerUrl] = useState(window.location.origin);
   const [created, setCreated] = useState<CreatedAgent | null>(null);
   const [loading, setLoading] = useState(false);
@@ -100,8 +105,7 @@ export function AgentsPanel({
     const res = await fetch('/api/nodes', { cache: 'no-store' });
     if (res.ok) {
       const list = ((await res.json()) ?? []) as AgentNode[];
-      // Les agents Proxmox restent gérés depuis l'onglet Proxmox VE.
-      setNodes(list.filter((n) => n.kind !== 'proxmox'));
+      setNodes(list);
     }
   };
 
@@ -118,14 +122,14 @@ export function AgentsPanel({
       const res = await fetch('/api/nodes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify({ name: name.trim(), kind: agentKind }),
       });
       if (!res.ok) {
         setError(await res.text());
         return;
       }
       const node = await res.json();
-      setCreated({ name: node.name, token: node.enroll_token, serverUrl });
+      setCreated({ name: node.name, token: node.enroll_token, serverUrl, kind: agentKind });
       setName('');
       await load();
       onNodesChanged?.();
@@ -160,6 +164,40 @@ export function AgentsPanel({
       return;
     setError(null);
     const res = await fetch(`/api/nodes/${node.id}/reset-key`, { method: 'POST' });
+    if (!res.ok) {
+      setError(await res.text());
+      return;
+    }
+    await load();
+    onNodesChanged?.();
+  };
+
+  const toggleDockerCapability = async (node: AgentNode) => {
+    const caps = node.capabilities ?? [];
+    const hasDocker = caps.includes('docker');
+    const next = hasDocker
+      ? caps.filter((cap) => cap !== 'docker' && cap !== 'exec')
+      : Array.from(new Set([...caps, 'docker', 'exec']));
+    if (
+      !confirm(
+        hasDocker
+          ? t(
+              `Désactiver Docker/Podman pour « ${node.name} » ? Le relais SSH et les autres capacités sont conservés.`,
+              `Disable Docker/Podman for “${node.name}”? SSH relay and other capabilities are preserved.`
+            )
+          : t(
+              `Autoriser Docker/Podman pour « ${node.name} » ?\n\nUn accès à un socket Docker rootful donne des privilèges équivalents à root sur l'hôte. L'agent doit aussi disposer des permissions système nécessaires.`,
+              `Allow Docker/Podman for “${node.name}”?\n\nAccess to a rootful Docker socket grants root-equivalent privileges on the host. The agent must also have the required system permissions.`
+            )
+      )
+    )
+      return;
+    setError(null);
+    const res = await fetch(`/api/nodes/${node.id}/capabilities`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capabilities: next }),
+    });
     if (!res.ok) {
       setError(await res.text());
       return;
@@ -218,14 +256,22 @@ export function AgentsPanel({
       ].join('\n')
     : '';
 
+  const linuxCmd = created
+    ? [
+        `curl -fsSL ${created.serverUrl.replace(/\/+$/, '')}/install/linux-agent.sh | sh -s -- \\`,
+        `  --server ${created.serverUrl} \\`,
+        `  --enroll-token ${created.token}`,
+      ].join('\n')
+    : '';
+
   return (
     <div className="space-y-6 max-w-5xl">
       <div>
         <h1 className="text-xl font-semibold">{t('Agents', 'Agents')}</h1>
         <p className="mt-1 text-xs text-faint">
           {t(
-            "Déploiement et gestion des agents. L'agent détecte automatiquement Docker ou Podman, ouvre un WebSocket sortant vers Guard et sert de relais pour les services locaux (SSH, exec et futurs relais).",
-            'Agent deployment and management. The agent automatically detects Docker or Podman, opens an outbound WebSocket to Guard and relays local services (SSH, exec and future relays).'
+            "Déploiement et gestion des agents. Un agent conteneurisé détecte Docker/Podman ; un agent Linux natif démarre en SSH et peut recevoir Docker/Podman ou Proxmox comme capacités explicites. Tous ouvrent un WebSocket sortant vers Guard.",
+            'Agent deployment and management. A container agent detects Docker/Podman; a native Linux agent starts with SSH and can receive Docker/Podman or Proxmox as explicit capabilities. All open an outbound WebSocket to Guard.'
           )}
         </p>
       </div>
@@ -249,7 +295,7 @@ export function AgentsPanel({
           <Server className="w-4 h-4 text-orange-500" />
           <h2 className="text-sm font-semibold">{t('Déployer un agent', 'Deploy an agent')}</h2>
         </div>
-        <form onSubmit={create} className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <form onSubmit={create} className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <div>
             <label className={labelCls}>{t("Nom de l'agent", 'Agent name')}</label>
             <input
@@ -258,6 +304,17 @@ export function AgentsPanel({
               onChange={(e) => setName(e.target.value)}
               placeholder={t('ex: nas-01', 'e.g. nas-01')}
             />
+          </div>
+          <div>
+            <label className={labelCls}>{t("Mode d'installation", 'Install mode')}</label>
+            <select
+              className={inputCls}
+              value={agentKind}
+              onChange={(e) => setAgentKind(e.target.value as 'docker' | 'linux')}
+            >
+              <option value="docker">{t('Conteneur Docker/Podman', 'Docker/Podman container')}</option>
+              <option value="linux">{t('Linux natif (systemd)', 'Native Linux (systemd)')}</option>
+            </select>
           </div>
           <div>
             <label className={labelCls}>{t('URL du serveur Guard', 'Guard server URL')}</label>
@@ -277,8 +334,14 @@ export function AgentsPanel({
         </form>
         <p className="mt-3 text-[11px] text-faint">
           {t(
-            "Aucun choix de moteur : l'agent détecte Docker ou Podman au démarrage via le socket monté. Pour un hôte distant, utilisez la commande générée ci-dessous.",
-            'No engine choice: the agent detects Docker or Podman at startup through the mounted socket. For a remote host, use the generated command below.'
+            "Choisissez le mode d'installation. L'agent Linux natif de base ne reçoit aucune permission Docker ; les capacités Docker/Podman s'ajoutent explicitement après installation.",
+            'Choose the install mode. The base native Linux agent receives no Docker permission; Docker/Podman capabilities are added explicitly after installation.'
+          )}
+        </p>
+        <p className="mt-1 text-[11px] text-faint">
+          {t(
+            "Pour un nœud Proxmox, configurez l'agent depuis Réglages → Proxmox VE : il apparaîtra ici comme agent Linux natif doté de la capacité Proxmox.",
+            'For a Proxmox node, configure the agent from Settings → Proxmox VE: it will appear here as a native Linux agent with the Proxmox capability.'
           )}
         </p>
 
@@ -288,10 +351,13 @@ export function AgentsPanel({
               {t('Agent', 'Agent')} <span className="font-semibold">{created.name}</span>{' '}
               {t("créé. Jeton d'enrôlement affiché une seule fois.", 'created. Enrollment token shown only once.')}
             </p>
-            {[
-              { label: 'Docker', cmd: dockerCmd },
-              { label: 'Podman rootless', cmd: podmanCmd },
-            ].map(({ label, cmd }) => (
+            {(created.kind === 'linux'
+              ? [{ label: t('Linux natif (SSH)', 'Native Linux (SSH)'), cmd: linuxCmd }]
+              : [
+                  { label: 'Docker', cmd: dockerCmd },
+                  { label: 'Podman rootless', cmd: podmanCmd },
+                ]
+            ).map(({ label, cmd }) => (
               <div key={label}>
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <span className="text-xs font-medium text-ink-soft">{label}</span>
@@ -384,6 +450,13 @@ export function AgentsPanel({
                               {t('local', 'local')}
                             </span>
                           )}
+                          <span className="ml-2 rounded bg-control px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-faint">
+                            {node.kind === 'proxmox'
+                              ? t('Linux natif · Proxmox', 'Native Linux · Proxmox')
+                              : node.install_mode === 'native'
+                                ? t('Linux natif', 'Native Linux')
+                                : t('Conteneur', 'Container')}
+                          </span>
                           <span
                             className={`ml-2 inline-flex items-center gap-1 text-[10px] ${node.has_key ? 'text-emerald-400' : 'text-amber-400'}`}
                             title={node.key_fingerprint || t('Aucune identité de chiffrement publiée', 'No encryption identity published')}
@@ -426,6 +499,17 @@ export function AgentsPanel({
                             <Pencil className="w-3.5 h-3.5" /> {t('Renommer', 'Rename')}
                           </button>
                         )}
+                        {canManage && node.kind !== 'docker' && (
+                          <button
+                            onClick={() => toggleDockerCapability(node)}
+                            className={ghostBtn}
+                            type="button"
+                            title={t('Activer ou désactiver Docker/Podman', 'Enable or disable Docker/Podman')}
+                          >
+                            <Box className="w-3.5 h-3.5" />
+                            {node.capabilities?.includes('docker') ? t('Docker autorisé', 'Docker allowed') : t('Docker non autorisé', 'Docker not allowed')}
+                          </button>
+                        )}
                         {canManage && node.has_key && (
                           <button
                             onClick={() => resetIdentity(node)}
@@ -457,8 +541,8 @@ export function AgentsPanel({
         </div>
         <p className="mt-3 text-[11px] text-faint">
           {t(
-            "Les agents Proxmox restent gérés depuis l'onglet Proxmox VE. Le relais SSH utilise l'agent sélectionné sur chaque hôte.",
-            'Proxmox agents remain managed from the Proxmox VE tab. SSH relaying uses the agent selected for each host.'
+            "Les agents Linux et Proxmox apparaissent ici. Le relais SSH utilise l'agent sélectionné sur chaque hôte ; les agents sans capacité Docker ne sont pas proposés pour gérer des conteneurs.",
+            'Linux and Proxmox agents appear here. SSH relaying uses the agent selected for each host; agents without Docker capability are not offered for container management.'
           )}
         </p>
       </div>

@@ -43,9 +43,13 @@ interface TailscaleNode {
   id: number;
   name: string;
   kind?: string;
+  capabilities?: string[];
   local?: boolean;
   online?: boolean;
 }
+
+const tailscaleNodeHasDocker = (node: TailscaleNode) =>
+  node.kind === 'docker' || (node.capabilities ?? []).includes('docker');
 
 interface TailscaleConfig {
   tailnet: string;
@@ -330,7 +334,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
   const addContainer = () => {
     setForm((prev) => {
       const used = new Set(prev.containers.map((item) => item.node_id));
-      const remote = nodes.find((n) => !n.local && n.kind !== 'proxmox' && !used.has(n.id));
+      const remote = nodes.find((n) => !n.local && tailscaleNodeHasDocker(n) && !used.has(n.id));
       const local = nodes.find((n) => n.local);
       const nodeID = remote ? remote.id : 0;
       const label = remote?.name || (local ? 'NAS' : 'Nouveau nœud');
@@ -749,7 +753,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
     form.containers.length === 0 ||
     !form.containers.some((item) => item.node_id === 0) ||
     nodes.some(
-      (node) => !node.local && node.kind !== 'proxmox' && !form.containers.some((item) => item.node_id === node.id)
+      (node) => !node.local && tailscaleNodeHasDocker(node) && !form.containers.some((item) => item.node_id === node.id)
     );
 
   if (view === 'settings') {
@@ -829,7 +833,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                     >
                       <option value={0}>NAS (local)</option>
                       {nodes
-                        .filter((n) => !n.local && n.kind !== 'proxmox')
+                        .filter((n) => !n.local && tailscaleNodeHasDocker(n))
                         .map((n) => (
                           <option key={n.id} value={n.id}>
                             {n.name}

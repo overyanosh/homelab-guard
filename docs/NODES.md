@@ -8,8 +8,9 @@ seule interface.
 | Type | Description |
 |---|---|
 | **Hôte local** | Le serveur Homelab Guard lui-même (Podman ou Docker local). Toujours en ligne. |
-| **Agent distant** | Conteneur léger déployé sur une autre machine, connecté en sortie au serveur. |
-| **Agent Proxmox** | Agent dédié créé depuis l'onglet Proxmox VE : il joint l'API Proxmox et n'apparaît pas dans les sélecteurs Docker. |
+| **Agent conteneurisé** | Conteneur Docker/Podman déployé sur une autre machine, connecté en sortie au serveur. |
+| **Agent Linux natif** | Binaire et service systemd, sans Docker/Podman obligatoire. Relais SSH de base ; capacités Docker/Podman optionnelles. |
+| **Agent Proxmox** | Agent Linux natif doté de la capacité Proxmox : il joint l'API Proxmox et reste visible dans la page Agents. |
 
 Le sélecteur de nœud affiche une pastille de connexion :
 
@@ -22,17 +23,52 @@ La page **Agents** regroupe le déploiement et la gestion des agents, indépenda
 des conteneurs. Elle affiche pour chaque agent :
 
 - son nom, son état en ligne/hors ligne et son dernier heartbeat ;
-- le **moteur détecté** (`docker` ou `podman`) ;
-- sa version et ses capacités (`docker`, `exec`, `ssh`, `proxmox`) ;
-- les commandes de déploiement Docker et Podman rootless générées avec un jeton
+- son **mode d'installation** (conteneur ou Linux natif) ;
+- le **moteur détecté** (`docker`, `podman` ou `linux`) ;
+- sa version et ses capacités réellement actives (`docker`, `exec`, `ssh`,
+  `proxmox`) ;
+- les commandes de déploiement adaptées au mode choisi, avec un jeton
   d'enrôlement affiché une seule fois.
 
-L'agent est **agnostique du moteur** : aucun choix de runtime n'est demandé dans
-Guard, il détecte le socket Docker ou Podman au démarrage. La création, le
-renommage et la suppression sont réservés aux administrateurs OIDC ; la page
-reste consultable en lecture seule pour les autres rôles.
+Le mode d'installation et les capacités sont distincts. Un agent Linux natif
+démarre avec le relais SSH et un heartbeat minimal, même sans Docker/Podman ni
+Proxmox. L'accès à un moteur de conteneurs est une capacité optionnelle,
+accordée explicitement côté Guard et côté système. La création, le renommage, la
+suppression et l'activation des capacités sont réservés aux administrateurs
+OIDC ; la page reste consultable en lecture seule pour les autres rôles.
 
-Les agents Proxmox restent gérés depuis l'onglet **Proxmox VE**.
+Les agents Proxmox restent configurables depuis l'onglet **Proxmox VE**, mais
+apparaissent aussi dans la page **Agents** comme agents Linux natifs dotés de la
+capacité Proxmox.
+
+## Agent Linux natif
+
+L'installateur natif est disponible à l'adresse
+`https://guard.example.com/install/linux-agent.sh`. Il installe le binaire et le
+service systemd, vérifie le SHA-256 et crée l'utilisateur système
+`homelab-guard`.
+
+```bash
+curl -fsSL 'https://guard.example.com/install/linux-agent.sh' | sh -s -- \
+  --server 'https://guard.example.com' \
+  --enroll-token 'hlg_...'
+```
+
+Le mode de base fournit le relais SSH. Pour une capacité Docker/Podman, il faut
+aussi autoriser l'utilisateur de l'agent à accéder au socket, puis activer la
+capacité dans Guard. L'option `--docker-group` de l'installateur est explicite :
+
+```bash
+# Docker rootful : avertissement, accès équivalent à root
+... --docker-group docker
+```
+
+Pour un socket Podman rootless ou un chemin particulier, utiliser
+`--docker-host unix:///run/user/<uid>/podman/podman.sock` et les permissions
+correspondantes. Aucun socket proxy n'est ajouté.
+
+La capacité Proxmox peut être installée directement sur le même agent avec les
+options `--proxmox-url`, `--proxmox-token-id` et `--proxmox-token-secret`.
 
 ## Vue « Tous les nœuds »
 

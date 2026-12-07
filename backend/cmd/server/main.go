@@ -65,6 +65,9 @@ const appVersion = "0.9.70"
 //go:embed install-proxmox-agent.sh
 var proxmoxAgentInstaller []byte
 
+//go:embed install-linux-agent.sh
+var linuxAgentInstaller []byte
+
 var startedAt = time.Now().UTC().Format(time.RFC3339)
 
 func main() {
@@ -125,6 +128,12 @@ func main() {
 		_, _ = w.Write(proxmoxAgentInstaller)
 	})
 
+	mux.HandleFunc("GET /install/linux-agent.sh", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(linuxAgentInstaller)
+	})
+
 	mux.HandleFunc("GET /install/agent/{arch}", func(w http.ResponseWriter, r *http.Request) {
 		arch := r.PathValue("arch")
 		if arch != "amd64" && arch != "arm64" {
@@ -169,7 +178,7 @@ func main() {
 	// Networks, images, volumes and disk-usage management (local + remote).
 	registerResourceRoutes(mux, dockerCli)
 	registerNodeResourceRoutes(mux, hub)
-	registerExecRoutes(mux, dockerCli, hub, authProvider)
+	registerExecRoutes(mux, dockerCli, hub, authProvider, dbStore)
 	registerCloudflareRoutes(mux, dbStore, dockerCli, authProvider)
 	registerTailscaleRoutes(mux, dbStore, dockerCli, hub, authProvider)
 	registerAIRoutes(mux, dbStore, authProvider)
@@ -230,7 +239,9 @@ func main() {
 		if err != nil {
 			return
 		}
-		registered, _ := json.Marshal(map[string]any{"node_id": node.ID})
+		registered, _ := json.Marshal(map[string]any{
+			"node_id": node.ID, "capabilities": node.Capabilities,
+		})
 		_ = ws.WriteJSON(agenthub.AgentMessage{Type: "registered", Payload: registered})
 		if agentPublicKey != "" {
 			if migrated, err := dbStore.MigrateLegacySSHHosts(node.ID, agentPublicKey); err != nil {
@@ -285,18 +296,62 @@ func main() {
 
 	mux.HandleFunc("POST /api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Name string `json:"name"`
+			Name         string   `json:"name"`
+			Kind         string   `json:"kind"`
+			Capabilities []string `json:"capabilities"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Name) == "" {
 			http.Error(w, "node name is required", http.StatusBadRequest)
 			return
 		}
-		node, err := dbStore.CreateAgentNode(strings.TrimSpace(req.Name))
+		kind := strings.TrimSpace(strings.ToLower(req.Kind))
+		if kind == "" {
+			kind = "docker"
+		}
+		node, err := dbStore.CreateAgentNodeKind(strings.TrimSpace(req.Name), kind)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if len(req.Capabilities) > 0 {
+			nodeID := node.ID
+			node, err = dbStore.UpdateAgentCapabilities(nodeID, req.Capabilities)
+			if err != nil {
+				_ = dbStore.DeleteAgentNode(nodeID)
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
 		writeJSON(w, http.StatusCreated, node)
+	})
+
+	mux.HandleFunc("PATCH /api/nodes/{id}/capabilities", func(w http.ResponseWriter, r *http.Request) {
+		if !canManageAgents(authProvider, r) {
+			http.Error(w, "gestion des capacités réservée aux administrateurs", http.StatusForbidden)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid node id", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			Capabilities []string `json:"capabilities"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		node, err := dbStore.UpdateAgentCapabilities(id, req.Capabilities)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"node_id": node.ID, "capabilities": node.Capabilities,
+		})
+		_ = hub.Send(id, agenthub.AgentMessage{Type: "registered", Payload: payload})
+		writeJSON(w, http.StatusOK, node)
 	})
 
 	mux.HandleFunc("PATCH /api/nodes/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -1143,6 +1198,11 @@ func main() {
 		}
 		defer ws.Close()
 
+		if !nodeHasCapability(dbStore, nodeID, "ssh") {
+			_ = ws.WriteMessage(websocket.TextMessage, []byte(
+				"\r\n\x1b[31m[SSH error]\x1b[0m cet agent n'a pas la capacité SSH\r\n"))
+			return
+		}
 		sessionID := fmt.Sprintf("ssh-%d-%d", host.ID, time.Now().UnixNano())
 		events, done, cleanup := hub.RegisterSSH(nodeID, sessionID)
 		defer cleanup()
@@ -1508,7 +1568,7 @@ func main() {
 
 	addr := ":9015"
 	log.Printf("Homelab Guard Core listening on %s", addr)
-	handler := authMiddleware(rbacMiddleware(mux, authProvider), authProvider)
+	handler := authMiddleware(rbacMiddleware(nodeCapabilityMiddleware(mux, dbStore), authProvider), authProvider)
 	log.Fatal(http.ListenAndServe(addr, handler))
 }
 

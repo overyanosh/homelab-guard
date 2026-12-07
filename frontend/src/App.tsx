@@ -453,7 +453,7 @@ export default function App() {
   });
   const [resourceRefresh, setResourceRefresh] = useState(0);
   const [stackEditorOpen, setStackEditorOpen] = useState(false);
-  const [nodes, setNodes] = useState<{ id: number; name: string; kind?: string; online: boolean; local?: boolean }[]>([]);
+  const [nodes, setNodes] = useState<{ id: number; name: string; kind?: string; capabilities?: string[]; online: boolean; local?: boolean }[]>([]);
   const [selectedNode, setSelectedNode] = useState<string>('local');
   const [remoteContainers, setRemoteContainers] = useState<ContainerItem[]>([]);
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -763,7 +763,7 @@ export default function App() {
         : [];
       const agentLists = await Promise.all(
         nodes
-          .filter((n) => !n.local && n.kind !== 'proxmox')
+          .filter((n) => !n.local && (n.kind === 'docker' || (n.capabilities ?? []).includes('docker')))
           .map(async (n) => {
             try {
               const res = await fetch(`/api/nodes/${n.id}/containers`, { cache: 'no-store' });
@@ -2106,7 +2106,7 @@ export default function App() {
                       <option value="local">{`🟢 ${t('Hôte local', 'Local host')}`}</option>
                       <option value="all">{`🌐 ${t('Tous les nœuds', 'All nodes')}`}</option>
                       {nodes
-                        .filter((n) => !n.local && n.kind !== 'proxmox')
+                        .filter((n) => !n.local && (n.kind === 'docker' || (n.capabilities ?? []).includes('docker')))
                         .map((n) => (
                           <option key={n.id} value={String(n.id)}>
                             {`${n.online ? '🟢' : '🟠'} ${n.name}`}

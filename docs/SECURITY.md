@@ -189,9 +189,13 @@ Voir [`COMPOSE-FILES.md`](COMPOSE-FILES.md).
   Guard (`https://guard.example.com`), jamais vers `http://<ip-lan>:9015` ;
 - ne pas publier le port interne `9015` sur l’hôte : NPM et Guard partagent un
   réseau Docker privé, NPM relaie vers `homelab-guard:9015` ;
-- exécuter l’agent avec le minimum de privilèges (utilisateur dédié, groupe
-  Docker, `cap_drop: ALL` si possible) ;
-- restreindre l’accès au socket Docker du nœud ;
+- exécuter l’agent avec le minimum de privilèges (utilisateur dédié,
+  `cap_drop: ALL` si possible) ;
+- distinguer les capacités : un agent Linux natif démarre avec SSH et heartbeat
+  minimal ; Docker/Podman, exec et Proxmox sont activés explicitement ;
+- restreindre l’accès au socket Docker du nœud. L’appartenance au groupe
+  `docker` sur un Docker rootful donne un pouvoir équivalent à root ;
+- ne pas ajouter automatiquement l’utilisateur de l’agent au groupe Docker ;
 - en cas de perte d’un nœud, révoquer/renouveler son jeton.
 
 Voir [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md).
@@ -212,6 +216,10 @@ d'environnement ou un argument de processus.
   empêche toute nouvelle session ; les hôtes doivent être réassociés.
 - Monter le volume d'identité de l'agent est **obligatoire** : sans lui, une
   recréation de conteneur perd la clé et Guard refuse la nouvelle identité.
+- Les capacités autorisées par le serveur sont envoyées à l’agent après
+  enrôlement ; l’agent croise ces capacités avec celles réellement disponibles
+  sur l’hôte. Un agent sans socket ou sans autorisation ne peut pas exécuter les
+  opérations Docker, même si son heartbeat annonce un moteur.
 
 ### 4.7 Bastion SSH et vérification TOFU
 

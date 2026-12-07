@@ -110,6 +110,10 @@ Points importants :
 - **Les agents initient leur WSS** vers l'URL publique HTTPS
   (`https://guard.example.com` → `wss://…/ws/agent`) et ne doivent pas utiliser
   `http://<ip-lan>:9015`.
+- **Mode d'installation et capacités sont séparés** : un agent Linux natif peut
+  être relais SSH, puis recevoir explicitement Docker/Podman ou Proxmox. Les
+  capacités autorisées par le serveur sont distinctes de celles annoncées par
+  l'agent, qui les croise avec les permissions réelles de l'hôte.
 - **mTLS interne NPM ↔ Guard** : durcissement recommandé, non bloquant, à
   planifier. Le déploiement actuel reste protégé par le TLS public NPM et le
   réseau Docker privé ; la liaison interne NPM → Guard est encore en HTTP dans

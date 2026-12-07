@@ -90,14 +90,14 @@ func main() {
 	// EACCES on a mounted socket) as "Cannot connect ... Is the docker daemon
 	// running?", which is misleading. Log an actionable warning instead.
 	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	if _, err := dockerCli.Ping(pingCtx); err != nil {
+	_, pingErr := dockerCli.Ping(pingCtx)
+	dockerAvailable := pingErr == nil
+	if pingErr != nil {
 		if strings.TrimSpace(os.Getenv("GUARD_PROXMOX_URL")) != "" {
-			log.Printf("Docker API unreachable (%s): running as a Proxmox-only agent", host)
+			log.Printf("Docker API unreachable (%s): Proxmox capability only", host)
 		} else {
-			log.Printf("Warning: Docker API unreachable at %s: %v", host, err)
-			log.Printf("  → soit le socket n'est pas monté (-v /var/run/docker.sock:/var/run/docker.sock),")
-			log.Printf("  → soit l'utilisateur de l'agent n'y a pas accès : lancer avec --group-add <gid du socket> (ici 988)")
-			log.Printf("    ou --user 0:0. Vérifier sur l'hôte : stat -c %%g /var/run/docker.sock")
+			log.Printf("Docker/Podman unavailable (%s): running as a native Linux agent (SSH relay only)", host)
+			log.Printf("  → pour autoriser Docker/Podman, donner explicitement accès au socket à l'utilisateur de l'agent.")
 		}
 	} else {
 		log.Printf("Docker API reachable (%s)", host)
@@ -124,7 +124,17 @@ func main() {
 		HandshakeTimeout: 15 * time.Second,
 	}
 
-	runtimeName := ctrinfo.RuntimeName(dockerCli)
+	runtimeName := "linux"
+	if dockerAvailable {
+		runtimeName = ctrinfo.RuntimeName(dockerCli)
+	}
+	initialCaps := []string{"ssh"}
+	if dockerAvailable {
+		initialCaps = append(initialCaps, "docker", "exec")
+	}
+	if pmxCfg != nil {
+		initialCaps = append(initialCaps, "proxmox")
+	}
 	agentPrivateKey, agentPublicKey, keyFile, err := loadOrCreateAgentIdentity()
 	if err != nil {
 		log.Fatalf("Agent identity error: %v", err)
@@ -140,7 +150,7 @@ func main() {
 			log.Println("Shutting down homelab-guard-agent")
 			return
 		default:
-			if err := runSession(ctx, dialer, wsURL, enrollToken, agentPrivateKey, agentPublicKey, dockerCli, engine, pmxCfg, runtimeName); err != nil {
+			if err := runSession(ctx, dialer, wsURL, enrollToken, agentPrivateKey, agentPublicKey, dockerCli, engine, pmxCfg, runtimeName, dockerAvailable, initialCaps); err != nil {
 				log.Printf("Connection lost (%v), reconnecting in 5s...", err)
 				time.Sleep(5 * time.Second)
 			}
@@ -561,7 +571,7 @@ func normalizeServerURL(raw string) string {
 	}
 }
 
-func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, agentPrivateKey, agentPublicKey []byte, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, runtimeName string) error {
+func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token string, agentPrivateKey, agentPublicKey []byte, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, runtimeName string, dockerAvailable bool, initialCaps []string) error {
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+token)
 	headers.Set("X-Agent-Public-Key", base64.RawStdEncoding.EncodeToString(agentPublicKey))
@@ -588,6 +598,8 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	execSessions := make(map[string]*agentExecSession)
 	var execMu sync.Mutex
 	var agentNodeID atomic.Int64
+	var allowedCaps atomic.Value
+	allowedCaps.Store(initialCaps)
 	sshSessions := make(map[string]*agentSSHSession)
 	var sshMu sync.Mutex
 	go func() {
@@ -604,7 +616,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			case <-sessionCtx.Done():
 				return
 			case <-ticker.C:
-				hb := collectHeartbeat(sessionCtx, dockerCli, pmxCfg, runtimeName)
+				hb := collectHeartbeat(sessionCtx, dockerCli, pmxCfg, runtimeName, dockerAvailable, allowedCaps.Load().([]string))
 				raw, _ := json.Marshal(hb)
 				_ = writeJSON(AgentMessage{Type: "heartbeat", Payload: raw})
 			}
@@ -619,15 +631,23 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		switch msg.Type {
 		case "registered":
 			var payload struct {
-				NodeID int64 `json:"node_id"`
+				NodeID       int64    `json:"node_id"`
+				Capabilities []string `json:"capabilities"`
 			}
 			if err := json.Unmarshal(msg.Payload, &payload); err == nil {
 				agentNodeID.Store(payload.NodeID)
-				log.Printf("Registered as agent node id=%d", payload.NodeID)
+				if len(payload.Capabilities) > 0 {
+					allowedCaps.Store(payload.Capabilities)
+				}
+				log.Printf("Registered as agent node id=%d (capabilities=%s)", payload.NodeID, strings.Join(allowedCaps.Load().([]string), ","))
 			}
 		case "command":
-			go handleCommand(sessionCtx, writeJSON, dockerCli, engine, pmxCfg, msg)
+			go handleCommand(sessionCtx, writeJSON, dockerCli, engine, pmxCfg, msg, allowedCaps.Load().([]string))
 		case "exec_start":
+			if !hasAgentCapability(allowedCaps.Load().([]string), "exec") {
+				writeExecExit(writeJSON, msg.RequestID, "capacité exec non autorisée pour cet agent")
+				continue
+			}
 			go handleExecStart(sessionCtx, writeJSON, dockerCli, execSessions, &execMu, msg)
 		case "exec_input":
 			handleExecInput(execSessions, &execMu, msg)
@@ -636,6 +656,10 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		case "exec_close":
 			handleExecClose(execSessions, &execMu, msg)
 		case "ssh_open":
+			if !hasAgentCapability(allowedCaps.Load().([]string), "ssh") {
+				writeSSHExit(writeJSON, msg.RequestID, "capacité SSH non autorisée pour cet agent")
+				continue
+			}
 			go handleSSHOpen(sessionCtx, writeJSON, agentPrivateKey, agentNodeID.Load(), sshSessions, &sshMu, msg)
 		case "ssh_input":
 			handleSSHInput(sshSessions, &sshMu, msg)
@@ -647,37 +671,52 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	}
 }
 
-func collectHeartbeat(ctx context.Context, dockerCli *client.Client, pmxCfg *proxmoxAgentConfig, runtimeName string) NodeHeartbeat {
+func collectHeartbeat(ctx context.Context, dockerCli *client.Client, pmxCfg *proxmoxAgentConfig, runtimeName string, dockerAvailable bool, allowedCaps []string) NodeHeartbeat {
 	hostname, _ := os.Hostname()
-	info, _ := dockerCli.Info(ctx)
-	containers, _ := dockerCli.ContainerList(ctx, container.ListOptions{All: true})
-
+	actual := []string{"ssh"}
+	containersCount := 0
 	role := ""
-	if info.Swarm.LocalNodeState == "active" {
-		role = "worker"
-		if info.Swarm.ControlAvailable {
-			role = "manager"
+	if dockerAvailable {
+		actual = append(actual, "docker", "exec")
+		if info, err := dockerCli.Info(ctx); err == nil {
+			if info.Swarm.LocalNodeState == "active" {
+				role = "worker"
+				if info.Swarm.ControlAvailable {
+					role = "manager"
+				}
+			}
+		}
+		if list, err := dockerCli.ContainerList(ctx, container.ListOptions{All: true}); err == nil {
+			containersCount = len(list)
 		}
 	}
-
-	caps := []string{"docker", "exec", "ssh"}
 	if pmxCfg != nil {
-		caps = append(caps, "proxmox")
+		actual = append(actual, "proxmox")
 	}
+	caps := intersectAgentCapabilities(actual, allowedCaps)
 	return NodeHeartbeat{
 		Hostname:      hostname,
 		Runtime:       runtimeName,
 		Version:       agentVersion,
 		Capabilities:  caps,
-		SwarmActive:   info.Swarm.LocalNodeState == "active",
+		SwarmActive:   role != "",
 		SwarmNodeRole: role,
-		Containers:    len(containers),
+		Containers:    containersCount,
 		Timestamp:     time.Now().Unix(),
 	}
 }
 
-func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, msg AgentMessage) {
+func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *client.Client, engine *updater.Engine, pmxCfg *proxmoxAgentConfig, msg AgentMessage, caps []string) {
 	var respPayload any
+	required := "docker"
+	if msg.Action == "proxmox_request" {
+		required = "proxmox"
+	}
+	if !hasAgentCapability(caps, required) {
+		raw, _ := json.Marshal(map[string]string{"error": "capacité " + required + " non autorisée pour cet agent"})
+		_ = writeJSON(AgentMessage{Type: "response", RequestID: msg.RequestID, Payload: raw})
+		return
+	}
 
 	switch msg.Action {
 	case "list_containers":
@@ -1183,4 +1222,30 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 		RequestID: msg.RequestID,
 		Payload:   raw,
 	})
+}
+
+func hasAgentCapability(caps []string, wanted string) bool {
+	for _, value := range caps {
+		if value == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+func intersectAgentCapabilities(actual, allowed []string) []string {
+	if len(allowed) == 0 {
+		return actual
+	}
+	allowedSet := map[string]bool{}
+	for _, value := range allowed {
+		allowedSet[value] = true
+	}
+	out := []string{}
+	for _, value := range actual {
+		if allowedSet[value] {
+			out = append(out, value)
+		}
+	}
+	return out
 }

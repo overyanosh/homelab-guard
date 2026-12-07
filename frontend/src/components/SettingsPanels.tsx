@@ -129,6 +129,8 @@ interface AgentNode {
   id: number;
   name: string;
   kind?: string;
+  install_mode?: string;
+  capabilities?: string[];
   created_at?: string;
   online: boolean;
   local?: boolean;
@@ -187,6 +189,9 @@ interface ExportContainerItem {
   state?: string;
 }
 
+const nodeHasDocker = (node: AgentNode) =>
+  node.kind === 'docker' || (node.capabilities ?? []).includes('docker');
+
 export function DockerSettings({ onNodesChanged, canManageAgents = false, canSettingsWrite = false, showAgents = false }: { onNodesChanged?: () => void; canManageAgents?: boolean; canSettingsWrite?: boolean; showAgents?: boolean }) {
   const [nodes, setNodes] = useState<AgentNode[]>([]);
   const [name, setName] = useState('');
@@ -217,8 +222,8 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     const res = await fetch('/api/nodes');
     if (res.ok) {
       const list = ((await res.json()) ?? []) as AgentNode[];
-      // Proxmox-only agents are managed from the Proxmox tab.
-      setNodes(list.filter((n) => n.kind !== 'proxmox'));
+      // Only agents allowed to manage a container engine are relevant here.
+      setNodes(list.filter((n) => nodeHasDocker(n)));
     }
   };
 
@@ -1220,10 +1225,10 @@ export function ProxmoxSettings({ canManage = false, canDelete = false }: { canM
       <div className={cardCls}>
         <SectionTitle
           icon={Server}
-          title={t('Nouvelle connexion Proxmox VE', 'New Proxmox VE connection')}
+          title={t('Nouvel agent Linux natif · Proxmox VE', 'New native Linux agent · Proxmox VE')}
           subtitle={t(
-            "Aucun Docker/Podman requis : un binaire et un service systemd sont installés sur le nœud Proxmox. L'agent se connecte à Guard en sortie.",
-            'No Docker/Podman required: a binary and a systemd service are installed on the Proxmox node. The agent connects outbound to Guard.'
+            "L'agent Linux natif installé sur le nœud Proxmox reçoit la capacité Proxmox. Aucun Docker/Podman requis ; l'agent se connecte à Guard en sortie.",
+            'The native Linux agent installed on the Proxmox node receives the Proxmox capability. No Docker/Podman required; the agent connects outbound to Guard.'
           )}
         />
         <form onSubmit={create} className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1349,7 +1354,7 @@ export function ProxmoxSettings({ canManage = false, canDelete = false }: { canM
 
       <div className={cardCls}>
         <div className="flex items-center justify-between mb-4">
-          <SectionTitle icon={Server} title={t('Connexions enregistrées', 'Saved connections')} />
+          <SectionTitle icon={Server} title={t('Agents Proxmox (Linux natif)', 'Proxmox agents (native Linux)')} />
           <button
             onClick={() => {
               load();

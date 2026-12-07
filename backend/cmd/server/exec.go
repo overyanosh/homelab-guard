@@ -15,11 +15,12 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
+	"github.com/overyanosh/homelab-guard/backend/internal/store"
 )
 
 const execShellCommand = "command -v bash >/dev/null && exec bash || exec sh"
 
-func registerExecRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agenthub.Hub, provider *oidc.Provider) {
+func registerExecRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agenthub.Hub, provider *oidc.Provider, db *store.Store) {
 	mux.HandleFunc("GET /ws/exec/{node}/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !canManageSettings(provider, r) {
 			http.Error(w, "administrator access required for container exec", http.StatusForbidden)
@@ -40,6 +41,10 @@ func registerExecRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agent
 		nodeID, err := strconv.ParseInt(node, 10, 64)
 		if err != nil {
 			writeExecError(ws, "invalid node id")
+			return
+		}
+		if !nodeHasCapability(db, nodeID, "exec") {
+			writeExecError(ws, "cet agent n'a pas la capacité exec")
 			return
 		}
 		serveRemoteExec(ws, hub, nodeID, containerID)

@@ -33,6 +33,10 @@
   sélection partielle ou export total des stacks et conteneurs, en local ou
   depuis un agent, avec `docker-compose.yml`, `.env` disponible, manifeste et
   avertissements. Export réservé aux administrateurs OIDC.
+- Agents Linux natifs : installateur systemd sans Docker/Podman, capacités
+  séparées (`ssh`, `docker`, `exec`, `proxmox`), heartbeat adapté, activation
+  explicite de Docker/Podman et affichage des agents Proxmox dans la page
+  Agents. Les capacités autorisées sont contrôlées côté serveur et côté agent.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 

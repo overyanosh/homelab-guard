@@ -10,10 +10,12 @@ nécessaire sur la machine distante.
 
 ## Deux modes
 
-### `agent` — recommandé
+### `agent` — conteneur Docker/Podman
 
-Déploie uniquement l'agent, qui s'enregistre auprès de cette instance et
-remonte ses conteneurs (socket Docker monté).
+Déploie uniquement l'agent conteneurisé, qui s'enregistre auprès de cette
+instance et remonte ses conteneurs (socket Docker monté). Pour un hôte Linux
+sans Docker/Podman, utiliser l'installateur natif décrit dans
+[`NODES.md`](NODES.md#agent-linux-natif).
 
 ```bash
 # 1. Créer le jeton dans l'UI : Containers -> ⚙ -> "Déployer un nouvel agent"

@@ -53,15 +53,17 @@ type SSHHost struct {
 }
 
 type AgentNode struct {
-	ID             int64  `json:"id"`
-	Name           string `json:"name"`
-	Kind           string `json:"kind"`
-	IsLocal        bool   `json:"local"`
-	PublicKey      string `json:"-"`
-	KeyFingerprint string `json:"key_fingerprint,omitempty"`
-	HasKey         bool   `json:"has_key"`
-	EnrollToken    string `json:"enroll_token,omitempty"`
-	CreatedAt      string `json:"created_at,omitempty"`
+	ID             int64    `json:"id"`
+	Name           string   `json:"name"`
+	Kind           string   `json:"kind"`
+	InstallMode    string   `json:"install_mode,omitempty"`
+	Capabilities   []string `json:"capabilities,omitempty"`
+	IsLocal        bool     `json:"local"`
+	PublicKey      string   `json:"-"`
+	KeyFingerprint string   `json:"key_fingerprint,omitempty"`
+	HasKey         bool     `json:"has_key"`
+	EnrollToken    string   `json:"enroll_token,omitempty"`
+	CreatedAt      string   `json:"created_at,omitempty"`
 }
 
 func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
@@ -104,6 +106,8 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		name TEXT NOT NULL UNIQUE,
 		token_hash TEXT NOT NULL UNIQUE,
 		kind TEXT NOT NULL DEFAULT 'docker',
+		install_mode TEXT NOT NULL DEFAULT '',
+		capabilities TEXT NOT NULL DEFAULT '',
 		is_local INTEGER NOT NULL DEFAULT 0,
 		public_key TEXT NOT NULL DEFAULT '',
 		key_fingerprint TEXT NOT NULL DEFAULT '',
@@ -149,6 +153,20 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE agent_nodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'docker'`); err != nil &&
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return nil, fmt.Errorf("agent kind migration failed: %w", err)
+	}
+	for _, stmt := range []string{
+		`ALTER TABLE agent_nodes ADD COLUMN install_mode TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_nodes ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+			return nil, fmt.Errorf("agent capabilities migration failed: %w", err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE agent_nodes SET install_mode = CASE WHEN kind = 'docker' THEN 'container' ELSE 'native' END WHERE install_mode = ''`); err != nil {
+		return nil, fmt.Errorf("agent install mode backfill failed: %w", err)
+	}
+	if _, err := db.Exec(`UPDATE agent_nodes SET capabilities = CASE kind WHEN 'docker' THEN 'docker,exec,ssh' WHEN 'proxmox' THEN 'proxmox,ssh' ELSE 'ssh' END WHERE capabilities = ''`); err != nil {
+		return nil, fmt.Errorf("agent capabilities backfill failed: %w", err)
 	}
 	for _, stmt := range []string{
 		`ALTER TABLE agent_nodes ADD COLUMN public_key TEXT NOT NULL DEFAULT ''`,
@@ -197,12 +215,18 @@ func (s *Store) CreateAgentNode(name string) (*AgentNode, error) {
 	return s.CreateAgentNodeKind(name, "docker")
 }
 
-// CreateAgentNodeKind creates a node with a role: "docker" (default) or
-// "proxmox". Proxmox agents are hidden from the Docker node selector.
+// CreateAgentNodeKind creates a node with an installation kind: "docker"
+// (container), "linux" (native), or "proxmox" (native Proxmox relay). The
+// capabilities are separate from the installation mode.
 func (s *Store) CreateAgentNodeKind(name, kind string) (*AgentNode, error) {
 	kind = strings.TrimSpace(strings.ToLower(kind))
-	if kind != "docker" && kind != "proxmox" {
+	if kind != "docker" && kind != "linux" && kind != "proxmox" {
 		return nil, fmt.Errorf("invalid agent kind %q", kind)
+	}
+	caps := defaultAgentCapabilities(kind)
+	installMode := "native"
+	if kind == "docker" {
+		installMode = "container"
 	}
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
@@ -210,14 +234,78 @@ func (s *Store) CreateAgentNodeKind(name, kind string) (*AgentNode, error) {
 	}
 	rawToken := "hlg_" + hex.EncodeToString(buf)
 	res, err := s.db.Exec(
-		`INSERT INTO agent_nodes (name, token_hash, kind, is_local) VALUES (?, ?, ?, 0)`,
-		name, hashToken(rawToken), kind,
+		`INSERT INTO agent_nodes (name, token_hash, kind, install_mode, capabilities, is_local)
+		 VALUES (?, ?, ?, ?, ?, 0)`,
+		name, hashToken(rawToken), kind, installMode, strings.Join(caps, ","),
 	)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &AgentNode{ID: id, Name: name, Kind: kind, EnrollToken: rawToken}, nil
+	return &AgentNode{ID: id, Name: name, Kind: kind, InstallMode: installMode, Capabilities: caps, EnrollToken: rawToken}, nil
+}
+
+func defaultAgentCapabilities(kind string) []string {
+	switch kind {
+	case "docker":
+		return []string{"docker", "exec", "ssh"}
+	case "proxmox":
+		return []string{"proxmox", "ssh"}
+	default:
+		return []string{"ssh"}
+	}
+}
+
+func decodeAgentCapabilities(raw string) []string {
+	out := []string{}
+	for _, value := range strings.Split(raw, ",") {
+		if value = strings.TrimSpace(value); value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func normalizeAgentCapabilities(caps []string) ([]string, error) {
+	allowed := map[string]bool{"ssh": true, "docker": true, "exec": true, "proxmox": true}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, value := range caps {
+		value = strings.TrimSpace(strings.ToLower(value))
+		if value == "" || seen[value] {
+			continue
+		}
+		if !allowed[value] {
+			return nil, fmt.Errorf("invalid agent capability %q", value)
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	if seen["docker"] && !seen["exec"] {
+		out = append(out, "exec")
+	}
+	if len(out) == 0 {
+		out = []string{"ssh"}
+	}
+	return out, nil
+}
+
+// UpdateAgentCapabilities changes the capabilities allowed by the server for a
+// node. Installation kind is preserved.
+func (s *Store) UpdateAgentCapabilities(id int64, caps []string) (*AgentNode, error) {
+	normalized, err := normalizeAgentCapabilities(caps)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.db.Exec(`UPDATE agent_nodes SET capabilities = ? WHERE id = ?`, strings.Join(normalized, ","), id)
+	if err != nil {
+		return nil, err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return nil, fmt.Errorf("agent not found")
+	}
+	return s.GetAgentNode(id)
 }
 
 // EnsureLocalAgent returns the stable local-agent row, creating it once if
@@ -225,10 +313,12 @@ func (s *Store) CreateAgentNodeKind(name, kind string) (*AgentNode, error) {
 func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	var n AgentNode
 	var local int
+	var capsRaw string
 	err := s.db.QueryRow(
-		`SELECT id, name, kind, is_local, created_at FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`,
-	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.CreatedAt)
+		`SELECT id, name, kind, install_mode, capabilities, is_local, created_at FROM agent_nodes WHERE is_local = 1 ORDER BY id LIMIT 1`,
+	).Scan(&n.ID, &n.Name, &n.Kind, &n.InstallMode, &capsRaw, &local, &n.CreatedAt)
 	if err == nil {
+		n.Capabilities = decodeAgentCapabilities(capsRaw)
 		n.IsLocal = true
 		return &n, nil
 	}
@@ -236,14 +326,17 @@ func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	// Migration path: the historical row may still be named "Local Host" but
 	// without the flag (handled at startup too). Adopt it.
 	err = s.db.QueryRow(
-		`SELECT id, name, kind, created_at FROM agent_nodes WHERE name = ?`, name,
-	).Scan(&n.ID, &n.Name, &n.Kind, &n.CreatedAt)
+		`SELECT id, name, kind, install_mode, capabilities, created_at FROM agent_nodes WHERE name = ?`, name,
+	).Scan(&n.ID, &n.Name, &n.Kind, &n.InstallMode, &capsRaw, &n.CreatedAt)
 	if err == nil {
-		if _, uerr := s.db.Exec(`UPDATE agent_nodes SET is_local = 1, kind = 'docker' WHERE id = ?`, n.ID); uerr != nil {
+		if _, uerr := s.db.Exec(`UPDATE agent_nodes SET is_local = 1, kind = 'docker',
+			install_mode = 'container', capabilities = 'docker,exec,ssh' WHERE id = ?`, n.ID); uerr != nil {
 			return nil, uerr
 		}
 		n.IsLocal = true
 		n.Kind = "docker"
+		n.InstallMode = "container"
+		n.Capabilities = []string{"docker", "exec", "ssh"}
 		return &n, nil
 	}
 
@@ -253,25 +346,30 @@ func (s *Store) EnsureLocalAgent(name string) (*AgentNode, error) {
 	}
 	rawToken := "hlg_" + hex.EncodeToString(buf)
 	res, err := s.db.Exec(
-		`INSERT INTO agent_nodes (name, token_hash, kind, is_local) VALUES (?, ?, 'docker', 1)`,
+		`INSERT INTO agent_nodes (name, token_hash, kind, install_mode, capabilities, is_local)
+		 VALUES (?, ?, 'docker', 'container', 'docker,exec,ssh', 1)`,
 		name, hashToken(rawToken),
 	)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &AgentNode{ID: id, Name: name, Kind: "docker", IsLocal: true, EnrollToken: rawToken}, nil
+	return &AgentNode{ID: id, Name: name, Kind: "docker", InstallMode: "container",
+		Capabilities: []string{"docker", "exec", "ssh"}, IsLocal: true, EnrollToken: rawToken}, nil
 }
 
 func (s *Store) ValidateAgentToken(rawToken string) (*AgentNode, error) {
 	var n AgentNode
 	var local int
+	var capsRaw string
 	err := s.db.QueryRow(
-		`SELECT id, name, kind, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, '') FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
-	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.PublicKey, &n.KeyFingerprint)
+		`SELECT id, name, kind, install_mode, capabilities, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, '')
+		 FROM agent_nodes WHERE token_hash = ?`, hashToken(rawToken),
+	).Scan(&n.ID, &n.Name, &n.Kind, &n.InstallMode, &capsRaw, &local, &n.PublicKey, &n.KeyFingerprint)
 	if err != nil {
 		return nil, err
 	}
+	n.Capabilities = decodeAgentCapabilities(capsRaw)
 	n.IsLocal = local == 1
 	n.HasKey = n.PublicKey != ""
 	return &n, nil
@@ -280,12 +378,16 @@ func (s *Store) ValidateAgentToken(rawToken string) (*AgentNode, error) {
 func (s *Store) GetAgentNode(id int64) (*AgentNode, error) {
 	var n AgentNode
 	var local int
+	var capsRaw string
 	err := s.db.QueryRow(
-		`SELECT id, name, kind, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, ''), COALESCE(created_at, '') FROM agent_nodes WHERE id = ?`, id,
-	).Scan(&n.ID, &n.Name, &n.Kind, &local, &n.PublicKey, &n.KeyFingerprint, &n.CreatedAt)
+		`SELECT id, name, kind, install_mode, capabilities, is_local,
+		 COALESCE(public_key, ''), COALESCE(key_fingerprint, ''), COALESCE(created_at, '')
+		 FROM agent_nodes WHERE id = ?`, id,
+	).Scan(&n.ID, &n.Name, &n.Kind, &n.InstallMode, &capsRaw, &local, &n.PublicKey, &n.KeyFingerprint, &n.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
+	n.Capabilities = decodeAgentCapabilities(capsRaw)
 	n.IsLocal = local == 1
 	n.HasKey = n.PublicKey != ""
 	return &n, nil
@@ -316,7 +418,9 @@ func (s *Store) RenameAgentNode(id int64, name string) (*AgentNode, error) {
 }
 
 func (s *Store) ListAgentNodes() ([]AgentNode, error) {
-	rows, err := s.db.Query(`SELECT id, name, kind, is_local, COALESCE(public_key, ''), COALESCE(key_fingerprint, ''), COALESCE(created_at, '') FROM agent_nodes ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, kind, install_mode, capabilities, is_local,
+		COALESCE(public_key, ''), COALESCE(key_fingerprint, ''), COALESCE(created_at, '')
+		FROM agent_nodes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -326,9 +430,12 @@ func (s *Store) ListAgentNodes() ([]AgentNode, error) {
 	for rows.Next() {
 		var n AgentNode
 		var local int
-		if err := rows.Scan(&n.ID, &n.Name, &n.Kind, &local, &n.PublicKey, &n.KeyFingerprint, &n.CreatedAt); err != nil {
+		var capsRaw string
+		if err := rows.Scan(&n.ID, &n.Name, &n.Kind, &n.InstallMode, &capsRaw, &local,
+			&n.PublicKey, &n.KeyFingerprint, &n.CreatedAt); err != nil {
 			return nil, err
 		}
+		n.Capabilities = decodeAgentCapabilities(capsRaw)
 		n.IsLocal = local == 1
 		n.HasKey = n.PublicKey != ""
 		list = append(list, n)
@@ -793,6 +900,9 @@ func (s *Store) DeleteAgentNode(id int64) error {
 	// be offered again to another agent.
 	if _, err := tx.Exec(`UPDATE ssh_hosts SET node_id = 0, secret_envelope = '', secret_format = 0,
 		secret_updated_at = NULL, encrypted_private_key = '' WHERE node_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM proxmox_clusters WHERE node_id = ?`, id); err != nil {
 		return err
 	}
 	res, err := tx.Exec(`DELETE FROM agent_nodes WHERE id = ? AND is_local = 0`, id)

@@ -1,9 +1,11 @@
 # Proxmox VE via agent (WSS sortant)
 
 Dans Homelab Guard, un cluster Proxmox est toujours joint **par un agent**.
-L'agent initie une connexion WebSocket sortante vers Guard, puis exécute les
-appels à l'API Proxmox depuis son réseau local. Aucun port entrant n'est requis
-ni côté Guard ni côté Proxmox.
+L'agent Linux natif installé sur le nœud reçoit la capacité **Proxmox**,
+initie une connexion WebSocket sortante vers Guard, puis exécute les appels à
+l'API Proxmox depuis son réseau local. Aucun port entrant n'est requis ni côté
+Guard ni côté Proxmox. L'agent reste visible dans la page **Agents** ; l'onglet
+Proxmox VE conserve la configuration de l'endpoint et du token.
 
 ```
 Guard (NAS / datacenter)
@@ -28,6 +30,11 @@ Proxmox VE n'inclut ni Docker ni Podman. L'onglet Proxmox installe donc un
 - unité `homelab-guard-agent.service`.
 
 Aucun exécution de conteneur n'est nécessaire.
+
+Le même binaire peut aussi être installé avec l'installateur Linux natif
+(`install-linux-agent.sh`) en ajoutant les options `--proxmox-url`,
+`--proxmox-token-id` et `--proxmox-token-secret`. L'installateur Proxmox dédié
+reste supporté pour les installations existantes.
 
 ## Modèle de sécurité
 
