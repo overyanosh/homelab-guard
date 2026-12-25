@@ -130,7 +130,7 @@ case "$MODE" in
         --label homepage.group='Utilitaires' \
         --label homepage.name='Homelab Guard' \
         --label homepage.href='${SERVER_URL}' \
-        --label homepage.description='Gestion et supervision du NAS (SSO)' \
+        --label homepage.description='Gestion et supervision de l\'hôte (SSO)' \
         --label homepage.icon='${SERVER_URL}/logo-robot.png' \
         homelab-guard:remote >/dev/null"
     sleep 5

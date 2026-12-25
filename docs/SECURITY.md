@@ -35,9 +35,9 @@ Il complète :
 
 ---
 
-## 2. Hôte et NAS
+## 2. Hôte et système
 
-- Appliquer les mises à jour du système d’exploitation/NAS et de Docker (ADM, DSM, paquets).
+- Appliquer les mises à jour du système d’exploitation, de Docker et des paquets.
 - Comptes :
   - un compte administrateur nominatif, mot de passe long, 2FA si disponible ;
   - pas de compte partagé ; désactiver les comptes inutilisés.
@@ -72,11 +72,11 @@ Guard a besoin du socket pour administrer les conteneurs. Ce socket est
 - si l’on veut durcir, utiliser un **socket proxy** qui n’expose que les
   points de terminaison nécessaires (attention : Guard utilise de nombreuses routes Docker,
   il faut les autoriser explicitement) ;
-- vérifier les permissions : sur le NAS, le socket est souvent
+- vérifier les permissions : sur certains hôtes, le socket est souvent
   `root:docker (0660)`. Guard peut tourner avec `--group-add <gid docker>` et
   `--user 10001:10001` si le volume `/data` est chowné à `10001:10001`.
 
-> Le déploiement NAS actuel utilise `--user 0:0` pour accéder au socket. C’est
+> Le déploiement actuel utilise `--user 0:0` pour accéder au socket. C’est
 > un compromis : il faut alors protéger l’accès à Guard avec autant de soin
 > qu’un accès root.
 

@@ -19,7 +19,7 @@ n'est pas une garantie pour toutes les configurations.
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
 | **Homelab Guard** | `0.9.70` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
-| **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard (NAS). |
+| **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard de test. |
 | **Docker Engine** | `29.10.1` (API 1.57) | **Testé** | Hôte agent Docker (Ubuntu 24.04.5). |
 | **Docker Engine** | versions antérieures | **Non testé** | Aucune garantie sur les anciennes API. |
 | **Docker Compose** | `v5.3.1` (plugin v2) | **Testé** | Fichier `deploy/docker-compose.yml`. |
@@ -28,7 +28,6 @@ n'est pas une garantie pour toutes les configurations.
 | **Proxmox VE** | API `8006`, agent `≥ 0.9.51` | **Supporté** | Nœud Proxmox hors ligne au moment de la rédaction ; à revalider. Voir [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md). |
 | **Ubuntu** | `24.04.5 LTS` | **Testé** | Hôte agent Docker de test. |
 | **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce laboratoire (nœud hors ligne). |
-| **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du laboratoire. |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
 | **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
 | **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Validé sur plusieurs hôtes de test. |

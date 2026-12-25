@@ -2270,8 +2270,8 @@ export default function App() {
                     </span>
                     <span className="text-faint">
                       {t(
-                        'Conteneurs du NAS et de tous les agents, avec routage des actions vers le bon nœud.',
-                        'Containers from the NAS and all agents, with actions routed to the right node.'
+                        'Conteneurs de l\'hôte local et de tous les agents, avec routage des actions vers le bon nœud.',
+                        'Containers from the local host and all agents, with actions routed to the right node.'
                       )}
                     </span>
                   </div>
