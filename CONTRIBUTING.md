@@ -1,30 +1,31 @@
-# Contributing to Homelab Guard
+# Contribuer à Homelab Guard
 
-Thank you for your interest in contributing to **Homelab Guard**!
+Merci de votre intérêt pour **Homelab Guard** !
 
-## Prerequisites
-* Go 1.26+
-* Node.js 22+ & npm
-* Python 3.12+
-* Docker
+## Prérequis
 
-## Coding Standards
-* Format Go code with `gofmt` and ensure `go vet ./...` passes.
-* Keep `CGO_ENABLED=0` compatibility for static `amd64`/`arm64` cross-compilation.
-* Never log plaintext secrets, SSH private keys, or API tokens.
-* Follow Conventional Commits (`feat:`, `fix:`, `docs:`, `sec:`, `chore:`).
+- Go 1.26+
+- Node.js 22+ et npm
+- Python 3.12+
+- Docker
 
-## Documentation and language
-* User-facing documentation (`README.md`, `docs/`) uses **French** as the reference language.
-* Code, code comments, commit messages and this file remain in English.
-* Read [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) before changing documentation.
-* Use generic paths, domains and IPs in product docs. Instance-specific values belong in
-  [`docs/INSTANCE-NOTES.md`](docs/INSTANCE-NOTES.md).
-* Check Markdown links and anchors before opening a PR:
+## Normes de code
+
+- Formater le code Go avec `gofmt` et vérifier que `go vet ./...` passe.
+- Conserver la compatibilité `CGO_ENABLED=0` pour la compilation croisée statique `amd64`/`arm64`.
+- Ne jamais journaliser de secret en clair, de clé privée SSH ou de jeton d’API.
+- Suivre les Conventional Commits (`feat:`, `fix:`, `docs:`, `sec:`, `chore:`).
+
+## Documentation et langue
+
+- La documentation utilisateur (`README.md`, `docs/`) et ce guide sont rédigés en **français**.
+- Le code, les commentaires de code et les messages de commit peuvent rester en anglais.
+- Lire [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) avant de modifier la documentation.
+- Utiliser des chemins, domaines et adresses IP génériques dans la documentation produit. Ne jamais publier de valeur propre à une instance réelle ; les exemples vont dans [`docs/INSTANCE-NOTES.md`](docs/INSTANCE-NOTES.md).
+- Vérifier les liens et les ancres Markdown avant d’ouvrir une PR :
 
   ```bash
   python3 scripts/check-docs-links.py
   ```
 
-* A user-visible change needs both a technical entry in `CHANGES.md` and a summary in
-  [`docs/RELEASES.md`](docs/RELEASES.md).
+- Un changement visible par l’utilisateur nécessite une entrée technique dans `CHANGES.md` et un résumé dans [`docs/RELEASES.md`](docs/RELEASES.md).

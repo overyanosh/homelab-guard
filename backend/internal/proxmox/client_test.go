@@ -52,7 +52,7 @@ func TestGuestIPsAndDiskUsage(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":{"result":[
 				{"name":"lo","ip-addresses":[{"ip-address":"127.0.0.1","ip-address-type":"ipv4"}]},
 				{"name":"eth0","ip-addresses":[
-					{"ip-address":"192.168.1.50","ip-address-type":"ipv4"},
+					{"ip-address":"192.0.2.50","ip-address-type":"ipv4"},
 					{"ip-address":"fe80::1","ip-address-type":"ipv6"}
 				]}
 			]}}`))
@@ -62,7 +62,7 @@ func TestGuestIPsAndDiskUsage(t *testing.T) {
 				{"mountpoint":"/","total-bytes":483183820800,"used-bytes":107374182400}
 			]}}`))
 		case "/api2/json/nodes/pve/lxc/101/interfaces":
-			_, _ = w.Write([]byte(`{"data":[{"name":"eth0","inet":"192.168.1.51/24","inet6":"fe80::2/64"}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"name":"eth0","inet":"192.0.2.51/24","inet6":"fe80::2/64"}]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -77,7 +77,7 @@ func TestGuestIPsAndDiskUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ips) != 1 || ips[0] != "192.168.1.50" {
+	if len(ips) != 1 || ips[0] != "192.0.2.50" {
 		t.Fatalf("unexpected qemu IPs: %v", ips)
 	}
 	used, total, err := c.GetGuestDiskUsage(context.Background(), "pve", "qemu", 100)
@@ -91,7 +91,7 @@ func TestGuestIPsAndDiskUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lxcIPs) != 1 || lxcIPs[0] != "192.168.1.51" {
+	if len(lxcIPs) != 1 || lxcIPs[0] != "192.0.2.51" {
 		t.Fatalf("unexpected lxc IPs: %v", lxcIPs)
 	}
 }

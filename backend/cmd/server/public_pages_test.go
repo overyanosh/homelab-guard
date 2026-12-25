@@ -87,3 +87,21 @@ func TestPublicPagesWithOIDCEnabled(t *testing.T) {
 		t.Fatalf("privacy page should be public and offer a login link")
 	}
 }
+
+func TestPublicPagesUseRequestOriginAndContact(t *testing.T) {
+	t.Setenv("GUARD_CONTACT_EMAIL", "privacy@example.org")
+	provider := oidc.NewFromEnv("")
+	mux := newPublicTestMux(provider)
+	req := httptest.NewRequest(http.MethodGet, "/privacy", nil)
+	req.Host = "guard.example.com"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if !strings.Contains(body, "https://guard.example.com") {
+		t.Fatalf("privacy page should use the request origin")
+	}
+	if !strings.Contains(body, "privacy@example.org") {
+		t.Fatalf("privacy page should use GUARD_CONTACT_EMAIL")
+	}
+}

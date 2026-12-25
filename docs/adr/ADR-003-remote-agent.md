@@ -2,7 +2,7 @@
 
 | Rubrique | Contenu |
 |---|---|
-| **Statut** | Accepté (`Accepted`) |
+| **Statut** | Accepté |
 | **Date** | 2026-11-26 (révisé le 2026-11-29 pour l'agent Proxmox) |
 
 ## Contexte

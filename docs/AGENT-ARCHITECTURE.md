@@ -26,7 +26,7 @@ du mode de déploiement. Elle complète [`ARCHITECTURE.md`](ARCHITECTURE.md),
 
 ## Les cinq couches
 
-### 1. Agent Core
+### 1. Cœur de l’agent (Agent Core)
 
 **Rôle** : stabiliser le contrat commun entre Guard et tous les agents.
 
@@ -44,7 +44,7 @@ formellement versionné.
 **Cible** : protocole versionné, capacités négociées, compatibilité ascendante
 explicite et tests de contrat entre Guard et l’agent.
 
-### 2. Linux Adapter
+### 2. Adaptateur Linux (Linux Adapter)
 
 **Rôle** : représenter l’hôte Linux lui-même, indépendamment des conteneurs.
 
@@ -63,7 +63,7 @@ périodique, sans accord implicite de privilèges supplémentaires. Les métriqu
 lisibles par l’utilisateur de l’agent restent accessibles ; les commandes
 privilégiées devront être explicitement autorisées.
 
-### 3. Container Adapters
+### 3. Adaptateurs de conteneurs (Container Adapters)
 
 **Rôle** : exposer une interface commune aux moteurs de conteneurs.
 
@@ -82,7 +82,7 @@ ne sont pas encore abstraites dans une interface dédiée.
 spécificités exposées comme capacités ou options, sans masquer les différences
 de sécurité.
 
-### 4. Infrastructure Adapter
+### 4. Adaptateur d’infrastructure (Infrastructure Adapter)
 
 **Rôle** : intégrer les infrastructures autres que les conteneurs.
 
@@ -99,7 +99,7 @@ apparaît désormais comme un agent Linux natif doté de la capacité Proxmox.
 audit des sessions SSH et des opérations Proxmox, sans donner à Guard un accès
 réseau direct aux infrastructures.
 
-### 5. Policy Engine
+### 5. Moteur de politiques (Policy Engine)
 
 **Rôle** : centraliser les décisions d’autorisation, de validation et d’audit.
 

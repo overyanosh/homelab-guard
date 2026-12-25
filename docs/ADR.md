@@ -11,9 +11,9 @@ la **remplace** et référence l'ancien.
 
 | Statut | Signification |
 |---|---|
-| **Proposé** (`Proposed`) | Décision en discussion, non encore appliquée. |
-| **Accepté** (`Accepted`) | Décision validée et appliquée dans le code. |
-| **Remplacé** (`Superseded`) | Décision conservée pour l'historique, remplacée par un ADR plus récent. |
+| **Proposé** | Décision en discussion, non encore appliquée. |
+| **Accepté** | Décision validée et appliquée dans le code. |
+| **Remplacé** | Décision conservée pour l'historique, remplacée par un ADR plus récent. |
 
 ## Index
 

@@ -1,20 +1,16 @@
-# Security Policy
+# Politique de sécurité
 
-## Security Architecture
-* **Encrypted Secret Vault (`AES-256-GCM`)**: SSH keys and Proxmox tokens are encrypted at rest in SQLite using `MASTER_KEY`.
-* **Zero-Trust Web SSH Bastion**: SSH private keys are decrypted strictly in server memory and never sent to the browser.
-* **Outbound-Only Agent Connectivity (`mTLS` / `WSS`)**: Remote Docker/Swarm agents connect outbound using hashed enrollment tokens (`SHA-256`) and optional client certificates.
-* **Read-Only Sandbox Testing**: Automated container regression tests mount volumes in `:ro` mode.
+## Architecture de sécurité
 
-## Reporting a Vulnerability
-Please use **GitHub Private Vulnerability Reporting** under **Security -> Advisories** rather than opening a public issue.
+- **Coffre de secrets chiffré (`AES-256-GCM`)** : les clés SSH et les jetons Proxmox sont chiffrés au repos dans SQLite avec `MASTER_KEY`.
+- **Bastion SSH web zéro confiance** : les clés privées SSH sont déchiffrées strictement en mémoire côté serveur et ne sont jamais envoyées au navigateur.
+- **Connexion sortante des agents (`mTLS` / `WSS`)** : les agents Docker/Swarm distants se connectent en sortie avec des jetons d’enrôlement hachés (`SHA-256`) et des certificats clients optionnels.
+- **Tests de régression en bac à sable** : les tests automatisés des conteneurs montent les volumes en mode `:ro`.
 
-## Dependency advisories
+## Signaler une vulnérabilité
 
-Homelab Guard imports the Docker **client** library (`github.com/docker/docker`),
-but never runs a Docker daemon. Dependabot advisories that only affect daemon
-endpoints — `docker cp` archive handling, legacy plugin privilege validation —
-are therefore not reachable from this application. They are dismissed as
-“not used” with a justification, and the dependency will be upgraded as soon as
-a patched Go module version is published.
+Utilisez de préférence **GitHub Private Vulnerability Reporting**, dans **Security → Advisories**, plutôt que d’ouvrir une issue publique.
 
+## Avis de dépendances
+
+Homelab Guard importe la bibliothèque **cliente** Docker (`github.com/docker/docker`), mais n’exécute jamais de démon Docker. Les avis Dependabot qui ne concernent que les points de terminaison du démon — gestion des archives `docker cp`, validation des privilèges des anciens plugins — ne sont donc pas exploitables dans cette application. Ils sont écartés avec la justification « non utilisé » et la dépendance sera mise à jour dès qu’une version corrigée du module Go sera publiée.

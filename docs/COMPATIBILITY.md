@@ -26,14 +26,14 @@ n'est pas une garantie pour toutes les configurations.
 | **Podman** | `5.x` — rootless (sans privilèges root) et rootful (avec privilèges root) | **Supporté** | Compilation de l'image testée avec `5.8.9` ; exécution non revalidée dans ce laboratoire. Guide : [`README-PODMAN`](../deploy/README-PODMAN.md). |
 | **Docker Swarm** | Détection et opérations de base | **Supporté** | Aucun Swarm actif dans le laboratoire au moment de la rédaction ; stacks Swarm avancées non testées. |
 | **Proxmox VE** | API `8006`, agent `≥ 0.9.51` | **Supporté** | Nœud Proxmox hors ligne au moment de la rédaction ; à revalider. Voir [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md). |
-| **Ubuntu** | `24.04.5 LTS` | **Testé** | Hôte agent Docker (Dockerbay). |
+| **Ubuntu** | `24.04.5 LTS` | **Testé** | Hôte agent Docker de test. |
 | **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce laboratoire (nœud hors ligne). |
 | **Synology ADM** | Docker `29.6.2` | **Testé** | Hôte serveur Guard du laboratoire. |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
 | **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
-| **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Déployé sur NAS, Dockerbay, PC-IA et Nobara. |
+| **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Validé sur plusieurs hôtes de test. |
 | **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
-| **Agent Proxmox** | `0.9.70` | **Testé** | Déployé sur pve-games (systemd, identité X25519 persistante). |
+| **Agent Proxmox** | `0.9.70` | **Testé** | Validé sur un nœud Proxmox de test avec service systemd. |
 | **Authentik / OIDC** | `2026.11.0` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
 | **Firefox** | `160` | **Testé** | Navigateur du laboratoire. |
 | **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce laboratoire. |

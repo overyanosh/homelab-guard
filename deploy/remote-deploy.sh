@@ -129,9 +129,9 @@ case "$MODE" in
         -e GUARD_DEPLOY_HEALTH_GRACE=${GUARD_DEPLOY_HEALTH_GRACE:-10s} \
         --label homepage.group='Utilitaires' \
         --label homepage.name='Homelab Guard' \
-        --label homepage.href='https://guard.lebas.me' \
+        --label homepage.href='${SERVER_URL}' \
         --label homepage.description='Gestion et supervision du NAS (SSO)' \
-        --label homepage.icon='https://guard.lebas.me/logo-robot.png' \
+        --label homepage.icon='${SERVER_URL}/logo-robot.png' \
         homelab-guard:remote >/dev/null"
     sleep 5
     remote 'docker ps --filter name=homelab-guard --format "{{.Names}} | {{.Status}} | {{.Ports}}"'

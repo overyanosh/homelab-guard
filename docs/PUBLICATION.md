@@ -2,13 +2,14 @@
 
 > **Portée.** Guide produit. Les URL ci-dessous utilisent la variable
 > `GUARD_PUBLIC_URL` avec l’exemple `https://guard.example.com`. Les valeurs de
-> l’installation de référence sont dans [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md).
+> l’exemple générique sont dans [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md).
 > Voir aussi [`DOCUMENTATION.md`](DOCUMENTATION.md).
 
 ## Variables d’exemple
 
 ```bash
 export GUARD_PUBLIC_URL=https://guard.example.com
+export GUARD_CONTACT_EMAIL=contact@example.com
 export EXAMPLE_DOMAIN=example.com
 ```
 
@@ -19,6 +20,9 @@ export EXAMPLE_DOMAIN=example.com
 | Accueil | `${GUARD_PUBLIC_URL}/` | Mire de connexion (logo + bouton **Se connecter avec OIDC**), avec liens légaux en pied de carte |
 | Confidentialité | `${GUARD_PUBLIC_URL}/privacy` | Politique de confidentialité détaillée (RGPD) |
 | Conditions | `${GUARD_PUBLIC_URL}/terms` | Conditions d’utilisation |
+
+Le contact affiché dans les pages légales est configurable avec
+`GUARD_CONTACT_EMAIL` (par défaut `contact@example.com`).
 
 ## Comportement
 

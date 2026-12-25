@@ -44,6 +44,10 @@
 - Documentation de la vision d'architecture de l'agent en cinq couches
   (`docs/AGENT-ARCHITECTURE.md`) : Agent Core, Linux Adapter, Container
   Adapters, Infrastructure Adapter et Policy Engine.
+- Documentation entièrement en français (`CONTRIBUTING.md`, `SECURITY.md`,
+  pages légales) et suppression des valeurs d'infrastructure réelles des
+  documents et exemples. Les pages légales utilisent l'origine de la requête et
+  `GUARD_CONTACT_EMAIL`.
 
 ## Version 0.9.69 (2026-12-03) — Menu personnalisable
 

@@ -302,8 +302,8 @@ export function AiConsole({
               }
             }}
             placeholder={t(
-              'Ex: quels conteneurs sont arrêtés ? Ajoute 192.168.0.0/24 aux réseaux inclus WARP…',
-              'E.g. which containers are stopped? Add 192.168.0.0/24 to WARP included networks…'
+              'Ex: quels conteneurs sont arrêtés ? Ajoute 192.0.2.0/24 aux réseaux inclus WARP…',
+              'E.g. which containers are stopped? Add 192.0.2.0/24 to WARP included networks…'
             )}
             className="min-h-16 flex-1 resize-none rounded-lg border border-line bg-app p-3 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none"
           />

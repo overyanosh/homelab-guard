@@ -86,7 +86,7 @@
 | Étiquettes `guard.*` | [`docs/LABELS.md`](docs/LABELS.md) |
 | Système de design (Vigilance industrielle) et thèmes jour/nuit/système | [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md) |
 | **Politique de documentation** : langue, chemins, domaines, versions et liens | [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) |
-| **Notes d'instance** : valeurs de l'installation de référence (exemple) | [`docs/INSTANCE-NOTES.md`](docs/INSTANCE-NOTES.md) |
+| **Notes d'instance** : exemple générique, sans valeur d'infrastructure réelle | [`docs/INSTANCE-NOTES.md`](docs/INSTANCE-NOTES.md) |
 | **Résumés utilisateur** : ce qui change concrètement à chaque version | [`docs/RELEASES.md`](docs/RELEASES.md) |
 
 ### 🔐 Lecture des fichiers compose et sécurité

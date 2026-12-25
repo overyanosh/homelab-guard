@@ -83,6 +83,7 @@ produit utilise des variables explicites :
 | `MEDIA_DIR` | Répertoire des médias, si utilisé | `/srv/media` |
 | `GUARD_PUBLIC_URL` | URL publique de Guard | `https://guard.example.com` |
 | `GUARD_BIND_ADDR` | Adresse d'écoute du port Compose (défaut `127.0.0.1`) | `127.0.0.1` |
+| `GUARD_CONTACT_EMAIL` | Contact affiché dans les pages légales | `contact@example.com` |
 | `EXAMPLE_DOMAIN` | Domaine d'exemple | `example.com` |
 | `LAN_SUBNET` | Sous-réseau d'exemple (RFC 5737) | `192.0.2.0/24` |
 | `GUARD_NODE` | Hôte principal | `node-a` |
@@ -146,20 +147,22 @@ concerné, faut-il agir (migration, redémarrage, sauvegarde).
 
 ## 7. Notes d'instance
 
-[`INSTANCE-NOTES.md`](INSTANCE-NOTES.md) est le seul endroit où l'on trouve :
+[`INSTANCE-NOTES.md`](INSTANCE-NOTES.md) ne contient que des **valeurs
+d'exemple génériques** :
 
-- le domaine réel de l'installation de référence ;
-- les chemins réels du NAS ou de l'hôte ;
-- les noms et adresses des nœuds ;
-- les choix réseau propres à cette installation.
+- domaine `example.com` et URL `https://guard.example.com` ;
+- hôtes `node-a`, `node-b` et plages RFC 5737 ;
+- chemins neutres comme `/srv/docker` et `/srv/backups`.
 
-Ces notes sont utiles pour reproduire l'installation, mais **ne sont pas des
-prérequis**. Un lecteur doit pouvoir installer Guard sans les lire.
+Aucune valeur réelle d'infrastructure ne doit être publiée dans ce document ni
+dans un autre document du dépôt. Ces notes servent à illustrer une topologie,
+mais **ne sont pas des prérequis**. Un lecteur doit pouvoir installer Guard sans
+les lire.
 
 ## 8. Liste de vérification avant de publier
 
 - [ ] La page est en français (ou une traduction est explicitement liée).
-- [ ] Les chemins et domaines sont génériques ou référencés dans `INSTANCE-NOTES.md`.
+- [ ] Les chemins, domaines et adresses sont génériques ; aucune valeur réelle d’infrastructure n’est publiée.
 - [ ] La version courante est exacte, ou la mention historique est justifiée.
 - [ ] Les liens relatifs et les ancres sont valides (`check-docs-links.py`).
 - [ ] Une entrée `CHANGES.md` et un résumé `RELEASES.md` existent pour la version.
@@ -168,7 +171,7 @@ prérequis**. Un lecteur doit pouvoir installer Guard sans les lire.
 ## Documents liés
 
 - [`README.md`](../README.md) — point d'entrée.
-- [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md) — valeurs de l'installation de référence.
+- [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md) — exemple générique, sans valeur d'infrastructure réelle.
 - [`RELEASES.md`](RELEASES.md) — résumés utilisateur par version.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — architecture actuelle et cible.
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md) — contribution au code et à la documentation.

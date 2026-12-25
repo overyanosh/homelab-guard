@@ -2,7 +2,7 @@
 
 | Rubrique | Contenu |
 |---|---|
-| **Statut** | Accepté (`Accepted`, révisé le 2026-12-03) |
+| **Statut** | Accepté (révisé le 2026-12-03) |
 | **Date** | 2026-11-24 (révision : 2026-12-03) |
 
 ## Contexte

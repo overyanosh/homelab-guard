@@ -335,7 +335,7 @@ export function AgentsPanel({
                 className={inputCls}
                 value={podmanUser}
                 onChange={(e) => setPodmanUser(e.target.value)}
-                placeholder={t('ex: drfataliste', 'e.g. drfataliste')}
+                placeholder={t('ex: podman-user', 'e.g. podman-user')}
               />
               <p className="mt-1 text-[11px] text-faint">
                 {t(

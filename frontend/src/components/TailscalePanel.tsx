@@ -851,7 +851,7 @@ export function TailscalePanel({ isAdmin, view }: { isAdmin: boolean; view: 'inf
                       className={inputCls}
                       value={item.label}
                       onChange={(e) => updateContainer(index, { label: e.target.value })}
-                      placeholder="Dockerbay"
+                      placeholder="node-b"
                     />
                   </div>
                   <div>

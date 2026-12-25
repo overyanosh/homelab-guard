@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"html/template"
 	"net/http"
 	"os"
@@ -61,8 +62,6 @@ var publicLayout = template.Must(template.New("public").Parse(`<!doctype html>
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { border:1px solid var(--line); padding:9px 10px; text-align:left; vertical-align:top; color:var(--muted); }
   th { background:var(--panel); color:var(--text); font-weight:600; }
-  .en { border-top:1px dashed var(--line); margin-top:44px; padding-top:22px; }
-  .en h2 { font-size:18px; margin-top:0; }
   footer { border-top:1px solid var(--line); margin-top:48px; padding:26px 0 40px; font-size:13px; color:var(--muted); }
   footer a { color:var(--muted); }
   code { background:#26221f; border:1px solid var(--line); border-radius:5px; padding:1px 5px; font-size:.9em; }
@@ -129,15 +128,30 @@ func requestOrigin(r *http.Request) string {
 	return scheme + "://" + host
 }
 
+func publicContactEmail() string {
+	email := strings.TrimSpace(os.Getenv("GUARD_CONTACT_EMAIL"))
+	if email == "" {
+		email = "contact@example.com"
+	}
+	return email
+}
+
+func renderPublicContent(content template.HTML, r *http.Request) template.HTML {
+	out := string(content)
+	out = strings.ReplaceAll(out, "{{ORIGIN}}", html.EscapeString(requestOrigin(r)))
+	out = strings.ReplaceAll(out, "{{CONTACT}}", html.EscapeString(publicContactEmail()))
+	return template.HTML(out)
+}
+
 // registerPublicPages exposes the URLs required by application publishers: a
 // public home page (reachable without login), the privacy policy and the terms
 // of use. The private console stays behind OIDC.
 func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider) {
 	mux.HandleFunc("GET /privacy", func(w http.ResponseWriter, r *http.Request) {
-		servePublicPage(w, http.StatusOK, "Politique de confidentialité — Homelab Guard", privacyContent, provider.Enabled(), "public, max-age=3600")
+		servePublicPage(w, http.StatusOK, "Politique de confidentialité — Homelab Guard", renderPublicContent(privacyContent, r), provider.Enabled(), "public, max-age=3600")
 	})
 	mux.HandleFunc("GET /terms", func(w http.ResponseWriter, r *http.Request) {
-		servePublicPage(w, http.StatusOK, "Conditions d’utilisation — Homelab Guard", termsContent, provider.Enabled(), "public, max-age=3600")
+		servePublicPage(w, http.StatusOK, "Conditions d’utilisation — Homelab Guard", renderPublicContent(termsContent, r), provider.Enabled(), "public, max-age=3600")
 	})
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -164,17 +178,17 @@ const privacyContent = template.HTML(`
 <h1>Politique de confidentialité</h1>
 <p class="muted">Dernière mise à jour : 1<sup>er</sup> décembre 2026 — version 1.0</p>
 
-<p>La présente politique décrit de manière détaillée les données traitées par l’instance <strong>Homelab Guard</strong> accessible à l’adresse <code>guard.lebas.me</code>, la manière dont elles sont collectées, utilisées, conservées et protégées, ainsi que les droits dont vous disposez. Homelab Guard est un logiciel auto-hébergé : l’exploitant de l’instance est responsable du traitement.</p>
+<p>La présente politique décrit de manière détaillée les données traitées par l’instance <strong>Homelab Guard</strong> accessible à l’adresse <code>{{ORIGIN}}</code>, la manière dont elles sont collectées, utilisées, conservées et protégées, ainsi que les droits dont vous disposez. Homelab Guard est un logiciel auto-hébergé : l’exploitant de l’instance est responsable du traitement.</p>
 
 <h2>1. Responsable du traitement et contact</h2>
 <p>Le responsable du traitement est l’exploitant de l’instance, qui héberge le service sur sa propre infrastructure et détermine les finalités et les moyens du traitement. Pour toute question, demande d’accès ou exercice de vos droits :</p>
 <ul>
-  <li>par e-mail : <a href="mailto:privacy@lebas.me">privacy@lebas.me</a> ;</li>
+  <li>par e-mail : <a href="mailto:{{CONTACT}}">{{CONTACT}}</a> ;</li>
   <li>via le canal public du projet : <a href="https://github.com/overyanosh/homelab-guard/issues" rel="noreferrer">github.com/overyanosh/homelab-guard/issues</a>.</li>
 </ul>
 
 <h2>2. Champ d’application</h2>
-<p>Cette politique couvre le site <code>guard.lebas.me</code> et l’application Homelab Guard qui y est servie, y compris ses pages publiques (accueil, confidentialité, conditions) et sa console d’administration protégée par authentification. Elle ne couvre pas les sites tiers vers lesquels des liens peuvent pointer.</p>
+<p>Cette politique couvre le site <code>{{ORIGIN}}</code> et l’application Homelab Guard qui y est servie, y compris ses pages publiques (accueil, confidentialité, conditions) et sa console d’administration protégée par authentification. Elle ne couvre pas les sites tiers vers lesquels des liens peuvent pointer.</p>
 
 <h2>3. Données collectées</h2>
 <p>Homelab Guard ne collecte que les données nécessaires à l’authentification, à l’exploitation et à la sécurité de l’infrastructure de l’exploitant. Les catégories sont les suivantes :</p>
@@ -257,7 +271,7 @@ const privacyContent = template.HTML(`
 <p>Le service est publié en HTTPS via un reverse proxy. Les sessions sont signées et <code>HttpOnly</code>, les secrets sont chiffrés au repos et masqués dans l’interface, et l’accès est restreint aux comptes autorisés par l’exploitant. Les actions sensibles (recréation de conteneurs, suppression de stacks, services critiques) demandent une confirmation explicite. Aucun système n’étant infaillible, l’exploitant applique les mises à jour de sécurité et sauvegarde ses données.</p>
 
 <h2>10. Vos droits</h2>
-<p>Conformément au RGPD, vous disposez des droits suivants : accès à vos données, rectification, effacement, limitation du traitement, opposition, portabilité lorsque applicable, et retrait d’un consentement éventuel. Pour les exercer, contactez l’exploitant à <a href="mailto:privacy@lebas.me">privacy@lebas.me</a> ou via le canal public du projet. Une réponse est apportée dans les délais prévus par la réglementation. Vous pouvez également introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr" rel="noreferrer">cnil.fr</a>) ou de votre autorité de protection des données.</p>
+<p>Conformément au RGPD, vous disposez des droits suivants : accès à vos données, rectification, effacement, limitation du traitement, opposition, portabilité lorsque applicable, et retrait d’un consentement éventuel. Pour les exercer, contactez l’exploitant à <a href="mailto:{{CONTACT}}">{{CONTACT}}</a> ou via le canal public du projet. Une réponse est apportée dans les délais prévus par la réglementation. Vous pouvez également introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr" rel="noreferrer">cnil.fr</a>) ou de votre autorité de protection des données.</p>
 
 <h2>11. Mineurs</h2>
 <p>Le service n’est pas destiné aux mineurs et ne collecte pas sciemment de données les concernant. Si une telle donnée était portée à la connaissance de l’exploitant, elle serait supprimée.</p>
@@ -266,26 +280,15 @@ const privacyContent = template.HTML(`
 <p>Cette politique peut être mise à jour pour refléter l’évolution du service ou de la réglementation. La date de dernière mise à jour et le numéro de version figurent en tête de page. Les changements substantiels sont signalés aux utilisateurs autorisés.</p>
 
 <h2>13. Contact</h2>
-<p>Pour toute question relative à cette politique ou à vos données : <a href="mailto:privacy@lebas.me">privacy@lebas.me</a> — ou <a href="https://github.com/overyanosh/homelab-guard/issues" rel="noreferrer">le suivi public du projet</a>.</p>
+<p>Pour toute question relative à cette politique ou à vos données : <a href="mailto:{{CONTACT}}">{{CONTACT}}</a> — ou <a href="https://github.com/overyanosh/homelab-guard/issues" rel="noreferrer">le suivi public du projet</a>.</p>
 
-<div class="en">
-  <h2>English summary</h2>
-  <p><strong>Data controller.</strong> The operator of this self-hosted Homelab Guard instance is the data controller and can be reached at <a href="mailto:privacy@lebas.me">privacy@lebas.me</a>.</p>
-  <p><strong>Data we process.</strong> (1) OIDC identity: subject identifier, email, display name and groups, to authenticate users and apply roles. (2) A signed, HttpOnly session cookie, to keep users signed in (12-hour default). (3) Technical logs: timestamp, IP address, user agent and administrative actions, for security and diagnostics. (4) Infrastructure metadata the operator connects: containers, stacks, images, volumes, networks, nodes, backups, disk usage and Cloudflare/Tailscale/Proxmox settings. (5) Operator-configured parameters and secrets, encrypted at rest.</p>
-  <p><strong>How we use it.</strong> Only to authenticate users, operate and secure the operator’s infrastructure, diagnose errors and honour integrations the operator explicitly configures (identity provider, reverse proxy/tunnel, Proxmox, Tailscale, Cloudflare, AI endpoint).</p>
-  <p><strong>What we never do.</strong> We do not sell, rent or share personal data with advertisers, we do not run advertising or third-party analytics, and there is no public sign-up.</p>
-  <p><strong>Cookies.</strong> Only a strictly necessary signed session cookie is set. No tracking or advertising cookies are used.</p>
-  <p><strong>Retention.</strong> Sessions expire automatically; technical logs are kept for a short, proportionate period; administrative data is kept while the instance is operated and can be deleted by the operator at any time.</p>
-  <p><strong>Your rights.</strong> You may request access, rectification, erasure, restriction, objection or portability, and withdraw consent where applicable, by contacting <a href="mailto:privacy@lebas.me">privacy@lebas.me</a>. You may also lodge a complaint with your data protection authority (CNIL in France).</p>
-  <p><strong>Security.</strong> HTTPS via a reverse proxy, signed HttpOnly sessions, encrypted secrets, restricted access and explicit confirmation for sensitive operations.</p>
-</div>
 `)
 
 const termsContent = template.HTML(`
 <h1>Conditions d’utilisation</h1>
 <p class="muted">Dernière mise à jour : 1<sup>er</sup> décembre 2026</p>
 
-<p>Les présentes conditions régissent l’utilisation de l’instance <strong>Homelab Guard</strong> accessible à l’adresse <code>guard.lebas.me</code>. En vous connectant, vous acceptez ces conditions.</p>
+<p>Les présentes conditions régissent l’utilisation de l’instance <strong>Homelab Guard</strong> accessible à l’adresse <code>{{ORIGIN}}</code>. En vous connectant, vous acceptez ces conditions.</p>
 
 <h2>1. Objet</h2>
 <p>Homelab Guard est une console d’administration auto-hébergée permettant à l’exploitant de gérer des conteneurs, des stacks, des mises à jour d’images, des nœuds distants et divers services d’infrastructure. Le service est fourni à titre personnel et privé.</p>
@@ -323,10 +326,6 @@ const termsContent = template.HTML(`
 <p>Ces conditions peuvent être mises à jour. La date de dernière mise à jour figure en tête de page. L’utilisation du service après une modification vaut acceptation des nouvelles conditions.</p>
 
 <h2>11. Contact</h2>
-<p>Pour toute question : <a href="mailto:privacy@lebas.me">privacy@lebas.me</a> — ou <a href="https://github.com/overyanosh/homelab-guard/issues" rel="noreferrer">le suivi public du projet</a>.</p>
+<p>Pour toute question : <a href="mailto:{{CONTACT}}">{{CONTACT}}</a> — ou <a href="https://github.com/overyanosh/homelab-guard/issues" rel="noreferrer">le suivi public du projet</a>.</p>
 
-<div class="en">
-  <h2>English summary</h2>
-  <p>Homelab Guard is a private, self-hosted administration console. Access is limited to accounts authorized by the operator through OpenID Connect; there is no public sign-up. You must not attempt unauthorized access, disrupt the service or use it for unlawful content. The service is provided “as is”, without availability guarantee, and the operator is not liable for data loss or indirect damages to the extent permitted by law. The software is licensed under Apache-2.0. These terms are governed by French law. See the <a href="/privacy">privacy policy</a> for data processing details.</p>
-</div>
 `)

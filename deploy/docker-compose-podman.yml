@@ -36,6 +36,7 @@ services:
       homepage.icon: "${GUARD_PUBLIC_URL:-http://localhost:9015}/logo-robot.png"
     environment:
       - TZ=${TZ:-Europe/Paris}
+      - GUARD_CONTACT_EMAIL=${GUARD_CONTACT_EMAIL:-contact@example.com}
       - MASTER_KEY=${MASTER_KEY}
       - GUARD_DEPLOY_HEALTH_GRACE=${GUARD_DEPLOY_HEALTH_GRACE:-10s}
       # Optional OIDC login gate — leave unset to disable authentication:
