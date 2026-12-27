@@ -338,10 +338,12 @@ Documents à formaliser progressivement :
 | `CODE_OF_CONDUCT.md` | Règles communautaires |
 | `GOVERNANCE.md` | Organisation et décisions |
 | `MAINTAINERS.md` | Responsabilités |
-| `ROADMAP.md` | Direction du projet |
-| `RELEASE.md` | Processus de publication |
+| `docs/ROADMAP.md` | Direction du projet |
+| `docs/RELEASE-PROCESS.md` | Processus de publication |
 | `SECURITY.md` | Signalement des vulnérabilités |
-| `ARCHITECTURE.md` | Architecture générale |
+| `docs/ARCHITECTURE.md` | Architecture générale |
+
+Ces documents sont en place depuis la version **0.9.77**.
 
 La licence **Apache 2.0** déjà annoncée est un bon choix pour faciliter les
 contributions et les réutilisations.
