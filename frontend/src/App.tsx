@@ -249,8 +249,17 @@ function pvePercent(used?: number, total?: number) {
   return Math.min(100, Math.max(0, Math.round(((used ?? 0) / total) * 100)));
 }
 
-function formatBytes(bytes?: number) {
-  if (!bytes || bytes <= 0) return '—';
+// shortImage keeps the beginning and the tag of a long image reference so the
+// container table stays readable without widening the page.
+function shortImage(image: string, max = 40) {
+  const value = image || '';
+  if (value.length <= max) return value;
+  const head = Math.ceil((max - 1) * 0.6);
+  const tail = max - 1 - head;
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
+}
+
+function formatBytes(bytes?: number) {  if (!bytes || bytes <= 0) return '—';
   const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
   let value = bytes;
   let index = 0;
@@ -2044,7 +2053,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="flex-1 p-6 overflow-y-auto">
+      <main className="flex-1 min-w-0 p-6 overflow-y-auto">
         {staleBundle && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-orange-500/40 bg-orange-950/30 p-3 text-sm text-orange-200">
             <span>
@@ -2409,7 +2418,11 @@ export default function App() {
                               )}
                             </div>
                           </td>
-                          <td className="p-3 font-mono text-xs text-muted">{c.image}</td>
+                          <td className="p-3 font-mono text-xs text-muted">
+                            <div className="max-w-[40ch] truncate whitespace-nowrap" title={c.image}>
+                              {shortImage(c.image, 40)}
+                            </div>
+                          </td>
                           <td className="p-3">
                             <span
                               className={`px-2 py-0.5 rounded-full text-xs ${

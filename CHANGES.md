@@ -2,6 +2,14 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.74 (2026-12-27) — Affichage de la liste des conteneurs
+
+- La colonne **Image** est limitée à 40 caractères (début et fin conservés,
+  valeur complète dans l’infobulle).
+- `main` reçoit `min-w-0` : la zone de contenu ne s’élargit plus avec la table,
+  le défilement horizontal reste confiné et la colonne **Actions** est visible.
+- Aucun changement de protocole ni d’agent ; serveur et interface uniquement.
+
 ## Version 0.9.73 (2026-12-27) — Fiabilité des mises à jour
 
 - Recréation d'une stack : l'ancien conteneur n'est plus supprimé avant la
