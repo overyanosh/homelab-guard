@@ -1,0 +1,107 @@
+name: Rapport de bug
+description: Signaler un comportement inattendu ou une régression
+title: "[bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de ne jamais inclure de secret (MASTER_KEY, jeton, clé privée),
+        de `.env` non expurgé ou de données d’instance sensibles.
+        Pour une vulnérabilité, utilisez le signalement privé (voir SECURITY.md).
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Que s’est-il passé ?
+      placeholder: Décrivez le comportement observé et son impact.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version de Guard et des agents
+      description: Valeur de /api/version et version des agents concernés.
+      placeholder: "Guard 0.9.76, agent 0.9.75"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Composant
+      options:
+        - Interface
+        - Serveur / API
+        - Agent Docker / Podman
+        - Agent Linux natif
+        - Proxmox
+        - Stacks / Compose
+        - Mises à jour / rollback
+        - SSH / bastion
+        - OIDC / RBAC
+        - Documentation
+        - Autre
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environnement
+      description: OS, architecture, moteur (Docker/Podman), mode (conteneur/natif), version.
+      placeholder: |
+        - OS : ...
+        - Architecture : amd64
+        - Moteur : Docker 29.x / Podman 5.x
+        - Installation : conteneur / native
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes de reproduction
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Comportement observé
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Journaux et captures
+      description: Extrait pertinent, expurgé de tout secret et de toute donnée privée.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vérifications
+      options:
+        - label: J’ai lu la documentation et la page de dépannage.
+          required: true
+        - label: J’ai vérifié qu’une issue similaire n’existe pas déjà.
+          required: true
+        - label: Les journaux joints ne contiennent aucun secret.
+          required: true

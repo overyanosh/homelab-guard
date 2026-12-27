@@ -32,9 +32,12 @@ contributeurs et cohérents avec l'écosystème :
 
 - code source, commentaires de code, noms d'identifiants et messages de log ;
 - messages de commit et titres de pull requests ;
-- `CONTRIBUTING.md` et les documents de gouvernance technique ;
 - noms de produits, commandes, champs d'API, variables d'environnement et
   termes techniques sans traduction établie.
+
+Les documents communautaires (`CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
+`GOVERNANCE.md`, `MAINTAINERS.md`, `SUPPORT.md`) suivent la même langue que la
+documentation utilisateur : le **français**.
 
 ### Traductions
 

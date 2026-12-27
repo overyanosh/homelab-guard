@@ -90,6 +90,11 @@
 | **Politique de documentation** : langue, chemins, domaines, versions et liens | [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) |
 | **Notes d'instance** : exemple générique, sans valeur d'infrastructure réelle | [`docs/INSTANCE-NOTES.md`](docs/INSTANCE-NOTES.md) |
 | **Résumés utilisateur** : ce qui change concrètement à chaque version | [`docs/RELEASES.md`](docs/RELEASES.md) |
+| **Gouvernance** : rôles, décisions, RFC et continuité | [`GOVERNANCE.md`](GOVERNANCE.md) |
+| **Mainteneurs** : responsabilités et domaines | [`MAINTAINERS.md`](MAINTAINERS.md) |
+| **Code de conduite** : règles communautaires et signalement | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
+| **Support** : où demander de l'aide et quelles informations fournir | [`SUPPORT.md`](SUPPORT.md) |
+| **Processus de publication** : checklist, versions, sécurité et rollback | [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md) |
 
 ### 🔐 Lecture des fichiers compose et sécurité
 
@@ -147,3 +152,19 @@ proxy. **Sans OIDC, Guard est en lecture seule** (voir la section **Mode sans
 OIDC** ci-dessus) : l'authentification et les écritures nécessitent OIDC. Le
 port 9015 ne doit pas être publié sur le LAN ; les agents passent par le point
 d'entrée HTTPS/WSS du proxy.
+
+## 🤝 Communauté et gouvernance
+
+- **Contribuer** : [`CONTRIBUTING.md`](CONTRIBUTING.md) — parcours, tests,
+  commits, DCO et revue.
+- **Règles communautaires** : [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+- **Gouvernance** : [`GOVERNANCE.md`](GOVERNANCE.md) — rôles, consensus, RFC et
+  continuité.
+- **Mainteneurs** : [`MAINTAINERS.md`](MAINTAINERS.md).
+- **Support** : [`SUPPORT.md`](SUPPORT.md).
+- **Sécurité** : [`SECURITY.md`](SECURITY.md) — signalement privé uniquement.
+- **Publication** : [`docs/RELEASE-PROCESS.md`](docs/RELEASE-PROCESS.md).
+- **DCO** : [`DCO`](DCO) — signature requise (`git commit -s`).
+
+Les idées et questions générales se discutent dans les Discussions GitHub ;
+les bugs et propositions passent par les modèles d'issue.

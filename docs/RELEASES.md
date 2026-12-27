@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.9.77** (main, non déployée) | 2026-12-27 | Le projet se dote d’une gouvernance communautaire : code de conduite, rôles et prise de décision, mainteneurs, DCO, modèles d’issue et de pull request, support et processus de publication. Aucun changement visible dans l’application. | Aucune action ; consulter `CONTRIBUTING.md`, `GOVERNANCE.md` et `SUPPORT.md`. |
 | **0.9.76** (main, non déployée) | 2026-12-27 | Les mises à jour de Guard sont désormais couvertes par des tests d’intégration : protocole agent sur un vrai WebSocket, tests de l’agent dans la CI et vérification du rollback de pile sur un moteur Docker/Podman réel. Aucun changement visible dans l’interface. | Aucune action requise ; déploiement inutile pour les tests seuls. |
 | **0.9.75** (main, déployée) | 2026-12-27 | Le protocole entre Guard et les agents est officiellement versionné (`1.0`) : poignée de main au connect, version visible dans les journaux, catalogue des commandes documenté et erreurs structurées. Les agents antérieurs continuent de fonctionner en mode legacy. | Mettre à jour le serveur et les agents. Aucune migration. |
 | **0.9.74** (main, déployée) | 2026-12-27 | La colonne **Image** de l’onglet Containers est tronquée à 40 caractères (le nom complet reste visible au survol) et la page ne s’élargit plus : les colonnes d’actions restent visibles. | Mettre à jour le serveur uniquement ; agents inchangés. |

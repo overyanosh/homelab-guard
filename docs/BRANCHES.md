@@ -1,5 +1,8 @@
 # Branches, versionnement et publication
 
+> Processus détaillé, checklist et retour arrière :
+> [`RELEASE-PROCESS.md`](RELEASE-PROCESS.md).
+
 Trois branches, **un seul flux de travail par branche** (ou aucun) — fini les exécutions CI
 déclenchées à chaque envoi sur `main`.
 

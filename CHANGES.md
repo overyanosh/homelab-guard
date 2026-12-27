@@ -2,6 +2,25 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.77 (2026-12-27) — Gouvernance communautaire
+
+- `CODE_OF_CONDUCT.md` : Contributor Covenant 2.1 adapté, avec signalement privé
+  et mesures graduées.
+- `GOVERNANCE.md` : rôles, consensus paresseux, RFC pour les changements
+  structurants, nomination et retrait des mainteneurs, continuité et sécurité.
+- `MAINTAINERS.md` : mainteneur actuel, domaines, disponibilité et accès.
+- `SUPPORT.md` : canaux d’aide, informations à fournir et limites du support.
+- `DCO` + sign-off obligatoire (`git commit -s`) ; `CONTRIBUTING.md` réécrit
+  (parcours, tests, branches, revue, documentation, sécurité).
+- Modèles GitHub : rapport de bug, proposition de fonctionnalité, configuration
+  des contact links et modèle de pull request.
+- `docs/RELEASE-PROCESS.md` : checklist de version, validation, publication
+  `Test`/`latest`, correctifs de sécurité, dépréciation et retour arrière.
+- Discussions GitHub activées et labels de triage complétés (`security`,
+  `architecture`, `monitoring`, `ai`, `breaking-change`, `needs-triage`).
+- Aucun changement de comportement à l’exécution. Version destinée à la
+  traçabilité documentaire ; aucun déploiement nécessaire.
+
 ## Version 0.9.76 (2026-12-27) — Tests d’intégration
 
 - Tests d’intégration du protocole agent sur un vrai WebSocket

@@ -1,0 +1,69 @@
+name: Proposition de fonctionnalité
+description: Proposer une amélioration ou une nouvelle capacité
+title: "[feature] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problème ou besoin
+      description: Quel problème cette proposition résout-elle ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposition
+      description: Que devrait faire Guard ? Décrivez le comportement attendu.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées
+    validations:
+      required: false
+
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase de la feuille de route
+      options:
+        - Phase 1 — Fondations
+        - Phase 2 — Visibilité
+        - Phase 3 — Protection
+        - Phase 4 — Intelligence
+        - Hors feuille de route
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: Impact
+      options:
+        - label: Changement de protocole agent ou d’API publique.
+        - label: Rupture de compatibilité (nécessite une RFC).
+        - label: Changement de schéma de base de données.
+        - label: Impact sécurité ou permissions.
+        - label: Nouvelle intégration ou nouvel adaptateur.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexte supplémentaire
+      description: Maquettes, exemples, contraintes, références.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vérifications
+      options:
+        - label: J’ai vérifié que la proposition n’existe pas déjà.
+          required: true
+        - label: J’ai lu la feuille de route et la stratégie du projet.
+          required: true

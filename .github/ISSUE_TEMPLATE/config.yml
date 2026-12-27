@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/overyanosh/homelab-guard/tree/main/docs
+    about: Installation, dépannage, compatibilité, protocole agent et tests.
+  - name: Questions et idées
+    url: https://github.com/overyanosh/homelab-guard/discussions
+    about: Poser une question ou discuter d’une idée avec la communauté.
+  - name: Signaler une vulnérabilité
+    url: https://github.com/overyanosh/homelab-guard/security/advisories/new
+    about: Signalement privé. N’ouvrez jamais d’issue publique pour une faille.
+  - name: Support
+    url: https://github.com/overyanosh/homelab-guard/blob/main/SUPPORT.md
+    about: Comment obtenir de l’aide et quelles informations fournir.
