@@ -78,6 +78,7 @@
 | **Mises à jour d’images** : vérification quotidienne, tags, digests et colonne Mise à jour | [`docs/IMAGE-UPDATES.md`](docs/IMAGE-UPDATES.md) |
 | **Pages publiques** : accueil, confidentialité et conditions pour la publication | [`docs/PUBLICATION.md`](docs/PUBLICATION.md) |
 | **Sécurité** : durcissement hôte/Docker, OIDC, secrets, exposition, réponse à incident | [`docs/SECURITY.md`](docs/SECURITY.md) |
+| **Audit API** : inventaire des routes, RBAC, constats, gravités et plan de remédiation | [`docs/API-AUDIT.md`](docs/API-AUDIT.md) |
 | **Sauvegarde / restauration** : base Guard, volumes, `MASTER_KEY`, procédure complète | [`docs/BACKUP-RESTORE.md`](docs/BACKUP-RESTORE.md) |
 | Branches, versionnement et publication (`main` / `Test` / `latest`) | [`docs/BRANCHES.md`](docs/BRANCHES.md) |
 | **Feuille de route** : phases, versions cibles et objectifs (décembre 2026 → décembre 2027) | [`docs/ROADMAP.md`](docs/ROADMAP.md) |

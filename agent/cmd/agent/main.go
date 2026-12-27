@@ -41,7 +41,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.77"
+const agentVersion = "0.9.78"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.

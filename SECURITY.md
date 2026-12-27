@@ -7,6 +7,11 @@
 - **Connexion sortante des agents (`mTLS` / `WSS`)** : les agents Docker/Swarm distants se connectent en sortie avec des jetons d’enrôlement hachés (`SHA-256`) et des certificats clients optionnels.
 - **Tests de régression en bac à sable** : les tests automatisés des conteneurs montent les volumes en mode `:ro`.
 
+## Audit API
+
+Le rapport [`docs/API-AUDIT.md`](docs/API-AUDIT.md) recense les routes, les
+contrôles d’accès, les constats et le plan de remédiation.
+
 ## Signaler une vulnérabilité
 
 Utilisez de préférence **GitHub Private Vulnerability Reporting**, dans **Security → Advisories**, plutôt que d’ouvrir une issue publique.

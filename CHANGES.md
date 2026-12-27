@@ -2,6 +2,25 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.78 (2026-12-27) — Audit API
+
+- Inventaire des 149 enregistrements de routes (HTTP, WebSockets, public,
+  installateurs, SPA) et revue de la chaîne
+  authentification → RBAC → capacités d’agent.
+- Revue des lectures sensibles, du masquage des secrets, des erreurs, des
+  journaux et des WebSockets.
+- Analyse statique : `go vet`, `govulncheck`, `gosec`, avis Dependabot.
+- Constats documentés avec preuve, gravité et recommandation :
+  OIDC fail-open sans groupes/allowlist, `email_verified` ignoré, absence de
+  limite de corps HTTP, RBAC par défaut trop permissif sur les lectures,
+  administrateur autorisé sur permission vide, absence de timeouts HTTP,
+  absence de limitation de débit, CSRF/origine, fuites d’erreurs, audit des
+  mutations, `Host` dans le sitemap, repli de `RandomToken`, en-têtes de
+  sécurité, `InsecureSkipVerify` opt-in, lecture `.env` admin, log injection,
+  avis Docker non atteignables.
+- Plan de remédiation en trois priorités et commandes de reproduction.
+- Aucun changement d’exécution ; version destinée à la traçabilité.
+
 ## Version 0.9.77 (2026-12-27) — Gouvernance communautaire
 
 - `CODE_OF_CONDUCT.md` : Contributor Covenant 2.1 adapté, avec signalement privé

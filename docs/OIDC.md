@@ -13,11 +13,19 @@ L'authentification OIDC est **optionnelle** : elle n'est active que si
 Elle introduit **deux rôles OIDC**, portés par des groupes du fournisseur
 d'identité, auxquels s'ajoute le rôle **spectateur** lorsque OIDC est absent :
 
-| Rôle | Groupe (par défaut) | Droits |
+| Rôle | Groupe (conventionnel) | Droits |
 |---|---|---|
 | **administrateur** | `homelab_guard_admin` | Tout, y compris les écritures, `exec`, les compose, les agents, les tunnels/DNS/ingress et les réglages. |
 | **utilisateur** | `homelab_guard_user` | Lecture des configurations et journaux, compose **en lecture seule**, validation de compose et générateur de compose IA. Aucune écriture, aucun `exec`, aucun agent, aucun SSH, aucune publication tunnel/DNS/ingress, aucun réglage. |
 | **spectateur** (sans OIDC) | — | Lecture des configurations et journaux, générateur de compose IA. Aucun compose, aucun `exec`, aucun agent, aucun SSH, aucune écriture. |
+
+> [!WARNING]
+> Ces noms de groupes sont **conventionnels** : ils doivent être renseignés dans
+> `OIDC_ADMIN_GROUP` et `OIDC_USER_GROUP`. Si aucun groupe ni aucune allowlist
+> (`OIDC_ALLOWED_EMAILS` / `OIDC_ALLOWED_DOMAINS`) n’est configuré, **tout compte
+> authentifié par l’IdP est accepté** avec le rôle utilisateur. Voir le constat
+> AUD-01 de [`API-AUDIT.md`](API-AUDIT.md). L’IdP doit également vérifier les
+> adresses email ; Guard ne contrôle pas encore `email_verified`.
 
 Hors des groupes administrateur et utilisateur → **connexion refusée (403)**.
 
