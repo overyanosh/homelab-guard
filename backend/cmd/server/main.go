@@ -29,6 +29,7 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/proxmox"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
+	"github.com/overyanosh/homelab-guard/backend/internal/terminal"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 	"github.com/overyanosh/homelab-guard/backend/web"
 	"golang.org/x/crypto/ssh"
@@ -52,12 +53,8 @@ type UpdateCheckResult struct {
 	HasUpdate bool `json:"has_update"`
 }
 
-var wsUpgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
-}
-
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.70"
+const appVersion = "0.9.71"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -235,13 +232,14 @@ func main() {
 				return
 			}
 		}
-		ws, err := wsUpgrader.Upgrade(w, r, nil)
+		ws, err := agentWSUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
 		registered, _ := json.Marshal(map[string]any{
 			"node_id": node.ID, "capabilities": node.Capabilities,
 		})
+		_ = ws.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 		_ = ws.WriteJSON(agenthub.AgentMessage{Type: "registered", Payload: registered})
 		if agentPublicKey != "" {
 			if migrated, err := dbStore.MigrateLegacySSHHosts(node.ID, agentPublicKey); err != nil {
@@ -989,6 +987,10 @@ func main() {
 			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
+		if err := normalizeSSHHostInput(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		expectedFingerprint, err := store.NormalizeSSHHostKeyFingerprint(req.ExpectedHostKeyFingerprint)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1173,7 +1175,7 @@ func main() {
 		host, err := dbStore.GetSSHHost(id)
 		if err != nil {
 			log.Printf("ssh: host %d unavailable: %v", id, err)
-			http.Error(w, "ssh host unavailable: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, "hôte SSH introuvable", http.StatusNotFound)
 			return
 		}
 		nodeID := host.NodeID
@@ -1190,28 +1192,28 @@ func main() {
 			http.Error(w, "agent relais hors ligne pour cet hôte SSH", http.StatusBadGateway)
 			return
 		}
+		if !nodeHasCapability(dbStore, nodeID, "ssh") {
+			http.Error(w, "cet agent n'a pas la capacité SSH", http.StatusForbidden)
+			return
+		}
+		if strings.TrimSpace(host.SecretEnvelope) == "" {
+			http.Error(w, "secret SSH non ré-enveloppé pour cet agent : réassociez l'hôte à son agent", http.StatusConflict)
+			return
+		}
 
-		ws, err := wsUpgrader.Upgrade(w, r, nil)
+		rawWS, err := browserWSUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			log.Printf("ssh: websocket upgrade failed for %s: %v", host.Name, err)
 			return
 		}
+		ws := newWSConn(rawWS, maxBrowserWSMessageBytes)
 		defer ws.Close()
 
-		if !nodeHasCapability(dbStore, nodeID, "ssh") {
-			_ = ws.WriteMessage(websocket.TextMessage, []byte(
-				"\r\n\x1b[31m[SSH error]\x1b[0m cet agent n'a pas la capacité SSH\r\n"))
-			return
-		}
 		sessionID := fmt.Sprintf("ssh-%d-%d", host.ID, time.Now().UnixNano())
 		events, done, cleanup := hub.RegisterSSH(nodeID, sessionID)
 		defer cleanup()
 		defer func() { _ = hub.SendSSHClose(nodeID, sessionID) }()
 
-		if strings.TrimSpace(host.SecretEnvelope) == "" {
-			http.Error(w, "secret SSH non ré-enveloppé pour cet agent : réassociez l'hôte à son agent", http.StatusConflict)
-			return
-		}
 		openPayload, _ := json.Marshal(map[string]any{
 			"host":                          host.Host,
 			"port":                          host.Port,
@@ -1246,7 +1248,7 @@ func main() {
 						Cols int    `json:"cols"`
 						Rows int    `json:"rows"`
 					}
-					if json.Unmarshal(data, &rm) == nil && rm.Type == "resize" && rm.Cols > 0 && rm.Rows > 0 {
+					if json.Unmarshal(data, &rm) == nil && rm.Type == "resize" && terminal.ValidSize(rm.Cols, rm.Rows) {
 						resize, _ := json.Marshal(map[string]int{"cols": rm.Cols, "rows": rm.Rows})
 						_ = hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
 							Type: "ssh_resize", RequestID: sessionID, Payload: resize,
@@ -1282,13 +1284,12 @@ func main() {
 				if event.Ready {
 					ready = true
 					readyTimer.Stop()
-				}
-				if event.Ready && strings.TrimSpace(event.HostKey) != "" {
-					key, _, _, _, keyErr := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(event.HostKey)))
-					if keyErr == nil {
-						if saveErr := dbStore.TrustSSHHostKey(host.ID, key); saveErr != nil {
-							log.Printf("ssh: host key save failed for %s: %v", host.Name, saveErr)
-						}
+					if verifyErr := verifyAndTrustSSHHostKey(dbStore, host, event); verifyErr != nil {
+						log.Printf("ssh: host key rejected for %s: %v", host.Name, verifyErr)
+						_ = ws.WriteMessage(websocket.TextMessage, []byte(
+							"\r\n\x1b[31m[SSH error]\x1b[0m clé d'hôte refusée : "+verifyErr.Error()+"\r\n"))
+						_ = hub.SendSSHClose(nodeID, sessionID)
+						return
 					}
 				}
 				if len(event.Data) > 0 {

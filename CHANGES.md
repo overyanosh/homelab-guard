@@ -2,6 +2,35 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.71 (2026-12-27) — Durcissement WebSocket et SSH
+
+- WebSockets navigateur `/ws/exec` et `/ws/ssh` : validation `same-origin`
+  obligatoire de l'en-tête `Origin` (avec `GUARD_PUBLIC_URL`,
+  `GUARD_ALLOWED_ORIGINS` et reconstitution via `Host`/`X-Forwarded-*`).
+  `/ws/agent` accepte un client non navigateur sans `Origin`, mais refuse une
+  origine étrangère.
+- Limites de trames (1 Mio navigateur, 8 Mio agent), délai d'écriture de 10 s
+  sur les WebSockets navigateur et agent, et déconnexion d'un agent sans
+  heartbeat depuis 60 s (heartbeat toutes les 15 s). Un échec d'écriture du
+  heartbeat ferme désormais le canal pour déclencher la reconnexion.
+- Les vérifications d'autorisation (capacité `exec`/`ssh`, enveloppe SSH
+  présente) sont faites avant l'upgrade WebSocket, avec réponse HTTP adaptée.
+  Les écritures navigateur sont sérialisées et datées (corrige une course
+  possible entre la sortie du terminal distant et une erreur de relais).
+- Tailles de terminal bornées à 500 colonnes × 200 lignes côté serveur et agent.
+- Cibles SSH validées côté serveur à la création et côté agent avant le
+  `ssh.Dial` (hôte, port 1–65535, utilisateur ; IPv6 entre crochets normalisée ;
+  caractères de contrôle refusés). Le nom d'hôte SSH est également validé.
+- Clé d'hôte SSH : Guard revérifie la clé rapportée par l'agent, exige sa
+  présence au premier contact, la compare à l'empreinte pré-épinglée et à la clé
+  mémorisée, et ferme la session en cas de refus ou de conflit d'enregistrement.
+  L'erreur « hôte introuvable » ne renvoie plus de détail interne.
+- Variables `GUARD_ALLOWED_ORIGINS` et `GUARD_PUBLIC_URL` transmises au
+  conteneur par les fichiers Compose.
+- Tests : validation d'origine navigateur/agent, validation des cibles SSH,
+  bornes de terminal, vérification de clé d'hôte au premier contact/mismatch,
+  rejet d'une cible SSH invalide par l'agent.
+
 ## Version 0.9.70 (2026-12-05) — Identité agent et enveloppes SSH
 
 - Chaque agent possède une **identité X25519** persistante, distincte du jeton

@@ -23,7 +23,9 @@ Hôte cible enregistré (192.0.2.20:22)
 ```
 
 - Le navigateur ouvre un **WebSocket** vers Guard ; Guard relaie les octets du
-  terminal vers l'agent sélectionné.
+  terminal vers l'agent sélectionné. Les endpoints navigateur `/ws/ssh/{id}` et
+  `/ws/exec/...` n'acceptent que leur propre origine et bornent les trames
+  (voir [`SECURITY.md`](SECURITY.md)).
 - **Guard ne joint ni l'agent ni la cible en TCP** : la connexion WebSocket a été
   ouverte par l'agent, et c'est l'agent qui ouvre le SSH vers la cible.
 - L'agent relais est choisi à la création de l'hôte (`node_id`). Par défaut, le
@@ -128,6 +130,15 @@ Use** :
    pré-épingler les machines critiques sans dépendre du premier contact.
 4. **Réinitialisation** : le bouton **« Oublier la clé »** (admin OIDC) efface la
    clé mémorisée et l'empreinte attendue. La prochaine connexion refait un TOFU.
+
+Guard revérifie aussi côté serveur la clé rapportée par l'agent : au premier
+contact, la clé doit être présente et correspondre à l'empreinte pré-épinglée et
+à la clé mémorisée. Une clé invalide, un échec d'enregistrement ou un conflit
+concurrent ferme la session (*fail-closed*).
+
+Les cibles SSH (hôte, port, utilisateur) sont validées côté serveur à la
+création et côté agent avant le `ssh.Dial` ; les tailles de terminal reçues par
+WebSocket sont bornées (500 colonnes × 200 lignes maximum).
 
 ```
 [SSH] host key mismatch for 192.0.2.20:22

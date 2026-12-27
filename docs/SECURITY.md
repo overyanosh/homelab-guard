@@ -245,7 +245,35 @@ est déjà positionné entre l'agent relais et la cible.
 
 Voir [`SSH-BASTION.md`](SSH-BASTION.md).
 
-### 4.8 mTLS interne NPM ↔ Guard — durcissement recommandé
+### 4.8 Durcissement WebSocket et SSH
+
+- Les WebSockets navigateur `/ws/exec/...` et `/ws/ssh/{id}` n'acceptent qu'une
+  requête **same-origin** : l'en-tête `Origin` doit correspondre à
+  `GUARD_PUBLIC_URL`, à `GUARD_ALLOWED_ORIGINS` ou à l'origine reconstruite
+  depuis `Host` / `X-Forwarded-*`. Une origine absente ou étrangère est refusée
+  avant l'upgrade.
+- Renseigner `GUARD_PUBLIC_URL` avec l'URL publique de Guard. Si le reverse proxy
+  réécrit `Host` sans transmettre `X-Forwarded-Host`, ajouter l'origine publique
+  dans `GUARD_ALLOWED_ORIGINS` (liste séparée par des virgules).
+- `/ws/agent` authentifie par jeton Bearer ; l'absence d'`Origin` (client non
+  navigateur) est acceptée, mais une origine fournie doit être autorisée.
+- Les trames navigateur sont limitées à 1 Mio et les trames agent à 8 Mio ; les
+  écritures ont un délai de 10 s. Un agent silencieux pendant 60 s (heartbeat
+  toutes les 15 s) est déconnecté.
+- Les contrôles d'autorisation (capacité de l'agent, enveloppe SSH présente)
+  sont effectués avant l'upgrade ; une erreur est renvoyée en HTTP.
+- Les tailles de terminal sont bornées (500 colonnes × 200 lignes maximum) et
+  les cibles SSH (hôte, port, utilisateur) sont validées côté serveur et côté
+  agent.
+- Au premier contact SSH, Guard exige la clé d'hôte rapportée par l'agent, la
+  compare à l'empreinte pré-épinglée et à la clé mémorisée, puis ferme la
+  session si la mémorisation échoue ou entre en conflit.
+
+> Ces contrôles limitent le détournement cross-site et l'abus de ressources,
+> mais ne remplacent pas la protection contre un XSS same-origin dans
+> l'interface.
+
+### 4.9 mTLS interne NPM ↔ Guard — durcissement recommandé
 
 **Statut : durcissement recommandé, non bloquant.** Ce n’est pas une correction
 manquante prioritaire.

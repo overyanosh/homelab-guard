@@ -10,6 +10,7 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/terminal"
 )
 
 const agentExecShellCommand = "command -v bash >/dev/null && exec bash || exec sh"
@@ -62,7 +63,7 @@ func handleExecStart(ctx context.Context, writeJSON func(any) error, dockerCli *
 		AttachStderr: true,
 		Tty:          true,
 	}
-	if req.Cols > 0 && req.Rows > 0 {
+	if terminal.ValidSize(req.Cols, req.Rows) {
 		execCfg.ConsoleSize = &[2]uint{uint(req.Rows), uint(req.Cols)}
 	}
 	created, err := dockerCli.ContainerExecCreate(ctx, req.ContainerID, execCfg)
@@ -144,7 +145,7 @@ func handleExecResize(ctx context.Context, dockerCli *client.Client, sessions ma
 		Cols int `json:"cols"`
 		Rows int `json:"rows"`
 	}
-	if err := json.Unmarshal(msg.Payload, &req); err != nil || req.Cols <= 0 || req.Rows <= 0 {
+	if err := json.Unmarshal(msg.Payload, &req); err != nil || !terminal.ValidSize(req.Cols, req.Rows) {
 		return
 	}
 	mu.Lock()

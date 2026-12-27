@@ -11,14 +11,16 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** `0.9.70`
-**Dernière mise à jour :** `2026-12-05`
+**Version de Guard déployée :** `0.9.71`
+**Version publiée sur Test/latest :** `0.9.70`
+**Dernière mise à jour :** `2026-12-27`
 
 ## Matrice
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.9.70` | **Testé** | Serveur du laboratoire. Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
+| **Homelab Guard** | `0.9.71` | **Testé** | Serveur et agents de référence ; durcissement WebSocket/SSH. |
+| **Homelab Guard** | `0.9.70` | **Testé** | Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
 | **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard de test. |
 | **Docker Engine** | `29.10.1` (API 1.57) | **Testé** | Hôte agent Docker (Ubuntu 24.04.5). |
 | **Docker Engine** | versions antérieures | **Non testé** | Aucune garantie sur les anciennes API. |
@@ -30,10 +32,11 @@ n'est pas une garantie pour toutes les configurations.
 | **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce laboratoire (nœud hors ligne). |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
 | **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
-| **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Validé sur plusieurs hôtes de test. |
+| **Agent Docker** | `0.9.71` (identité X25519) | **Testé** | Déployé sur les agents de référence (NAS, Dockerbay, Nobara natif). |
+| **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Compatibilité des agents plus anciens. |
 | **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
 | **Agent Proxmox** | `0.9.70` | **Testé** | Validé sur un nœud Proxmox de test avec service systemd. |
-| **Authentik / OIDC** | `2026.11.0` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
+| **Authentik / OIDC** | `2026.11.1` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
 | **Firefox** | `160` | **Testé** | Navigateur du laboratoire. |
 | **Chrome / Edge / Safari** | versions récentes | **Supporté** | Non testés dans ce laboratoire. |
 | **Navigateurs anciens** | — | **Non testé** | Aucun support annoncé. |

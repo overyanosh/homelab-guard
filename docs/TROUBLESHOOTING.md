@@ -299,6 +299,9 @@ Cloudflare qui ne répond pas.
 - vérifier l'ingress du tunnel Cloudflare et le DNS ;
 - vérifier que les WebSockets `/ws/` et `/ws/ssh/` sont autorisés et que les
   timeouts sont assez longs ;
+- si l'upgrade WebSocket navigateur renvoie `403`, vérifier que `Origin`
+  correspond à l'URL publique et renseigner `GUARD_PUBLIC_URL` (ou
+  `GUARD_ALLOWED_ORIGINS` si le proxy réécrit `Host`) ;
 - tester le point d'entrée public, puis le health check interne via
   `docker exec` si nécessaire.
 

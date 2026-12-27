@@ -1,6 +1,6 @@
 # Architecture de Homelab Guard
 
-> Version de référence : **0.9.70** · Dernière mise à jour : **2026-12-05**
+> Version de référence : **0.9.71** · Dernière mise à jour : **2026-12-27**
 
 Ce document décrit l'**architecture réellement implémentée** dans la version
 courante, la compare à l'**architecture cible** de [`STRATEGY.md`](STRATEGY.md)
@@ -191,6 +191,10 @@ Principes de sécurité illustrés :
   (`GUARD_CLIENT_CERT`/`GUARD_CLIENT_KEY`) et vérifier l'autorité
   (`GUARD_CA_CERT`). Sans certificat, la connexion reste protégée par TLS et le
   jeton Bearer.
+- **WebSocket contrôlés** : les terminaux navigateur (`/ws/exec`, `/ws/ssh`)
+  n'acceptent que leur propre origine (`Origin`), les trames sont bornées et
+  les agents silencieux depuis plus de 60 s sont déconnectés. Voir
+  [`SECURITY.md`](SECURITY.md).
 - **Le bastion SSH ne sort pas de Guard** : Guard relaie la session vers
   l'agent déjà enrôlé, qui ouvre lui-même le SSH vers la cible. La clé privée
   SSH est chiffrée dans une enveloppe hybride destinée à l'identité X25519 de
@@ -313,7 +317,7 @@ une procédure de restauration testée. Voir
 
 ## 6. Architecture actuelle et architecture cible
 
-| Domaine | Architecture actuelle (0.9.70) | Architecture cible (`STRATEGY.md`) |
+| Domaine | Architecture actuelle (0.9.71) | Architecture cible (`STRATEGY.md`) |
 |---|---|---|
 | **Cœur** | Serveur Go monolithique, packages `internal/*` par domaine | Cœur métier séparé des technologies (`core/`, `adapters/`, `modules/`, `api/`) |
 | **Interface** | SPA React embarquée via `go:embed` | Conservée |
@@ -343,6 +347,7 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
 | Mises à jour | Détection OCI, bac à sable, tests, promotion/retour arrière | [`IMAGE-UPDATES.md`](IMAGE-UPDATES.md) |
 | Proxmox | VM/LXC, instantanés, clone Cloud-Init, métriques, agent dédié | [`PROXMOX-AGENT.md`](PROXMOX-AGENT.md) |
 | SSH | Bastion web via agent relais, enveloppes X25519, TOFU, pré-épinglage | [`SSH-BASTION.md`](SSH-BASTION.md) |
+| Sécurité WebSocket/SSH | WebSocket navigateur same-origin, limites de trames, timeouts, validation des cibles SSH, clé d'hôte revérifiée côté Guard (`fail-closed`) | [`SECURITY.md`](SECURITY.md), [`SSH-BASTION.md`](SSH-BASTION.md) |
 | Réseau | Cloudflare Tunnel, NPM, WARP, DNS interne AdGuard | [`CLOUDFLARE.md`](CLOUDFLARE.md) |
 | VPN | Tailscale, appareils, routes, DNS sélectif | [`TAILSCALE.md`](TAILSCALE.md) |
 | IA | Points de terminaison multiples, console, outils, approbations | [`AI.md`](AI.md) |
@@ -354,7 +359,7 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
 
 | Domaine | Fonctionnalité | Phase / référence |
 |---|---|---|
-| Sécurité | Durcissement WebSocket/SSH, consolidation RBAC, audit des API | Phase 1 — [`ROADMAP.md`](ROADMAP.md) |
+| Sécurité | Consolidation RBAC, audit des API | Phase 1 — [`ROADMAP.md`](ROADMAP.md) |
 | Agents | Protocole formalisé, capacités, rotation de certificats | Phase 1 |
 | Qualité | Tests d'intégration, scénarios de panne | Phase 1 |
 | Gouvernance | `CONTRIBUTING`, `CODE_OF_CONDUCT`, `GOVERNANCE`, `MAINTAINERS` | Phase 1 |

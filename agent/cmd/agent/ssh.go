@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
+	"github.com/overyanosh/homelab-guard/backend/internal/sshtarget"
+	"github.com/overyanosh/homelab-guard/backend/internal/terminal"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -65,9 +67,13 @@ func (s *agentSSHSession) close() {
 
 func handleSSHOpen(ctx context.Context, writeJSON func(any) error, agentPrivateKey []byte, agentNodeID int64, sessions map[string]*agentSSHSession, mu *sync.Mutex, msg AgentMessage) {
 	var req sshOpenRequest
-	if err := json.Unmarshal(msg.Payload, &req); err != nil || strings.TrimSpace(req.Host) == "" ||
-		strings.TrimSpace(req.Username) == "" || req.Envelope == nil || req.AgentID <= 0 || req.SSHHostID <= 0 {
+	if err := json.Unmarshal(msg.Payload, &req); err != nil || req.Envelope == nil || req.AgentID <= 0 || req.SSHHostID <= 0 {
 		writeSSHExit(writeJSON, msg.RequestID, "requête SSH invalide")
+		return
+	}
+	host, port, username, err := sshtarget.Normalize(req.Host, req.Port, req.Username)
+	if err != nil {
+		writeSSHExit(writeJSON, msg.RequestID, "cible SSH invalide : "+err.Error())
 		return
 	}
 	if agentNodeID <= 0 || req.AgentID != agentNodeID {
@@ -99,14 +105,10 @@ func handleSSHOpen(ctx context.Context, writeJSON func(any) error, agentPrivateK
 		}
 	}
 
-	port := req.Port
-	if port == 0 {
-		port = 22
-	}
-	addr := net.JoinHostPort(req.Host, fmt.Sprintf("%d", port))
+	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	var presented ssh.PublicKey
 	cfg := &ssh.ClientConfig{
-		User:            req.Username,
+		User:            username,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
 		HostKeyCallback: sshHostKeyVerifier(known, req.ExpectedHostKeyFingerprint, &presented, addr),
 		Timeout:         10 * time.Second,
@@ -234,7 +236,7 @@ func handleSSHResize(sessions map[string]*agentSSHSession, mu *sync.Mutex, msg A
 		Cols int `json:"cols"`
 		Rows int `json:"rows"`
 	}
-	if err := json.Unmarshal(msg.Payload, &req); err != nil || req.Cols <= 0 || req.Rows <= 0 {
+	if err := json.Unmarshal(msg.Payload, &req); err != nil || !terminal.ValidSize(req.Cols, req.Rows) {
 		return
 	}
 	mu.Lock()

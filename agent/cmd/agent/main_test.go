@@ -2,10 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 )
 
 func TestStackNameOf(t *testing.T) {
@@ -91,6 +96,39 @@ func TestResolveProxmoxTarget(t *testing.T) {
 		if _, err := resolveProxmoxTarget(req, cfg); err == nil {
 			t.Fatalf("resolveProxmoxTarget(%#v) should have failed", req)
 		}
+	}
+}
+
+func TestHandleSSHOpenRejectsInvalidTarget(t *testing.T) {
+	agentPriv, _, err := agentcrypto.GenerateKeyPair()
+	if err != nil {
+		t.Fatalf("generate agent key: %v", err)
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"host":        "bad host",
+		"port":        22,
+		"username":    "root",
+		"agent_id":    1,
+		"ssh_host_id": 1,
+		"envelope":    map[string]any{},
+	})
+	var messages []AgentMessage
+	writeJSON := func(value any) error {
+		if msg, ok := value.(AgentMessage); ok {
+			messages = append(messages, msg)
+		}
+		return nil
+	}
+	sessions := make(map[string]*agentSSHSession)
+	handleSSHOpen(context.Background(), writeJSON, agentPriv, 1, sessions, &sync.Mutex{}, AgentMessage{
+		RequestID: "ssh-invalid-target",
+		Payload:   payload,
+	})
+	if len(sessions) != 0 {
+		t.Fatalf("invalid target created a session: %d", len(sessions))
+	}
+	if len(messages) != 1 || messages[0].Type != "ssh_exit" || !strings.Contains(string(messages[0].Payload), "cible SSH invalide") {
+		t.Fatalf("expected invalid-target ssh_exit, got %+v", messages)
 	}
 }
 

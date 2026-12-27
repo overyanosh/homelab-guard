@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
+	"github.com/overyanosh/homelab-guard/backend/internal/terminal"
 )
 
 const execShellCommand = "command -v bash >/dev/null && exec bash || exec sh"
@@ -26,38 +28,48 @@ func registerExecRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agent
 			http.Error(w, "administrator access required for container exec", http.StatusForbidden)
 			return
 		}
-		ws, err := wsUpgrader.Upgrade(w, r, nil)
+		node := r.PathValue("node")
+		containerID := strings.TrimSpace(r.PathValue("id"))
+		if containerID == "" {
+			http.Error(w, "container id required", http.StatusBadRequest)
+			return
+		}
+		var nodeID int64
+		if node != "local" {
+			var err error
+			nodeID, err = strconv.ParseInt(node, 10, 64)
+			if err != nil {
+				http.Error(w, "invalid node id", http.StatusBadRequest)
+				return
+			}
+			if !nodeHasCapability(db, nodeID, "exec") {
+				http.Error(w, "cet agent n'a pas la capacité exec", http.StatusForbidden)
+				return
+			}
+		}
+
+		rawWS, err := browserWSUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
+		ws := newWSConn(rawWS, maxBrowserWSMessageBytes)
 		defer ws.Close()
 
-		node := r.PathValue("node")
-		containerID := r.PathValue("id")
 		if node == "local" {
 			serveLocalExec(ws, dockerCli, containerID)
-			return
-		}
-		nodeID, err := strconv.ParseInt(node, 10, 64)
-		if err != nil {
-			writeExecError(ws, "invalid node id")
-			return
-		}
-		if !nodeHasCapability(db, nodeID, "exec") {
-			writeExecError(ws, "cet agent n'a pas la capacité exec")
 			return
 		}
 		serveRemoteExec(ws, hub, nodeID, containerID)
 	})
 }
 
-func writeExecError(ws *websocket.Conn, message string) {
+func writeExecError(ws *wsConn, message string) {
 	_ = ws.WriteMessage(websocket.TextMessage, []byte("\r\n\x1b[31m"+message+"\x1b[0m\r\n"))
 	_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "exec ended"), time.Now().Add(time.Second))
 	_ = ws.Close()
 }
 
-func serveLocalExec(ws *websocket.Conn, dockerCli *client.Client, containerID string) {
+func serveLocalExec(ws *wsConn, dockerCli *client.Client, containerID string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -117,7 +129,7 @@ func serveLocalExec(ws *websocket.Conn, dockerCli *client.Client, containerID st
 			Cols int    `json:"cols"`
 			Rows int    `json:"rows"`
 		}
-		if json.Unmarshal(data, &ctl) == nil && ctl.Type == "resize" && ctl.Cols > 0 && ctl.Rows > 0 {
+		if json.Unmarshal(data, &ctl) == nil && ctl.Type == "resize" && terminal.ValidSize(ctl.Cols, ctl.Rows) {
 			_ = dockerCli.ContainerExecResize(ctx, created.ID, container.ResizeOptions{
 				Height: uint(ctl.Rows),
 				Width:  uint(ctl.Cols),
@@ -126,7 +138,7 @@ func serveLocalExec(ws *websocket.Conn, dockerCli *client.Client, containerID st
 	}
 }
 
-func serveRemoteExec(ws *websocket.Conn, hub *agenthub.Hub, nodeID int64, containerID string) {
+func serveRemoteExec(ws *wsConn, hub *agenthub.Hub, nodeID int64, containerID string) {
 	execID := fmt.Sprintf("exec-%d-%d", nodeID, time.Now().UnixNano())
 	events, done, unregister := hub.RegisterExec(nodeID, execID)
 	defer unregister()
@@ -204,7 +216,7 @@ func serveRemoteExec(ws *websocket.Conn, hub *agenthub.Hub, nodeID int64, contai
 			Cols int    `json:"cols"`
 			Rows int    `json:"rows"`
 		}
-		if json.Unmarshal(data, &ctl) == nil && ctl.Type == "resize" && ctl.Cols > 0 && ctl.Rows > 0 {
+		if json.Unmarshal(data, &ctl) == nil && ctl.Type == "resize" && terminal.ValidSize(ctl.Cols, ctl.Rows) {
 			raw, _ := json.Marshal(map[string]int{"cols": ctl.Cols, "rows": ctl.Rows})
 			_ = hub.SendExecMessage(nodeID, agenthub.AgentMessage{
 				Type:      "exec_resize",

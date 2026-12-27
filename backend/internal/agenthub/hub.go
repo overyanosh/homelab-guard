@@ -37,6 +37,12 @@ type ConnectedNode struct {
 	ConnectedAt   time.Time     `json:"connected_at"`
 }
 
+const (
+	agentWSReadTimeout     = 60 * time.Second
+	agentWSWriteTimeout    = 10 * time.Second
+	maxAgentWSMessageBytes = 8 << 20
+)
+
 type agentSession struct {
 	nodeID      int64
 	name        string
@@ -44,6 +50,15 @@ type agentSession struct {
 	writeMu     sync.Mutex
 	connectedAt time.Time
 	heartbeat   NodeHeartbeat
+}
+
+func (s *agentSession) writeJSON(msg AgentMessage) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if err := s.conn.SetWriteDeadline(time.Now().Add(agentWSWriteTimeout)); err != nil {
+		return err
+	}
+	return s.conn.WriteJSON(msg)
 }
 
 // ExecEvent is a chunk of terminal output or the end of an exec session.
@@ -141,7 +156,11 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 		_ = conn.Close()
 	}()
 
+	conn.SetReadLimit(maxAgentWSMessageBytes)
 	for {
+		// Agents send a heartbeat every 15 seconds; a silent connection that
+		// misses several heartbeats is considered dead and released.
+		_ = conn.SetReadDeadline(time.Now().Add(agentWSReadTimeout))
 		var msg AgentMessage
 		if err := conn.ReadJSON(&msg); err != nil {
 			return
@@ -234,15 +253,12 @@ func (h *Hub) SendCommand(nodeID int64, action string, payload any, timeout time
 		h.mu.Unlock()
 	}()
 
-	sess.writeMu.Lock()
-	err := sess.conn.WriteJSON(AgentMessage{
+	if err := sess.writeJSON(AgentMessage{
 		Type:      "command",
 		RequestID: reqID,
 		Action:    action,
 		Payload:   rawPayload,
-	})
-	sess.writeMu.Unlock()
-	if err != nil {
+	}); err != nil {
 		return nil, fmt.Errorf("failed to write command to agent: %w", err)
 	}
 
@@ -298,9 +314,7 @@ func (h *Hub) SendExecMessage(nodeID int64, msg AgentMessage) error {
 	if !ok {
 		return fmt.Errorf("node %d is offline", nodeID)
 	}
-	sess.writeMu.Lock()
-	defer sess.writeMu.Unlock()
-	return sess.conn.WriteJSON(msg)
+	return sess.writeJSON(msg)
 }
 
 // Send writes a control message to an agent session.

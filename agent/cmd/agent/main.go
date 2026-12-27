@@ -40,7 +40,13 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.70"
+const agentVersion = "0.9.71"
+
+const (
+	// The control plane may send large compose payloads but bounded frames.
+	maxServerWSMessageBytes = 8 << 20
+	agentWSWriteTimeout     = 10 * time.Second
+)
 
 type AgentMessage struct {
 	Type      string          `json:"type"`
@@ -581,6 +587,7 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		return err
 	}
 	defer ws.Close()
+	ws.SetReadLimit(maxServerWSMessageBytes)
 	log.Printf("Connected to control plane: %s", serverURL)
 
 	sessionCtx, cancelSession := context.WithCancel(ctx)
@@ -592,6 +599,9 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	writeJSON := func(value any) error {
 		writeMu.Lock()
 		defer writeMu.Unlock()
+		if err := ws.SetWriteDeadline(time.Now().Add(agentWSWriteTimeout)); err != nil {
+			return err
+		}
 		return ws.WriteJSON(value)
 	}
 
@@ -618,7 +628,12 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			case <-ticker.C:
 				hb := collectHeartbeat(sessionCtx, dockerCli, pmxCfg, runtimeName, dockerAvailable, allowedCaps.Load().([]string))
 				raw, _ := json.Marshal(hb)
-				_ = writeJSON(AgentMessage{Type: "heartbeat", Payload: raw})
+				if err := writeJSON(AgentMessage{Type: "heartbeat", Payload: raw}); err != nil {
+					log.Printf("Heartbeat write failed (%v), closing control channel", err)
+					cancelSession()
+					_ = ws.Close()
+					return
+				}
 			}
 		}
 	}()

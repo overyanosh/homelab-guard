@@ -9,7 +9,7 @@
 > Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
-> Version de départ : **0.9.70** · Dernière mise à jour : **2026-12-05**
+> Version de référence : **0.9.71** · Dernière mise à jour : **2026-12-27**
 >
 > Légende : `[ ]` planifié · `[x]` livré
 
@@ -30,7 +30,7 @@
 
 **Objectif :** disposer d'un socle fiable et accueillant pour les contributeurs.
 
-- [ ] Sécurisation WebSocket et SSH.
+- [x] Sécurisation WebSocket et SSH.
 - [ ] Consolidation RBAC.
 - [ ] Fiabilisation des mises à jour et rollbacks.
 - [ ] Audit des API.
