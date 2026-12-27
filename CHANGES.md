@@ -16,7 +16,7 @@
 - Les refus RBAC journalisent et renvoient la permission évaluée.
 - Tests : mapping méthode/chemin → permission, matrice des rôles, refus des
   mutations inconnues et validation Compose réservée aux rôles autorisés.
-- Aucun changement de rôle, de protocole agent ou de schéma de base.
+- Aucun changement de rôle ni de schéma de base. Les agents sont réalignés en 0.9.72 sans changement de protocole.
 
 ## Version 0.9.71 (2026-12-27) — Durcissement WebSocket et SSH
 
