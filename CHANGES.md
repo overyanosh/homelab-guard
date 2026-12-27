@@ -2,6 +2,46 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.73 (2026-12-27) — Fiabilité des mises à jour
+
+- Recréation d'une stack : l'ancien conteneur n'est plus supprimé avant la
+  création du nouveau. Il est renommé (`<nom>__guard_backup_<horodatage>`),
+  arrêté proprement, conservé jusqu'au démarrage et à la santé du remplaçant,
+  puis supprimé. Un échec de création, de démarrage ou de health check restaure
+  automatiquement l'ancien conteneur.
+- Ordre de déploiement basé sur `depends_on` : les bases de données et courtiers
+  sont mis à jour avant les services qui en dépendent. Un échec interrompt la
+  suite et les services restants sont marqués `skipped`, pour éviter qu'une
+  application passe à une version attendant un schéma que la base a refusé.
+- Arrêt gracieux : `stop_grace_period` du compose est respecté, avec un délai de
+  60 s par défaut pour les services avec état (au lieu de 15 s).
+- Bac à sable des services avec état : les volumes de données nommés et les
+  montages sous les répertoires de données usuels sont remplacés par des volumes
+  anonymes vides. L'image démarre et s'initialise sans verrouiller ni modifier
+  les données de production ; les fichiers de configuration restent montés en
+  lecture seule.
+- Statuts distincts : `test-failed` (le bac à sable a échoué, la production n'a
+  pas été touchée) et `rolled-back` (le remplaçant a échoué et l'ancien
+  conteneur a été restauré). Les messages et journaux sont remontés dans l'API.
+- Promotion d'image : remplacement par renommage/sauvegarde au lieu d'une
+  suppression suivie d'une création. En cas d'échec, l'ancien conteneur est
+  restauré au lieu de laisser le service supprimé.
+- Nouveau créneau de mise à jour automatique dans **Réglages → Containers** :
+  activation, jours, heure de début, durée, inclusion optionnelle des services
+  avec état et des agents distants. Une seule exécution par occurrence, y
+  compris après un redémarrage du serveur.
+- Éligibilité : `guard.enable=true` et `guard.update.mode=auto` sont requis. Les
+  services critiques sont toujours exclus (`critical-hold`), les services avec
+  état sont exclus par défaut (`stateful-hold`), et `guard.update.schedule`
+  (cron) peut restreindre la fenêtre. Les mises à jour distantes passent par
+  `upgrade_container` sur les agents connectés.
+- Dernière exécution (horodatage, résultats par conteneur) persistée et affichée
+  dans les réglages.
+- Tests : calcul de fenêtre (dont passage de minuit), validation de
+  configuration, cron, ordre `depends_on` et détection des images avec état.
+- Aucun changement de schéma de base. Les agents doivent être alignés en 0.9.73
+  pour bénéficier du nouveau pipeline de recréation des stacks.
+
 ## Version 0.9.72 (2026-12-27) — Consolidation RBAC
 
 - Matrice d’autorisation centralisée : chaque requête est associée à une

@@ -95,6 +95,7 @@ interface ContainerItem {
     enabled: boolean;
     critical: boolean;
     critical_type?: string;
+    stateful?: boolean;
     group: string;
     update_mode: string;
     test_strategy: string;
@@ -1536,6 +1537,7 @@ export default function App() {
     image?: string;
     status?: string;
     updated?: boolean;
+    message?: string;
     ai_diagnosis?: string;
     error?: string;
   }> => {
@@ -1651,18 +1653,23 @@ export default function App() {
       setStatusBanner(
         data.status === 'rolled-back'
           ? t(
-              `Rollback effectué sur ${data.container_name} — Diagnostic IA : ${data.ai_diagnosis || ''}`,
-              `Rollback completed on ${data.container_name} — AI diagnosis: ${data.ai_diagnosis || ''}`
+              `Rollback effectué sur ${data.container_name} — ${data.message || data.ai_diagnosis || 'conteneur précédent restauré'}`,
+              `Rollback completed on ${data.container_name} — ${data.message || data.ai_diagnosis || 'previous container restored'}`
             )
-          : data.status === 'up-to-date'
+          : data.status === 'test-failed'
             ? t(
-                `${data.container_name} est déjà à jour (${data.image}).`,
-                `${data.container_name} is already up to date (${data.image}).`
+                `Mise à jour de ${data.container_name} non appliquée : test échoué — ${data.message || data.ai_diagnosis || ''}`,
+                `Update of ${data.container_name} not applied: test failed — ${data.message || data.ai_diagnosis || ''}`
               )
-            : t(
-                `Résultat (${data.container_name}) : ${data.status}`,
-                `Result (${data.container_name}): ${data.status}`
-              )
+            : data.status === 'up-to-date'
+              ? t(
+                  `${data.container_name} est déjà à jour (${data.image}).`,
+                  `${data.container_name} is already up to date (${data.image}).`
+                )
+              : t(
+                  `Résultat (${data.container_name}) : ${data.status}`,
+                  `Result (${data.container_name}): ${data.status}`
+                )
       );
       await refreshAfterUpgrade(node, id, item, data);
     } catch (err) {
@@ -1718,7 +1725,14 @@ export default function App() {
           }
         })
       );
-      planned.sort((a, b) => containerLabel(a.item).localeCompare(containerLabel(b.item)));
+      // Stateful services (databases) are updated first so an application is
+      // never moved to a version that expects a schema its database rejected.
+      planned.sort((a, b) => {
+        const statefulA = a.item.guard?.stateful ? 0 : 1;
+        const statefulB = b.item.guard?.stateful ? 0 : 1;
+        if (statefulA !== statefulB) return statefulA - statefulB;
+        return containerLabel(a.item).localeCompare(containerLabel(b.item));
+      });
 
       if (planned.length === 0) {
         if (problems.length > 0) {
@@ -1767,13 +1781,24 @@ export default function App() {
       );
       const changed: { from: string; to: string }[] = [];
       const failedFrom = new Set<string>();
+      let aborted = false;
       for (const { item, target } of planned) {
         const label = containerLabel(item);
+        if (aborted) {
+          problems.push(
+            t(
+              `${label} : non mis à jour, un service précédent a échoué`,
+              `${label}: not updated, a previous service failed`
+            )
+          );
+          continue;
+        }
         try {
           const data = await runUpgrade(item.id, nodeOf(item), target, critical.includes(label));
           if (data.error) {
             failedFrom.add(item.image);
             problems.push(`${label} : ${data.error}`);
+            aborted = true;
           } else if (data.updated || data.status === 'promoted') {
             changed.push({ from: item.image, to: data.image || target });
             skipped.push(`${label} → ${data.image || target}`);
@@ -1781,14 +1806,21 @@ export default function App() {
             skipped.push(label);
           } else if (data.status === 'rolled-back') {
             failedFrom.add(item.image);
-            problems.push(`${label} : rollback (${data.ai_diagnosis || 'test échoué'})`);
+            problems.push(`${label} : rollback (${data.message || data.ai_diagnosis || 'test échoué'})`);
+            aborted = true;
+          } else if (data.status === 'test-failed') {
+            failedFrom.add(item.image);
+            problems.push(`${label} : test échoué, version précédente conservée (${data.message || data.ai_diagnosis || ''})`);
+            aborted = true;
           } else {
             failedFrom.add(item.image);
-            problems.push(`${label} : ${data.status || 'non mis à jour'}`);
+            problems.push(`${label} : ${data.message || data.status || 'non mis à jour'}`);
+            aborted = true;
           }
         } catch (err) {
           failedFrom.add(item.image);
           problems.push(`${label} : ${String(err)}`);
+          aborted = true;
         }
       }
 
@@ -2343,6 +2375,18 @@ export default function App() {
                               <span className="min-w-0 truncate" title={c.names[0]?.replace('/', '')}>
                                 {c.names[0]?.replace('/', '')}
                               </span>
+                              {c.guard.stateful && (
+                                <span
+                                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sky-950/70 text-sky-400 ring-1 ring-sky-500/20"
+                                  title={t(
+                                    'Service avec état (base de données ou courtier) : la mise à jour conserve l’ancien conteneur jusqu’à validation et le restaure en cas d’échec. Une migration de schéma n’est pas annulée : sauvegardez avant.',
+                                    'Stateful service (database or broker): the update keeps the previous container until validation and restores it on failure. A schema migration is not undone: back up first.'
+                                  )}
+                                  aria-label={t('Service avec état', 'Stateful service')}
+                                >
+                                  <Database className="w-3.5 h-3.5" />
+                                </span>
+                              )}
                               {c.guard.critical && (
                                 <span
                                   className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-red-950/70 text-red-400 ring-1 ring-red-500/20"

@@ -6,7 +6,8 @@
 | `guard.critical` | `true` \| `false` | `false` | Service critique : confirmation explicite obligatoire avant toute action destructive, jamais de mise à jour automatique. |
 | `guard.group` | Chaîne | `default` | Regroupe les services dans l'interface. |
 | `guard.update.mode` | `manual` \| `notify` \| `auto` | `notify` | Politique de mise à jour. |
-| `guard.update.schedule` | Cron | `0 3 * * *` | Fenêtre temporelle autorisée. |
+| `guard.update.schedule` | Cron (5 champs) | `* * * * *` | Restriction horaire supplémentaire, appliquée dans le créneau global. |
+| `guard.update.stateful` | `true` \| `false` | détection auto | Service avec état (base de données, courtier). Exclu des mises à jour automatiques par défaut et arrêté plus doucement. |
 | `guard.test.strategy` | `healthcheck` \| `http` \| `tcp` \| `exec` | `healthcheck` | Stratégie de validation en bac à sable. |
 | `guard.test.endpoint` | URL ou `host:port` | — | Cible HTTP (2xx) ou TCP. |
 | `guard.test.cmd` | Commande shell | — | Commande exécutée dans le bac à sable (`exec`). |
@@ -49,6 +50,53 @@ les conteneurs critiques déployés hors Homelab Guard, via le label compose nat
 
 > Un service critique peut rester `guard.enable=false` : le label protège alors
 > les actions manuelles sans l'inclure dans le cycle de mise à jour.
+
+## Mises à jour et services avec état
+
+Une mise à jour ne supprime plus l'ancien conteneur avant d'avoir validé le
+nouveau. Le pipeline (`guard.update.mode`) se déroule ainsi :
+
+1. **Pull** de l'image cible.
+2. **Bac à sable** : conteneur temporaire, sans ports publiés, avec les volumes
+   de configuration en lecture seule. Pour un service avec état, les volumes de
+   données sont remplacés par des volumes anonymes vides, afin de ne jamais
+   verrouiller les données réelles.
+3. **Test** (`guard.test.strategy`) : un échec donne `test-failed` et laisse la
+   production intacte.
+4. **Bascule** : l'ancien conteneur est renommé et conservé, le nouveau démarre.
+   Un échec de création, de démarrage ou de health check donne `rolled-back` :
+   l'ancien conteneur est restauré automatiquement.
+5. **Nettoyage** : une fois le remplaçant sain, l'ancien conteneur est supprimé.
+
+Le label `guard.update.stateful` (ou la détection automatique de l'image) marque
+les bases de données et courtiers. Ces services :
+
+- reçoivent un délai d'arrêt de 60 s par défaut (ou `stop_grace_period`) ;
+- sont exclus des mises à jour automatiques, sauf activation explicite ;
+- conservent la limite documentée : un rollback ne restaure **ni les données ni
+  le schéma** migrés par la nouvelle version. Sauvegardez avant.
+
+Lors d'une recréation de stack, les services sont ordonnés par `depends_on` :
+une base de données est mise à jour avant ses applications. Si un service échoue,
+les suivants ne sont pas déployés (`skipped`) et l'ancien conteneur est restauré.
+
+## Créneau de mise à jour automatique
+
+**Réglages → Containers → Créneau de mise à jour automatique** définit une
+fenêtre globale (jours, heure de début, durée, heure du serveur). Une seule
+exécution a lieu par occurrence, même si Guard redémarre pendant la fenêtre.
+
+Sont éligibles les conteneurs qui cumulent :
+
+- `guard.enable: "true"` ;
+- `guard.update.mode: "auto"` ;
+- `guard.update.schedule` compatible avec l'heure courante (cron, défaut
+  `* * * * *`).
+
+Les services critiques sont toujours exclus. Les services avec état ne sont
+inclus que si l'option correspondante est cochée. Les agents distants connectés
+appliquent le même créneau à leurs propres conteneurs lorsque l'option est
+activée.
 
 ## Détection automatique par type de service
 

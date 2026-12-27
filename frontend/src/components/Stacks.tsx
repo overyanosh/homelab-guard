@@ -250,12 +250,18 @@ export function StacksPanel({
         ? await waitForJob<DeployResult>(data.job_id)
         : data;
       const services = Array.isArray(result.services) ? result.services : [];
-      const failed = services.filter((service) => service.status === 'failed');
+      const failed = services.filter(
+        (service) => service.status === 'failed' || service.status === 'rolled-back' || service.status === 'skipped'
+      );
       if (failed.length > 0) {
         setError(
           t(
-            `${failed.length} service(s) en échec : ${failed.map((s) => s.service).join(', ')}`,
-            `${failed.length} service(s) failed: ${failed.map((s) => s.service).join(', ')}`
+            `${failed.length} service(s) en échec : ${failed
+              .map((s) => (s.message ? `${s.service} (${s.message})` : s.service))
+              .join(', ')}`,
+            `${failed.length} service(s) failed: ${failed
+              .map((s) => (s.message ? `${s.service} (${s.message})` : s.service))
+              .join(', ')}`
           )
         );
       } else {
@@ -798,14 +804,22 @@ export function StackEditor({
                   <li key={r.container_name} className="flex flex-wrap items-center gap-2">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        r.status === 'failed' ? 'bg-red-500' : 'bg-emerald-500'
+                        r.status === 'failed' || r.status === 'rolled-back'
+                          ? 'bg-red-500'
+                          : r.status === 'skipped'
+                            ? 'bg-orange-500'
+                            : 'bg-emerald-500'
                       }`}
                     />
                     <code className="font-mono text-[11px] text-ink">{r.service}</code>
                     <span className="text-faint font-mono text-[11px]">{r.container_name}</span>
                     <span
                       className={
-                        r.status === 'failed' ? 'text-red-300 text-[11px]' : 'text-emerald-300 text-[11px]'
+                        r.status === 'failed' || r.status === 'rolled-back'
+                          ? 'text-red-300 text-[11px]'
+                          : r.status === 'skipped'
+                            ? 'text-orange-300 text-[11px]'
+                            : 'text-emerald-300 text-[11px]'
                       }
                     >
                       {r.status}

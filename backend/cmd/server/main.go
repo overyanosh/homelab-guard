@@ -54,7 +54,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.72"
+const appVersion = "0.9.73"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -166,6 +166,19 @@ func main() {
 	registerAuthRoutes(mux, authProvider)
 	registerPublicPages(mux, authProvider)
 	registerCriticalSettingsRoutes(mux, criticalCfg, authProvider)
+	updateWindowCfg := newUpdateWindowSettings(dbStore)
+	updateWindow := newUpdateWindowScheduler(dbStore, updateWindowCfg, updateEngine, criticalCfg, dockerCli, hub)
+	registerUpdateWindowRoutes(mux, updateWindowCfg, updateWindow, authProvider)
+	if updateWindowCfg.Get().Enabled {
+		if authProvider.Enabled() {
+			log.Printf("Automatic update window enabled (%s, %d min)", updateWindowCfg.Get().Start, updateWindowCfg.Get().DurationMinutes)
+			updateWindow.Start(context.Background())
+		} else {
+			// Without OIDC the instance is explicitly read-only: no automatic
+			// mutation is allowed, even if a window was stored earlier.
+			log.Printf("Automatic update window ignored: OIDC is disabled (read-only mode)")
+		}
+	}
 	if authProvider.Enabled() {
 		log.Printf("OIDC authentication enabled (issuer: %s)", os.Getenv("OIDC_ISSUER"))
 	} else {
@@ -590,7 +603,7 @@ func main() {
 				Networks: networks,
 				Ports:    ports,
 				Stack:    stackNameOfLabels(c.Labels),
-				Guard:    criticalCfg.Apply(labels.ParseDockerLabels(c.Labels), c.Image, c.Names...),
+				Guard:    criticalCfg.Apply(labels.ParseDockerLabels(c.Labels).WithImage(c.Image), c.Image, c.Names...),
 			})
 		}
 		writeJSON(w, http.StatusOK, res)

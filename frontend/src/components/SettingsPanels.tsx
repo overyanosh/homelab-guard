@@ -19,6 +19,7 @@ import {
   X,
   Pencil,
   Search,
+  Clock,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -163,6 +164,38 @@ interface CriticalConfigAPI {
   categories: { id: string; label: string; enabled: boolean; patterns: string[] }[];
 }
 
+interface UpdateWindowResult {
+  node: string;
+  container?: string;
+  status: string;
+  message?: string;
+}
+
+interface UpdateWindowRun {
+  started_at: string;
+  finished_at?: string;
+  occurrence: string;
+  results?: UpdateWindowResult[];
+  updated: number;
+  failed: number;
+}
+
+interface UpdateWindowConfig {
+  enabled: boolean;
+  days: number[];
+  start: string;
+  duration_minutes: number;
+  include_stateful: boolean;
+  remote: boolean;
+}
+
+interface UpdateWindowStatus {
+  active: boolean;
+  occurrence?: string;
+  running?: boolean;
+  last_run?: UpdateWindowRun | null;
+}
+
 function criticalDraft(cfg: CriticalConfigAPI): CriticalConfigDraft {
   return {
     enabled: cfg.enabled,
@@ -207,6 +240,11 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
   const [criticalSaving, setCriticalSaving] = useState(false);
   const [criticalMsg, setCriticalMsg] = useState<string | null>(null);
   const [criticalError, setCriticalError] = useState<string | null>(null);
+  const [updateWindow, setUpdateWindow] = useState<UpdateWindowConfig | null>(null);
+  const [updateWindowStatus, setUpdateWindowStatus] = useState<UpdateWindowStatus | null>(null);
+  const [updateWindowSaving, setUpdateWindowSaving] = useState(false);
+  const [updateWindowMsg, setUpdateWindowMsg] = useState<string | null>(null);
+  const [updateWindowError, setUpdateWindowError] = useState<string | null>(null);
   const [exportNode, setExportNode] = useState('0');
   const [exportStacks, setExportStacks] = useState<ExportStackItem[]>([]);
   const [exportContainers, setExportContainers] = useState<ExportContainerItem[]>([]);
@@ -239,6 +277,19 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     }
   };
 
+  const loadUpdateWindow = async () => {
+    try {
+      const res = await fetch('/api/settings/update-window', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setUpdateWindow(data.config ?? null);
+        setUpdateWindowStatus(data.status ?? null);
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
   const loadExportItems = async (nodeId: string) => {
     try {
       const base = nodeId === '0' ? '/api/docker' : `/api/nodes/${nodeId}`;
@@ -261,6 +312,7 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
   useEffect(() => {
     load();
     loadCritical();
+    loadUpdateWindow();
   }, []);
 
   useEffect(() => {
@@ -341,8 +393,44 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     }
   };
 
-  const exportConfigurations = async () => {
-    const stacks = Object.entries(selectedExportStacks)
+  const saveUpdateWindow = async () => {
+    if (!updateWindow) return;
+    setUpdateWindowSaving(true);
+    setUpdateWindowMsg(null);
+    setUpdateWindowError(null);
+    try {
+      const res = await fetch('/api/settings/update-window', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updateWindow),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        setUpdateWindowError(text);
+        return;
+      }
+      const data = JSON.parse(text);
+      setUpdateWindow(data.config ?? updateWindow);
+      if (data.status) setUpdateWindowStatus(data.status);
+      setUpdateWindowMsg(t('Créneau de mise à jour enregistré.', 'Update window saved.'));
+    } catch (err) {
+      setUpdateWindowError(String(err));
+    } finally {
+      setUpdateWindowSaving(false);
+    }
+  };
+
+  const toggleUpdateWindowDay = (day: number) => {
+    setUpdateWindow((prev) => {
+      if (!prev) return prev;
+      const days = prev.days.includes(day)
+        ? prev.days.filter((value) => value !== day)
+        : [...prev.days, day].sort((a, b) => a - b);
+      return { ...prev, days };
+    });
+  };
+
+  const exportConfigurations = async () => {    const stacks = Object.entries(selectedExportStacks)
       .filter(([, selected]) => selected)
       .map(([name]) => name);
     const containers = Object.entries(selectedExportContainers)
@@ -524,6 +612,42 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
         `  ghcr.io/overyanosh/homelab-guard-agent:latest`,
       ].join('\n')
     : '';
+
+  const updateWindowDayOptions = [
+    { value: 1, fr: 'Lun', en: 'Mon' },
+    { value: 2, fr: 'Mar', en: 'Tue' },
+    { value: 3, fr: 'Mer', en: 'Wed' },
+    { value: 4, fr: 'Jeu', en: 'Thu' },
+    { value: 5, fr: 'Ven', en: 'Fri' },
+    { value: 6, fr: 'Sam', en: 'Sat' },
+    { value: 0, fr: 'Dim', en: 'Sun' },
+  ];
+
+  const updateResultLabel = (status: string) => {
+    switch (status) {
+      case 'promoted':
+      case 'updated':
+        return t('mis à jour', 'updated');
+      case 'rolled-back':
+        return t('restauré', 'rolled back');
+      case 'test-failed':
+        return t('test échoué', 'test failed');
+      case 'failed':
+        return t('échec', 'failed');
+      case 'critical-hold':
+        return t('critique, ignoré', 'critical, held');
+      case 'stateful-hold':
+        return t('avec état, ignoré', 'stateful, held');
+      case 'schedule-hold':
+        return t('hors horaire', 'outside schedule');
+      case 'up-to-date':
+        return t('déjà à jour', 'up to date');
+      case 'error':
+        return t('erreur', 'error');
+      default:
+        return status;
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -1035,6 +1159,218 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
 
             {criticalMsg && <p className="mt-3 text-xs text-emerald-300">{criticalMsg}</p>}
             {criticalError && <ErrorNote message={criticalError} />}
+          </>
+        )}
+      </div>
+
+      <div className={cardCls}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <SectionTitle
+            icon={Clock}
+            title={t('Créneau de mise à jour automatique', 'Automatic update window')}
+            subtitle={t(
+              "Fenêtre pendant laquelle Guard applique les mises à jour des conteneurs marqués guard.update.mode=auto. Les services critiques sont toujours exclus, et les services avec état (bases de données) seulement si vous l'autorisez.",
+              'Window during which Guard applies updates to containers labelled guard.update.mode=auto. Critical services are always excluded, and stateful services (databases) only if you allow it.'
+            )}
+          />
+          <button
+            onClick={saveUpdateWindow}
+            disabled={!canSettingsWrite || updateWindowSaving || !updateWindow}
+            className={primaryBtn}
+            type="button"
+          >
+            <Save className="w-4 h-4" />
+            {updateWindowSaving ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
+          </button>
+        </div>
+
+        {!updateWindow ? (
+          <p className="text-xs text-faint">{t('Chargement…', 'Loading…')}</p>
+        ) : (
+          <>
+            <label className="flex items-start gap-2 rounded-lg border border-line bg-app p-3 text-xs text-ink-soft">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-orange-500"
+                checked={updateWindow.enabled}
+                onChange={(e) =>
+                  setUpdateWindow((prev) => (prev ? { ...prev, enabled: e.target.checked } : prev))
+                }
+              />
+              <span>
+                <strong className="text-ink">
+                  {t('Activer le créneau automatique', 'Enable the automatic window')}
+                </strong>
+                <br />
+                {t(
+                  "Une seule exécution par créneau. Un échec restaure automatiquement la version précédente et n'interrompt pas les services suivants.",
+                  'One run per window. A failure automatically restores the previous version and stops the remaining services.'
+                )}
+              </span>
+            </label>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className={labelCls}>{t('Jours', 'Days')}</label>
+                <div className="flex flex-wrap gap-2">
+                  {updateWindowDayOptions.map((day) => {
+                    const selected = updateWindow.days.includes(day.value);
+                    return (
+                      <button
+                        key={day.value}
+                        type="button"
+                        onClick={() => toggleUpdateWindowDay(day.value)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                          selected
+                            ? 'bg-orange-600 text-white'
+                            : 'bg-control text-muted hover:bg-control-hover'
+                        }`}
+                      >
+                        {t(day.fr, day.en)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelCls}>{t('Début', 'Start')}</label>
+                  <input
+                    type="time"
+                    className={inputCls}
+                    value={updateWindow.start}
+                    onChange={(e) =>
+                      setUpdateWindow((prev) => (prev ? { ...prev, start: e.target.value } : prev))
+                    }
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>{t('Durée (min)', 'Duration (min)')}</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={1440}
+                    step={5}
+                    className={inputCls}
+                    value={updateWindow.duration_minutes}
+                    onChange={(e) =>
+                      setUpdateWindow((prev) =>
+                        prev ? { ...prev, duration_minutes: Number(e.target.value) } : prev
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <label className="flex items-start gap-2 rounded-lg border border-line bg-app p-3 text-xs text-ink-soft">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-orange-500"
+                  checked={updateWindow.include_stateful}
+                  onChange={(e) =>
+                    setUpdateWindow((prev) =>
+                      prev ? { ...prev, include_stateful: e.target.checked } : prev
+                    )
+                  }
+                />
+                <span>
+                  <strong className="text-ink">
+                    {t('Inclure les services avec état', 'Include stateful services')}
+                  </strong>
+                  <br />
+                  {t(
+                    'Bases de données et courtiers de messages. Une migration de schéma n’est pas annulée par un rollback : sauvegardez avant.',
+                    'Databases and message brokers. A schema migration is not undone by a rollback: back up first.'
+                  )}
+                </span>
+              </label>
+              <label className="flex items-start gap-2 rounded-lg border border-line bg-app p-3 text-xs text-ink-soft">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-orange-500"
+                  checked={updateWindow.remote}
+                  onChange={(e) =>
+                    setUpdateWindow((prev) => (prev ? { ...prev, remote: e.target.checked } : prev))
+                  }
+                />
+                <span>
+                  <strong className="text-ink">
+                    {t('Inclure les agents distants', 'Include remote agents')}
+                  </strong>
+                  <br />
+                  {t(
+                    'Les agents connectés appliquent le même créneau sur leurs propres conteneurs.',
+                    'Connected agents apply the same window to their own containers.'
+                  )}
+                </span>
+              </label>
+            </div>
+
+            <div className="mt-4 rounded-lg border border-line bg-app p-3 text-xs text-ink-soft">
+              <p>
+                {t('Seuls les conteneurs portant ', 'Only containers with ')}
+                <code className="font-mono">guard.enable: "true"</code>{' '}
+                {t('et ', 'and ')}
+                <code className="font-mono">guard.update.mode: "auto"</code>{' '}
+                {t(
+                  'sont mis à jour. Le label guard.update.schedule permet de restreindre encore la fenêtre.',
+                  'are updated. The guard.update.schedule label can narrow the window further.'
+                )}
+              </p>
+              {updateWindowStatus?.active && (
+                <p className="mt-2 text-emerald-400">
+                  {updateWindowStatus.running
+                    ? t('Créneau actif : mise à jour en cours…', 'Window active: update running…')
+                    : t(
+                        'Créneau actif : exécution planifiée pour cette occurrence.',
+                        'Window active: run scheduled for this occurrence.'
+                      )}
+                </p>
+              )}
+            </div>
+
+            {updateWindowStatus?.last_run && (
+              <div className="mt-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted">
+                    {t('Dernière exécution', 'Last run')} —{' '}
+                    {updateWindowStatus.last_run.started_at}
+                  </span>
+                  <span className="text-xs text-faint">
+                    {t('{updated} mis à jour, {failed} échec(s)', '{updated} updated, {failed} failed', {
+                      updated: updateWindowStatus.last_run.updated,
+                      failed: updateWindowStatus.last_run.failed,
+                    })}
+                  </span>
+                </div>
+                <div className="max-h-52 overflow-y-auto rounded-lg border border-line bg-app">
+                  <table className="w-full text-left text-xs">
+                    <tbody className="divide-y divide-line/60">
+                      {(updateWindowStatus.last_run.results ?? []).map((result, index) => (
+                        <tr key={`${result.node}-${result.container}-${index}`}>
+                          <td className="p-2 font-mono text-faint">{result.node}</td>
+                          <td className="p-2 font-medium">{result.container || '—'}</td>
+                          <td className="p-2">{updateResultLabel(result.status)}</td>
+                          <td className="p-2 text-faint">{result.message || ''}</td>
+                        </tr>
+                      ))}
+                      {(updateWindowStatus.last_run.results ?? []).length === 0 && (
+                        <tr>
+                          <td className="p-3 text-center text-faint" colSpan={4}>
+                            {t('Aucun conteneur éligible.', 'No eligible container.')}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {updateWindowMsg && <p className="mt-3 text-xs text-emerald-300">{updateWindowMsg}</p>}
+            {updateWindowError && <ErrorNote message={updateWindowError} />}
           </>
         )}
       </div>

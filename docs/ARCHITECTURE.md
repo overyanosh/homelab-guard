@@ -1,6 +1,6 @@
 # Architecture de Homelab Guard
 
-> Version de référence : **0.9.72** · Dernière mise à jour : **2026-12-27**
+> Version de référence : **0.9.73** · Dernière mise à jour : **2026-12-27**
 
 Ce document décrit l'**architecture réellement implémentée** dans la version
 courante, la compare à l'**architecture cible** de [`STRATEGY.md`](STRATEGY.md)
@@ -274,29 +274,41 @@ flowchart TD
     A["Détection<br/>tags et digests OCI"] --> B{"Mise à jour disponible ?"}
     B -->|"non"| Z["up-to-date"]
     B -->|"oui"| C["1. Récupération de l'image<br/>pull"]
-    C --> D["2. Bac à sable<br/>volumes :ro<br/>guard.sandbox=true"]
+    C --> D["2. Bac à sable<br/>config :ro, données en volumes vides<br/>guard.sandbox=true"]
     D --> E{"3. Test de non-régression<br/>healthcheck · http · tcp · exec"}
     E -->|"échec"| F["Suppression du bac à sable<br/>production intacte"]
-    F --> R["rolled-back<br/>journaux + diagnostic IA"]
-    E -->|"succès"| G["4. Promotion<br/>arrêt, suppression, recréation"]
-    G --> H{"Démarrage production OK ?"}
-    H -->|"oui"| P["promoted"]
-    H -->|"non"| Q["Erreur de promotion<br/>restauration manuelle ou stack"]
+    F --> R["test-failed<br/>journaux + diagnostic IA"]
+    E -->|"succès"| G["4. Bascule<br/>ancien renommé et conservé"]
+    G --> H{"Démarrage et santé<br/>du remplaçant ?"}
+    H -->|"oui"| P["promoted<br/>ancien supprimé"]
+    H -->|"non"| Q["rolled-back<br/>ancien restauré automatiquement"]
 ```
 
 Le pipeline comporte quatre phases :
 
 1. **Détection et récupération** — vérification des étiquettes/digests, cache de
    24 h, puis `pull` de l'image cible.
-2. **Bac à sable** — conteneur temporaire avec la configuration inspectée, les
-   mêmes réseaux et les **volumes en lecture seule**. La production continue de
-   tourner.
+2. **Bac à sable** — conteneur temporaire avec la configuration inspectée et les
+   mêmes réseaux, sans ports publiés. Les montages de configuration sont en
+   lecture seule ; pour un service avec état, les volumes de données sont
+   remplacés par des volumes anonymes vides. La production continue de tourner.
 3. **Non-régression** — le bac à sable doit rester en cours d'exécution et
    réussir la stratégie configurée (`healthcheck`, `http`, `tcp` ou `exec`),
    dans la limite de `guard.test.timeout`.
-4. **Promotion ou retour arrière** — en cas d'échec du test, le bac à sable est
-   supprimé et la production reste intacte (`rolled-back`). En cas de succès, le
-   conteneur est recréé avec ses réseaux, puis démarré (`promoted`).
+4. **Bascule avec retour arrière** — en cas d'échec du test, le bac à sable est
+   supprimé et la production reste intacte (`test-failed`). Sinon l'ancien
+   conteneur est renommé, arrêté proprement (60 s pour un service avec état),
+   puis conservé pendant que le remplaçant démarre. Si celui-ci échoue ou devient
+   `unhealthy`, il est supprimé et l'ancien conteneur est restauré sous son nom
+   d'origine (`rolled-back`). En cas de succès, l'ancien est supprimé
+   (`promoted`).
+
+### Créneau automatique
+
+Le planificateur de Guard (activable dans **Réglages → Containers**) exécute ce
+pipeline une fois par occurrence de fenêtre, pour les conteneurs
+`guard.update.mode=auto`, en local et sur les agents connectés. Les services
+critiques et, par défaut, les services avec état sont exclus.
 
 ### Ce que le retour arrière ne couvre pas
 
@@ -317,7 +329,7 @@ une procédure de restauration testée. Voir
 
 ## 6. Architecture actuelle et architecture cible
 
-| Domaine | Architecture actuelle (0.9.72) | Architecture cible (`STRATEGY.md`) |
+| Domaine | Architecture actuelle (0.9.73) | Architecture cible (`STRATEGY.md`) |
 |---|---|---|
 | **Cœur** | Serveur Go monolithique, packages `internal/*` par domaine | Cœur métier séparé des technologies (`core/`, `adapters/`, `modules/`, `api/`) |
 | **Interface** | SPA React embarquée via `go:embed` | Conservée |

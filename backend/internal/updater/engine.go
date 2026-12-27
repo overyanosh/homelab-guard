@@ -8,12 +8,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
+	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
@@ -26,6 +28,8 @@ type UpdateResult struct {
 	Image         string `json:"image"`
 	Updated       bool   `json:"updated"`
 	Status        string `json:"status"`
+	Message       string `json:"message,omitempty"`
+	Logs          string `json:"logs,omitempty"`
 	AIDiagnosis   string `json:"ai_diagnosis,omitempty"`
 }
 
@@ -112,13 +116,14 @@ func (e *Engine) EvaluateAndUpgradeTo(ctx context.Context, containerID, targetIm
 	// The sandbox and the promoted container must use the requested image tag.
 	inspect.Config.Image = imgRef
 
+	stateful := cfg.IsStateful(imgRef)
 	sandboxName := fmt.Sprintf("%s-guard-sandbox-%d", name, time.Now().Unix())
-	sandboxID, err := e.startSandbox(ctx, inspect, sandboxName)
+	sandboxID, err := e.startSandbox(ctx, inspect, sandboxName, stateful)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox creation failed: %w", err)
 	}
 	defer func() {
-		_ = e.docker.ContainerRemove(context.Background(), sandboxID, container.RemoveOptions{Force: true})
+		_ = e.docker.ContainerRemove(context.Background(), sandboxID, container.RemoveOptions{Force: true, RemoveVolumes: true})
 	}()
 
 	testErr := e.runRegressionTest(ctx, sandboxID, sandboxName, cfg)
@@ -129,47 +134,94 @@ func (e *Engine) EvaluateAndUpgradeTo(ctx context.Context, containerID, targetIm
 			ContainerName: name,
 			Image:         imgRef,
 			Updated:       false,
+			// The running container was never touched: this is a validation
+			// failure, not a rollback.
+			Status:      "test-failed",
+			Message:     testErr.Error(),
+			Logs:        logs,
+			AIDiagnosis: diagnosis,
+		}, nil
+	}
+
+	// Swap in the new image. The previous container is renamed and stopped but
+	// kept until the replacement is running (and healthy when a healthcheck
+	// exists). A failure restores it automatically.
+	outcome := e.swapContainer(ctx, inspect, name, cfg)
+	if outcome.Err != nil {
+		return nil, outcome.Err
+	}
+	if outcome.Failure != "" {
+		diagnosis := e.requestAIDiagnosis(name, cfg.AIContext, fmt.Sprintf("%s\n%s", outcome.Failure, outcome.Logs))
+		return &UpdateResult{
+			ContainerName: name,
+			Image:         imgRef,
+			Updated:       false,
 			Status:        "rolled-back",
+			Message:       outcome.Failure,
+			Logs:          outcome.Logs,
 			AIDiagnosis:   diagnosis,
 		}, nil
 	}
 
-	newID, err := e.promoteToProduction(ctx, inspect, name)
-	if err != nil {
-		return nil, fmt.Errorf("promotion failed: %w", err)
-	}
-
 	return &UpdateResult{
 		ContainerName: name,
-		ContainerID:   newID,
+		ContainerID:   outcome.NewID,
 		Image:         imgRef,
 		Updated:       true,
 		Status:        "promoted",
+		Message:       statefulMessage(stateful, outcome.HealthPending),
 	}, nil
 }
 
-func (e *Engine) startSandbox(ctx context.Context, inspect dockerTypes.ContainerJSON, sandboxName string) (string, error) {
+// statefulMessage documents the limit of a rollback for a database: a schema
+// migration already applied by the new image is not undone by restoring the old
+// container.
+func statefulMessage(stateful, healthPending bool) string {
+	message := ""
+	if stateful {
+		message = "service avec état : sauvegarde préalable recommandée, une migration de schéma n'est pas annulée par un rollback"
+	}
+	if healthPending {
+		if message != "" {
+			message += " ; "
+		}
+		message += "health check encore en cours"
+	}
+	return message
+}
+
+func (e *Engine) startSandbox(ctx context.Context, inspect dockerTypes.ContainerJSON, sandboxName string, stateful bool) (string, error) {
 	if inspect.Config == nil {
 		return "", fmt.Errorf("inspect config is nil")
+	}
+	if inspect.HostConfig == nil {
+		return "", fmt.Errorf("inspect host config is nil")
 	}
 	sandboxCfg := *inspect.Config
 	sandboxCfg.Hostname = sandboxName
 	sandboxCfg.Labels = map[string]string{"guard.sandbox": "true"}
 
-	roBinds := make([]string, 0, len(inspect.HostConfig.Binds))
-	for _, b := range inspect.HostConfig.Binds {
-		parts := strings.Split(b, ":")
-		if len(parts) >= 2 {
-			roBinds = append(roBinds, fmt.Sprintf("%s:%s:ro", parts[0], parts[1]))
+	// Keep the runtime options that influence startup (user, capabilities,
+	// security options, resources) but never publish ports, restart or reuse
+	// the live data. The sandbox is a smoke test of the new image, not a second
+	// production instance.
+	hostCfg := *inspect.HostConfig
+	hostCfg.RestartPolicy = container.RestartPolicy{}
+	hostCfg.PortBindings = nil
+	hostCfg.AutoRemove = false
+	hostCfg.Resources.MemorySwappiness = nil
+	hostCfg.Resources.OomKillDisable = nil
+	hostCfg.Binds, hostCfg.Mounts = sandboxMounts(inspect, stateful)
+	if hostCfg.NetworkMode == "" && inspect.NetworkSettings != nil && len(inspect.NetworkSettings.Networks) > 0 {
+		names := make([]string, 0, len(inspect.NetworkSettings.Networks))
+		for name := range inspect.NetworkSettings.Networks {
+			names = append(names, name)
 		}
+		sort.Strings(names)
+		hostCfg.NetworkMode = container.NetworkMode(names[0])
 	}
 
-	hostCfg := &container.HostConfig{
-		Binds:       roBinds,
-		NetworkMode: inspect.HostConfig.NetworkMode,
-	}
-
-	resp, err := e.docker.ContainerCreate(ctx, &sandboxCfg, hostCfg, &network.NetworkingConfig{}, nil, sandboxName)
+	resp, err := e.docker.ContainerCreate(ctx, &sandboxCfg, &hostCfg, &network.NetworkingConfig{}, nil, sandboxName)
 	if err != nil {
 		return "", err
 	}
@@ -177,6 +229,85 @@ func (e *Engine) startSandbox(ctx context.Context, inspect dockerTypes.Container
 		return resp.ID, err
 	}
 	return resp.ID, nil
+}
+
+// sandboxMounts derives the volumes of the sandbox. Configuration binds stay
+// read-only. For a stateful service, everything that holds live data (named
+// volumes and bind mounts under a known data directory) is replaced by an
+// anonymous, empty volume: the new image can boot and initialise a fresh store
+// without ever touching the production data or blocking on its lock files.
+func sandboxMounts(inspect dockerTypes.ContainerJSON, stateful bool) ([]string, []mount.Mount) {
+	binds := make([]string, 0, len(inspect.HostConfig.Binds))
+	mounts := make([]mount.Mount, 0, len(inspect.Mounts))
+	seenTargets := map[string]bool{}
+
+	addVolume := func(target string) {
+		target = strings.TrimSpace(target)
+		if target == "" || seenTargets[target] {
+			return
+		}
+		seenTargets[target] = true
+		mounts = append(mounts, mount.Mount{Type: mount.TypeVolume, Target: target})
+	}
+
+	for _, b := range inspect.HostConfig.Binds {
+		parts := strings.SplitN(b, ":", 3)
+		if len(parts) < 2 {
+			continue
+		}
+		target := parts[1]
+		if stateful && isDataMountPath(target) {
+			addVolume(target)
+			continue
+		}
+		seenTargets[target] = true
+		opts := "ro"
+		if len(parts) == 3 && strings.TrimSpace(parts[2]) != "" {
+			opts = strings.TrimSpace(parts[2])
+			if !strings.Contains(opts, "ro") {
+				opts += ",ro"
+			}
+		}
+		binds = append(binds, fmt.Sprintf("%s:%s:%s", parts[0], target, opts))
+	}
+
+	if stateful {
+		for _, m := range inspect.Mounts {
+			if m.Type == mount.TypeVolume {
+				addVolume(m.Destination)
+			}
+		}
+	}
+	return binds, mounts
+}
+
+// dataMountPrefixes lists the usual state directories of databases and brokers.
+// A bind mount under one of them is treated as live data, not as configuration.
+var dataMountPrefixes = []string{
+	"/var/lib/postgresql",
+	"/var/lib/mysql",
+	"/var/lib/mariadb",
+	"/var/lib/mongodb",
+	"/var/lib/redis",
+	"/var/lib/influxdb",
+	"/var/lib/clickhouse",
+	"/var/lib/cassandra",
+	"/var/lib/neo4j",
+	"/var/lib/rabbitmq",
+	"/var/lib/elasticsearch",
+	"/usr/share/elasticsearch/data",
+	"/bitnami",
+	"/data",
+}
+
+func isDataMountPath(target string) bool {
+	target = strings.TrimSpace(target)
+	for _, prefix := range dataMountPrefixes {
+		if target == prefix || strings.HasPrefix(target, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) runRegressionTest(ctx context.Context, sandboxID, sandboxName string, cfg labels.GuardConfig) error {
@@ -245,19 +376,151 @@ func (e *Engine) runRegressionTest(ctx context.Context, sandboxID, sandboxName s
 	return fmt.Errorf("regression test (%s) timed out after %s", cfg.TestStrategy, cfg.TestTimeout)
 }
 
-func (e *Engine) promoteToProduction(ctx context.Context, inspect dockerTypes.ContainerJSON, name string) (string, error) {
-	timeout := 15
-	_ = e.docker.ContainerStop(ctx, inspect.ID, container.StopOptions{Timeout: &timeout})
-	if err := e.docker.ContainerRemove(ctx, inspect.ID, container.RemoveOptions{}); err != nil {
-		return "", err
+type swapOutcome struct {
+	NewID         string
+	HealthPending bool
+	Failure       string
+	Logs          string
+	Err           error
+}
+
+type swapSpec struct {
+	ContainerID  string
+	Name         string
+	Config       *container.Config
+	HostConfig   *container.HostConfig
+	Networking   *network.NetworkingConfig
+	StopTimeout  int
+	RestoreStart bool
+	// Settle is an extra observation period after the container reports ready.
+	// It catches services (typically databases) that exit just after startup.
+	Settle time.Duration
+}
+
+// swapContainer replaces the running container with a new one built from the
+// same configuration and image. The previous container is renamed and kept
+// until the replacement is running, so a failed create, start or health check
+// restores the previous version instead of leaving the service down.
+func (e *Engine) swapContainer(ctx context.Context, inspect dockerTypes.ContainerJSON, name string, cfg labels.GuardConfig) swapOutcome {
+	netCfg := &network.NetworkingConfig{}
+	if inspect.NetworkSettings != nil && len(inspect.NetworkSettings.Networks) > 0 {
+		netCfg.EndpointsConfig = inspect.NetworkSettings.Networks
+	}
+	return e.swapWithBackup(ctx, swapSpec{
+		ContainerID:  inspect.ID,
+		Name:         name,
+		Config:       inspect.Config,
+		HostConfig:   inspect.HostConfig,
+		Networking:   netCfg,
+		StopTimeout:  stopTimeoutFor(inspect, cfg),
+		RestoreStart: true,
+		Settle:       settleDuration(cfg.IsStateful(inspect.Config.Image)),
+	})
+}
+
+// settleDuration is the short observation period applied after a stateful
+// service reports ready. It gives the process time to finish its startup
+// sequence (journal replay, migrations) and exit if it is going to.
+func settleDuration(stateful bool) time.Duration {
+	if stateful {
+		return 5 * time.Second
+	}
+	return 0
+}
+
+func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome {
+	timeout := spec.StopTimeout
+	if timeout <= 0 {
+		timeout = 15
+	}
+	backupName := fmt.Sprintf("%s__guard_backup_%d", spec.Name, time.Now().UnixNano())
+	gracefulStop := container.StopOptions{Timeout: &timeout}
+
+	if err := e.docker.ContainerRename(ctx, spec.ContainerID, backupName); err != nil {
+		return swapOutcome{Err: fmt.Errorf("rename current container: %w", err)}
+	}
+	_ = e.docker.ContainerStop(ctx, spec.ContainerID, gracefulStop)
+
+	netCfg := spec.Networking
+	if netCfg == nil {
+		netCfg = &network.NetworkingConfig{}
+	}
+	created, err := e.docker.ContainerCreate(ctx, spec.Config, spec.HostConfig, netCfg, nil, spec.Name)
+	if err != nil {
+		e.restoreBackupState(spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		return swapOutcome{Err: fmt.Errorf("create new container (previous container restored): %w", err)}
+	}
+	if err := e.docker.ContainerStart(ctx, created.ID, container.StartOptions{}); err != nil {
+		logs := e.collectContainerLogs(ctx, created.ID)
+		e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		return swapOutcome{
+			Failure: fmt.Sprintf("new container failed to start: %v", err),
+			Logs:    logs,
+		}
 	}
 
-	netCfg := &network.NetworkingConfig{EndpointsConfig: inspect.NetworkSettings.Networks}
-	created, err := e.docker.ContainerCreate(ctx, inspect.Config, inspect.HostConfig, netCfg, nil, name)
-	if err != nil {
-		return "", err
+	reason, healthPending := e.waitUntilReady(ctx, created.ID)
+	if reason != "" {
+		logs := e.collectContainerLogs(ctx, created.ID)
+		e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		return swapOutcome{Failure: reason, Logs: logs}
 	}
-	return created.ID, e.docker.ContainerStart(ctx, created.ID, container.StartOptions{})
+
+	if spec.Settle > 0 {
+		select {
+		case <-ctx.Done():
+			logs := e.collectContainerLogs(ctx, created.ID)
+			e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+			return swapOutcome{Failure: "context cancelled during the post-start observation", Logs: logs}
+		case <-time.After(spec.Settle):
+		}
+		insp, err := e.docker.ContainerInspect(ctx, created.ID)
+		if err != nil || insp.State == nil || !insp.State.Running {
+			reason := "container exited during the post-start observation"
+			if err == nil && insp.State != nil {
+				reason = fmt.Sprintf("container exited during the post-start observation (code %d)", insp.State.ExitCode)
+			}
+			logs := e.collectContainerLogs(ctx, created.ID)
+			e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+			return swapOutcome{Failure: reason, Logs: logs}
+		}
+	}
+
+	// The replacement is running: the previous container can be discarded.
+	force := true
+	_ = e.docker.ContainerRemove(context.Background(), spec.ContainerID, container.RemoveOptions{Force: force})
+	return swapOutcome{NewID: created.ID, HealthPending: healthPending}
+}
+
+// rollbackContainer removes the failed replacement and restores the previous
+// container under its original name.
+func (e *Engine) rollbackContainer(ctx context.Context, failedID, backupID, backupName, originalName string, start bool) {
+	force := true
+	stopTimeout := 10
+	_ = e.docker.ContainerStop(ctx, failedID, container.StopOptions{Timeout: &stopTimeout})
+	_ = e.docker.ContainerRemove(ctx, failedID, container.RemoveOptions{Force: force})
+	e.restoreBackupState(backupID, backupName, originalName, start)
+}
+
+// restoreBackupState renames the backup container back and optionally starts it.
+func (e *Engine) restoreBackupState(backupID, backupName, originalName string, start bool) {
+	bg := context.Background()
+	_ = e.docker.ContainerRename(bg, backupID, originalName)
+	if start {
+		_ = e.docker.ContainerStart(bg, backupID, container.StartOptions{})
+	}
+}
+
+func stopTimeoutFor(inspect dockerTypes.ContainerJSON, cfg labels.GuardConfig) int {
+	if inspect.Config != nil && inspect.Config.StopTimeout != nil && *inspect.Config.StopTimeout > 0 {
+		return *inspect.Config.StopTimeout
+	}
+	// Databases flush their journal on SIGTERM: give them more room than the
+	// Docker default of 10 seconds.
+	if inspect.Config != nil && cfg.IsStateful(inspect.Config.Image) {
+		return 60
+	}
+	return 15
 }
 
 func (e *Engine) collectContainerLogs(ctx context.Context, containerID string) string {

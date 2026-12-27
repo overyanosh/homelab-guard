@@ -40,7 +40,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.72"
+const agentVersion = "0.9.73"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.
@@ -763,7 +763,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 				Status:  c.Status,
 				Runtime: runtimeName,
 				Stack:   stackNameOf(c.Labels),
-				Guard:   labels.ParseDockerLabels(c.Labels),
+				Guard:   labels.ParseDockerLabels(c.Labels).WithImage(c.Image),
 			}
 			if insp, err := dockerCli.ContainerInspect(ctx, c.ID); err == nil {
 				item.Networks = ctrinfo.NetworkNames(insp)

@@ -17,6 +17,7 @@ import (
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/go-connections/nat"
+	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 	"gopkg.in/yaml.v3"
 )
 
@@ -48,6 +49,7 @@ type ComposeService struct {
 	NetworkMode   string
 	Networks      []ServiceNetwork
 	Labels        map[string]string
+	DependsOn     []string
 }
 
 // ComposeNetworkDef is a top-level network declaration.
@@ -235,8 +237,32 @@ func ParseComposeServiceProject(doc, service string, vars map[string]string, pro
 		}
 	}
 	svc.Healthcheck = parseHealthcheck(rawSvc["healthcheck"])
+	svc.DependsOn = parseDependsOn(rawSvc["depends_on"])
 
 	return svc, nil
+}
+
+// parseDependsOn accepts both the short list form and the long map form.
+func parseDependsOn(v any) []string {
+	switch value := v.(type) {
+	case []any:
+		out := make([]string, 0, len(value))
+		for _, item := range value {
+			if name := strings.TrimSpace(strVal(item)); name != "" {
+				out = append(out, name)
+			}
+		}
+		return out
+	case map[string]any:
+		out := make([]string, 0, len(value))
+		for name := range value {
+			out = append(out, name)
+		}
+		sort.Strings(out)
+		return out
+	default:
+		return nil
+	}
 }
 
 // stringOrList normalises compose values that accept either a scalar or a list.
@@ -751,7 +777,63 @@ func ParseComposeServicesProject(doc string, vars map[string]string, project str
 		}
 		out = append(out, svc)
 	}
-	return out, nil
+	return orderComposeServices(out), nil
+}
+
+// orderComposeServices sorts services so that a dependency is deployed before
+// the services that declare it in depends_on. A database is therefore updated
+// before its application, which keeps a failed database upgrade from being
+// followed by an application that expects the new schema. Ties are broken
+// alphabetically and a dependency cycle falls back to the alphabetical order.
+func orderComposeServices(services []*ComposeService) []*ComposeService {
+	byName := make(map[string]*ComposeService, len(services))
+	for _, svc := range services {
+		byName[svc.Service] = svc
+	}
+	indegree := make(map[string]int, len(services))
+	dependents := make(map[string][]string, len(services))
+	for _, svc := range services {
+		indegree[svc.Service] += 0
+		for _, dep := range svc.DependsOn {
+			if dep == svc.Service {
+				continue
+			}
+			if _, ok := byName[dep]; !ok {
+				continue
+			}
+			indegree[svc.Service]++
+			dependents[dep] = append(dependents[dep], svc.Service)
+		}
+	}
+
+	ready := make([]string, 0, len(services))
+	for _, svc := range services {
+		if indegree[svc.Service] == 0 {
+			ready = append(ready, svc.Service)
+		}
+	}
+	sort.Strings(ready)
+
+	out := make([]*ComposeService, 0, len(services))
+	for len(ready) > 0 {
+		name := ready[0]
+		ready = ready[1:]
+		out = append(out, byName[name])
+		for _, next := range dependents[name] {
+			indegree[next]--
+			if indegree[next] == 0 {
+				ready = append(ready, next)
+				sort.Strings(ready)
+			}
+		}
+	}
+	if len(out) != len(services) {
+		// Dependency cycle: keep a deterministic order rather than blocking the
+		// deployment.
+		sort.Slice(services, func(i, j int) bool { return services[i].Service < services[j].Service })
+		return services
+	}
+	return out
 }
 
 // ensureServiceNetworks creates the non-external networks declared by a service
@@ -786,6 +868,13 @@ func (e *Engine) ensureServiceNetworks(ctx context.Context, networks []ServiceNe
 // DeployStack creates (or recreates) one container per service of a compose
 // document. Containers are labelled with guard.stack=<name> so the stack can be
 // listed and torn down later.
+//
+// A redeployment never deletes a running container before the replacement has
+// been created and started: the previous container is renamed, kept as a
+// backup, and restored automatically if the new one fails to start or becomes
+// unhealthy. Services are processed in depends_on order, and a failure stops
+// the remaining services so an application is not updated after its database
+// rolled back.
 func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv string) ([]StackServiceResult, error) {
 	stackName = strings.TrimSpace(stackName)
 	if !validContainerName(stackName) {
@@ -807,6 +896,7 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 	}
 
 	results := make([]StackServiceResult, 0, len(services))
+	aborted := false
 	for _, svc := range services {
 		res := StackServiceResult{Service: svc.Service}
 		containerName := strings.TrimSpace(svc.ContainerName)
@@ -815,15 +905,23 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 		}
 		res.ContainerName = containerName
 
+		if aborted {
+			res.Status = "skipped"
+			res.Message = "non déployé : un service précédent a échoué et a été restauré"
+			results = append(results, res)
+			continue
+		}
 		if !validContainerName(containerName) {
 			res.Status = "failed"
 			res.Message = "nom de conteneur invalide"
+			aborted = true
 			results = append(results, res)
 			continue
 		}
 		if strings.TrimSpace(svc.Image) == "" {
 			res.Status = "failed"
 			res.Message = "image requise"
+			aborted = true
 			results = append(results, res)
 			continue
 		}
@@ -840,6 +938,7 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 		if err := e.ensureServiceNetworks(ctx, svc.Networks, stackName); err != nil {
 			res.Status = "failed"
 			res.Message = err.Error()
+			aborted = true
 			results = append(results, res)
 			continue
 		}
@@ -847,18 +946,13 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 		// Recreate only containers owned by this stack. Stacks deployed outside
 		// Homelab Guard only carry the native compose project label, accepted here
 		// through stackOf.
-		if c, ok := existing[containerName]; ok {
-			if !strings.EqualFold(stackOf(c), stackName) {
-				res.Status = "failed"
-				res.Message = fmt.Sprintf("le nom %q est déjà utilisé par un conteneur hors stack", containerName)
-				results = append(results, res)
-				continue
-			}
-			force := true
-			_ = e.docker.ContainerRemove(context.Background(), c.ID, container.RemoveOptions{Force: force})
-			res.Status = "updated"
-		} else {
-			res.Status = "created"
+		current, exists := existing[containerName]
+		if exists && !strings.EqualFold(stackOf(current), stackName) {
+			res.Status = "failed"
+			res.Message = fmt.Sprintf("le nom %q est déjà utilisé par un conteneur hors stack", containerName)
+			aborted = true
+			results = append(results, res)
+			continue
 		}
 
 		if svc.Labels == nil {
@@ -874,15 +968,59 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 		if err != nil {
 			res.Status = "failed"
 			res.Message = err.Error()
+			aborted = true
 			results = append(results, res)
 			continue
 		}
 		cfg.Hostname = ""
 
+		stateful := labels.IsStatefulImage(svc.Image)
+		stopTimeout := 15
+		if svc.StopTimeout != nil && *svc.StopTimeout > 0 {
+			stopTimeout = *svc.StopTimeout
+		} else if stateful {
+			stopTimeout = 60
+		}
+
+		if exists {
+			outcome := e.swapWithBackup(ctx, swapSpec{
+				ContainerID:  current.ID,
+				Name:         containerName,
+				Config:       cfg,
+				HostConfig:   hc,
+				Networking:   netCfg,
+				StopTimeout:  stopTimeout,
+				RestoreStart: strings.EqualFold(current.State, "running"),
+				Settle:       settleDuration(stateful),
+			})
+			if outcome.Err != nil {
+				res.Status = "failed"
+				res.Message = outcome.Err.Error()
+				aborted = true
+				results = append(results, res)
+				continue
+			}
+			if outcome.Failure != "" {
+				res.Status = "rolled-back"
+				res.Message = fmt.Sprintf("conteneur précédent restauré : %s", outcome.Failure)
+				res.Logs = outcome.Logs
+				aborted = true
+				results = append(results, res)
+				continue
+			}
+			res.Status = "updated"
+			if outcome.HealthPending {
+				res.Message = "conteneur démarré ; health check encore en cours"
+			}
+			results = append(results, res)
+			continue
+		}
+
 		created, err := e.docker.ContainerCreate(ctx, cfg, hc, netCfg, nil, containerName)
 		if err != nil {
 			res.Status = "failed"
 			res.Message = err.Error()
+			aborted = true
 			results = append(results, res)
 			continue
 		}
@@ -893,18 +1031,23 @@ func (e *Engine) DeployStack(ctx context.Context, stackName, composeDoc, dotEnv 
 			res.Status = "failed"
 			res.Message = err.Error()
 			res.Logs = logs
+			aborted = true
 			results = append(results, res)
 			continue
 		}
 		reason, healthPending := e.waitUntilReady(ctx, created.ID)
 		if reason != "" {
 			logs := e.collectContainerLogs(ctx, created.ID)
+			force := true
+			_ = e.docker.ContainerRemove(context.Background(), created.ID, container.RemoveOptions{Force: force})
 			res.Status = "failed"
 			res.Message = reason
 			res.Logs = logs
+			aborted = true
 			results = append(results, res)
 			continue
 		}
+		res.Status = "created"
 		if healthPending {
 			res.Message = "container running; health check still starting"
 		}
