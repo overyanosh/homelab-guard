@@ -9,7 +9,7 @@
 > Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
-> Version de référence : **0.9.73** · Dernière mise à jour : **2026-12-27**
+> Version de référence : **0.9.75** · Dernière mise à jour : **2026-12-27**
 >
 > Légende : `[ ]` planifié · `[x]` livré
 
@@ -34,7 +34,7 @@
 - [x] Consolidation RBAC.
 - [x] Fiabilisation des mises à jour et rollbacks.
 - [ ] Audit des API.
-- [ ] Formalisation du protocole agent.
+- [x] Formalisation du protocole agent.
 - [ ] Tests d'intégration.
 - [ ] Gouvernance communautaire.
 

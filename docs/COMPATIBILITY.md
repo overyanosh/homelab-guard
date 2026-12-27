@@ -12,6 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** `0.9.74` (serveur) et `0.9.73` (agents)
+**Version en préparation (main) :** `0.9.75`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-27`
 
@@ -19,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.9.75` | **Non déployé** | Protocole agent versionné `1.0` : handshake `hello`/`registered`, heartbeat versionné, catalogue et erreurs structurées. |
 | **Homelab Guard** | `0.9.74` | **Testé** | Correction d’affichage : colonne image tronquée à 40 caractères, page non élargie, actions visibles. |
 | **Homelab Guard** | `0.9.73` | **Testé** | Agents déployés ; fiabilité des mises à jour : rollback automatique, services avec état, créneau de mise à jour automatique. |
 | **Homelab Guard** | `0.9.72` | **Testé** | Consolidation RBAC : matrice centralisée, permissions explicites, refus par défaut. |
@@ -38,7 +40,8 @@ n'est pas une garantie pour toutes les configurations.
 | **Agent Docker** | `0.9.72` (identité X25519) | **Testé** | Déployé sur les agents de référence. |
 | **Agent Docker** | `0.9.71` (identité X25519) | **Testé** | Version précédente. |
 | **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Compatibilité des agents plus anciens. |
-| **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
+| **Agent Docker** | protocole `1.0` (agents ≥ 0.9.75) | **Testé** | Handshake et version majeure vérifiés ; les agents antérieurs sont traités comme legacy `1.0`. Voir [`AGENT-PROTOCOL.md`](AGENT-PROTOCOL.md). |
+| **Agent Docker** | versions croisées serveur/agent | **Supporté** | Même majeur requis. Un décalage mineur reste accepté ; documenter les écarts de capacités. |
 | **Agent Proxmox** | `0.9.72` | **Testé** | Déployé sur un nœud Proxmox de test avec service systemd. |
 | **Authentik / OIDC** | `2026.11.1` | **Testé** | SSO et groupes administrateur/utilisateur du laboratoire. Voir [`OIDC.md`](OIDC.md). |
 | **Firefox** | `160` | **Testé** | Navigateur du laboratoire. |

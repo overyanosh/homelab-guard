@@ -38,11 +38,12 @@ du mode de déploiement. Elle complète [`ARCHITECTURE.md`](ARCHITECTURE.md),
 - aucune logique propre à Docker, Podman, Proxmox ou systemd à ce niveau.
 
 **État actuel** : agent Go commun, WebSocket JSON, identité X25519,
-enveloppes SSH, heartbeat et capacités autorisées. Le contrat n’est pas encore
-formellement versionné.
+enveloppes SSH, heartbeat et capacités autorisées. Le contrat est versionné
+(`1.0`) avec handshake `hello`/`registered` ; voir
+[`AGENT-PROTOCOL.md`](AGENT-PROTOCOL.md).
 
-**Cible** : protocole versionné, capacités négociées, compatibilité ascendante
-explicite et tests de contrat entre Guard et l’agent.
+**Cible** : tests de contrat entre Guard et l’agent, capacités négociées plus
+finement et politique de dépréciation outillée.
 
 ### 2. Adaptateur Linux (Linux Adapter)
 

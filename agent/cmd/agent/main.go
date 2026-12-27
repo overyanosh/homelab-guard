@@ -29,6 +29,7 @@ import (
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/gorilla/websocket"
 	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
+	"github.com/overyanosh/homelab-guard/backend/internal/agentproto"
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/criticaltypes"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
@@ -40,31 +41,17 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.9.73"
+const agentVersion = "0.9.75"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.
-	maxServerWSMessageBytes = 8 << 20
-	agentWSWriteTimeout     = 10 * time.Second
+	maxServerWSMessageBytes = agentproto.MaxMessageBytes
+	agentWSWriteTimeout     = agentproto.WriteTimeout
 )
 
-type AgentMessage struct {
-	Type      string          `json:"type"`
-	RequestID string          `json:"request_id,omitempty"`
-	Action    string          `json:"action,omitempty"`
-	Payload   json.RawMessage `json:"payload,omitempty"`
-}
+type AgentMessage = agentproto.Envelope
 
-type NodeHeartbeat struct {
-	Hostname      string   `json:"hostname"`
-	Runtime       string   `json:"runtime,omitempty"`
-	Version       string   `json:"version,omitempty"`
-	Capabilities  []string `json:"capabilities,omitempty"`
-	SwarmActive   bool     `json:"swarm_active"`
-	SwarmNodeRole string   `json:"swarm_node_role,omitempty"`
-	Containers    int      `json:"containers"`
-	Timestamp     int64    `json:"timestamp"`
-}
+type NodeHeartbeat = agentproto.Heartbeat
 
 func main() {
 	serverURL := os.Getenv("GUARD_SERVER_URL")
@@ -605,6 +592,21 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 		return ws.WriteJSON(value)
 	}
 
+	// Protocol handshake: announce the version before any command can arrive.
+	// Older control planes ignore the unknown frame; older agents never send it
+	// and are treated as legacy v1 peers.
+	hostname, _ := os.Hostname()
+	helloPayload, _ := json.Marshal(agentproto.Hello{
+		ProtocolVersion: agentproto.Version,
+		AgentVersion:    agentVersion,
+		Runtime:         runtimeName,
+		Hostname:        hostname,
+		Capabilities:    initialCaps,
+	})
+	if err := writeJSON(agentproto.Envelope{Type: agentproto.TypeHello, Payload: helloPayload}); err != nil {
+		return fmt.Errorf("send hello: %w", err)
+	}
+
 	execSessions := make(map[string]*agentExecSession)
 	var execMu sync.Mutex
 	var agentNodeID atomic.Int64
@@ -644,43 +646,54 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 			return err
 		}
 		switch msg.Type {
-		case "registered":
-			var payload struct {
-				NodeID       int64    `json:"node_id"`
-				Capabilities []string `json:"capabilities"`
-			}
+		case agentproto.TypeRegistered:
+			var payload agentproto.Registered
 			if err := json.Unmarshal(msg.Payload, &payload); err == nil {
+				if !agentproto.Compatible(payload.ProtocolVersion) {
+					return fmt.Errorf("control plane protocol %s is incompatible with agent %s",
+						agentproto.Display(payload.ProtocolVersion), agentproto.Version)
+				}
 				agentNodeID.Store(payload.NodeID)
 				if len(payload.Capabilities) > 0 {
 					allowedCaps.Store(payload.Capabilities)
 				}
-				log.Printf("Registered as agent node id=%d (capabilities=%s)", payload.NodeID, strings.Join(allowedCaps.Load().([]string), ","))
+				log.Printf("Registered as agent node id=%d (capabilities=%s, protocol=%s, server=%s)",
+					payload.NodeID, strings.Join(allowedCaps.Load().([]string), ","),
+					agentproto.Display(payload.ProtocolVersion), payload.ServerVersion)
 			}
-		case "command":
+		case agentproto.TypeError:
+			var failure agentproto.Failure
+			if err := json.Unmarshal(msg.Payload, &failure); err == nil {
+				if failure.Code == agentproto.CodeProtocolIncompatible {
+					return fmt.Errorf("control plane rejected agent: %s", failure.Error)
+				}
+				log.Printf("Control plane error: %s (code=%q)", failure.Error, failure.Code)
+			}
+		case agentproto.TypeCommand:
 			go handleCommand(sessionCtx, writeJSON, dockerCli, engine, pmxCfg, msg, allowedCaps.Load().([]string))
-		case "exec_start":
+		case agentproto.TypeExecStart:
 			if !hasAgentCapability(allowedCaps.Load().([]string), "exec") {
 				writeExecExit(writeJSON, msg.RequestID, "capacité exec non autorisée pour cet agent")
 				continue
 			}
 			go handleExecStart(sessionCtx, writeJSON, dockerCli, execSessions, &execMu, msg)
-		case "exec_input":
+		case agentproto.TypeExecInput:
 			handleExecInput(execSessions, &execMu, msg)
-		case "exec_resize":
+		case agentproto.TypeExecResize:
 			handleExecResize(sessionCtx, dockerCli, execSessions, &execMu, msg)
-		case "exec_close":
+		case agentproto.TypeExecClose:
 			handleExecClose(execSessions, &execMu, msg)
-		case "ssh_open":
+		case agentproto.TypeSSHOpen:
 			if !hasAgentCapability(allowedCaps.Load().([]string), "ssh") {
 				writeSSHExit(writeJSON, msg.RequestID, "capacité SSH non autorisée pour cet agent")
 				continue
 			}
 			go handleSSHOpen(sessionCtx, writeJSON, agentPrivateKey, agentNodeID.Load(), sshSessions, &sshMu, msg)
-		case "ssh_input":
+		case agentproto.TypeSSHInput:
 			handleSSHInput(sshSessions, &sshMu, msg)
-		case "ssh_resize":
+		case agentproto.TypeSSHResize:
 			handleSSHResize(sshSessions, &sshMu, msg)
-		case "ssh_close":
+		case agentproto.TypeSSHClose:
 			handleSSHClose(sshSessions, &sshMu, msg)
 		}
 	}
@@ -713,6 +726,7 @@ func collectHeartbeat(ctx context.Context, dockerCli *client.Client, pmxCfg *pro
 		Hostname:      hostname,
 		Runtime:       runtimeName,
 		Version:       agentVersion,
+		Protocol:      agentproto.Version,
 		Capabilities:  caps,
 		SwarmActive:   role != "",
 		SwarmNodeRole: role,
@@ -728,8 +742,11 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 		required = "proxmox"
 	}
 	if !hasAgentCapability(caps, required) {
-		raw, _ := json.Marshal(map[string]string{"error": "capacité " + required + " non autorisée pour cet agent"})
-		_ = writeJSON(AgentMessage{Type: "response", RequestID: msg.RequestID, Payload: raw})
+		raw, _ := json.Marshal(agentproto.Failure{
+			Code:  agentproto.CodeCapabilityDenied,
+			Error: "capacité " + required + " non autorisée pour cet agent",
+		})
+		_ = writeJSON(AgentMessage{Type: agentproto.TypeResponse, RequestID: msg.RequestID, Payload: raw})
 		return
 	}
 
@@ -1229,11 +1246,17 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			}
 		}
 		respPayload = map[string]any{"critical": uniqueStrings(names)}
+
+	default:
+		respPayload = agentproto.Failure{
+			Code:  agentproto.CodeUnsupportedAction,
+			Error: "unsupported action: " + msg.Action,
+		}
 	}
 
 	raw, _ := json.Marshal(respPayload)
 	_ = writeJSON(AgentMessage{
-		Type:      "response",
+		Type:      agentproto.TypeResponse,
 		RequestID: msg.RequestID,
 		Payload:   raw,
 	})

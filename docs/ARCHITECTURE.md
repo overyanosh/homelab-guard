@@ -1,6 +1,6 @@
 # Architecture de Homelab Guard
 
-> Version de référence : **0.9.73** · Dernière mise à jour : **2026-12-27**
+> Version de référence : **0.9.75** · Dernière mise à jour : **2026-12-27**
 
 Ce document décrit l'**architecture réellement implémentée** dans la version
 courante, la compare à l'**architecture cible** de [`STRATEGY.md`](STRATEGY.md)
@@ -329,13 +329,13 @@ une procédure de restauration testée. Voir
 
 ## 6. Architecture actuelle et architecture cible
 
-| Domaine | Architecture actuelle (0.9.73) | Architecture cible (`STRATEGY.md`) |
+| Domaine | Architecture actuelle (0.9.75) | Architecture cible (`STRATEGY.md`) |
 |---|---|---|
 | **Cœur** | Serveur Go monolithique, packages `internal/*` par domaine | Cœur métier séparé des technologies (`core/`, `adapters/`, `modules/`, `api/`) |
 | **Interface** | SPA React embarquée via `go:embed` | Conservée |
 | **Worker IA** | Processus Python local, appelé par le serveur | Conservé, avec agent IA transversal et outils |
 | **Persistance** | SQLite WAL, un fichier | SQLite pour le déploiement simple ; séparation core/adapters |
-| **Agents** | WebSocket JSON, `request_id`, heartbeat, jeton Bearer, mTLS optionnel | Contrat versionné, capacités négociées, auth individuelle, rotation de certificats, mise à jour contrôlée |
+| **Agents** | WebSocket JSON, protocole versionné `1.0` avec handshake, `request_id`, heartbeat, jeton Bearer, mTLS optionnel | Contrat versionné, capacités négociées, auth individuelle, rotation de certificats, mise à jour contrôlée |
 | **Bastion SSH** | Relais via agent enrôlé (`ssh_open`/`ssh_output`), TOFU vérifié par l'agent ; Guard ne joint jamais la cible | Conservé, avec audit de session et contrôle de commande |
 | **Politiques** | OIDC + rôles administrateur/utilisateur/spectateur, services critiques, approbations IA | Moteur de politiques commun pour toutes les opérations sensibles |
 | **Supervision** | Conteneurs, métriques Proxmox, journaux, vérification d'images | Événements, dépendances, seuils, alertes, Prometheus/Grafana |
@@ -425,5 +425,5 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
   [`deploy/docker-compose.yml`](../deploy/docker-compose.yml),
   [`deploy/docker-compose-podman.yml`](../deploy/docker-compose-podman.yml).
 - Documentation : [`STRATEGY.md`](STRATEGY.md), [`ROADMAP.md`](ROADMAP.md),
-  [`AGENT-ARCHITECTURE.md`](AGENT-ARCHITECTURE.md), [`SECURITY.md`](SECURITY.md),
+  [`AGENT-ARCHITECTURE.md`](AGENT-ARCHITECTURE.md), [`AGENT-PROTOCOL.md`](AGENT-PROTOCOL.md), [`SECURITY.md`](SECURITY.md),
   [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).

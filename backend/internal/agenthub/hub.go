@@ -5,42 +5,34 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/overyanosh/homelab-guard/backend/internal/agentproto"
 )
 
-type AgentMessage struct {
-	Type      string          `json:"type"`
-	RequestID string          `json:"request_id,omitempty"`
-	Action    string          `json:"action,omitempty"`
-	Payload   json.RawMessage `json:"payload,omitempty"`
-}
+// AgentMessage is the protocol envelope. It is kept as an alias so existing
+// call sites continue to read naturally.
+type AgentMessage = agentproto.Envelope
 
-type NodeHeartbeat struct {
-	Hostname      string   `json:"hostname"`
-	Runtime       string   `json:"runtime,omitempty"`
-	Version       string   `json:"version,omitempty"`
-	Capabilities  []string `json:"capabilities,omitempty"`
-	SwarmActive   bool     `json:"swarm_active"`
-	SwarmNodeRole string   `json:"swarm_node_role,omitempty"`
-	Containers    int      `json:"containers"`
-	Timestamp     int64    `json:"timestamp"`
-}
+// NodeHeartbeat is the periodic agent state.
+type NodeHeartbeat = agentproto.Heartbeat
 
 type ConnectedNode struct {
 	NodeID        int64         `json:"node_id"`
 	Name          string        `json:"name"`
 	Online        bool          `json:"online"`
+	Protocol      string        `json:"protocol,omitempty"`
 	LastHeartbeat NodeHeartbeat `json:"last_heartbeat"`
 	ConnectedAt   time.Time     `json:"connected_at"`
 }
 
 const (
-	agentWSReadTimeout     = 60 * time.Second
-	agentWSWriteTimeout    = 10 * time.Second
-	maxAgentWSMessageBytes = 8 << 20
+	agentWSReadTimeout     = agentproto.ReadTimeout
+	agentWSWriteTimeout    = agentproto.WriteTimeout
+	maxAgentWSMessageBytes = agentproto.MaxMessageBytes
 )
 
 type agentSession struct {
@@ -50,6 +42,8 @@ type agentSession struct {
 	writeMu     sync.Mutex
 	connectedAt time.Time
 	heartbeat   NodeHeartbeat
+	hello       agentproto.Hello
+	protocol    string
 }
 
 func (s *agentSession) writeJSON(msg AgentMessage) error {
@@ -167,14 +161,40 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 		}
 
 		switch msg.Type {
-		case "heartbeat":
+		case agentproto.TypeHello:
+			var hello agentproto.Hello
+			if err := json.Unmarshal(msg.Payload, &hello); err != nil {
+				log.Printf("agent %s: invalid hello frame: %v", name, err)
+				continue
+			}
+			if !agentproto.Compatible(hello.ProtocolVersion) {
+				reason := fmt.Sprintf("protocol %s incompatible with server %s", agentproto.Display(hello.ProtocolVersion), agentproto.Version)
+				log.Printf("agent %s (%s) rejected: %s", name, hello.AgentVersion, reason)
+				payload, _ := json.Marshal(agentproto.Failure{Code: agentproto.CodeProtocolIncompatible, Error: reason})
+				_ = sess.writeJSON(agentproto.Envelope{Type: agentproto.TypeError, Payload: payload})
+				return
+			}
+			h.mu.Lock()
+			sess.hello = hello
+			sess.protocol = agentproto.Display(hello.ProtocolVersion)
+			h.mu.Unlock()
+			log.Printf("agent %s handshake: version=%s protocol=%s runtime=%s",
+				name, hello.AgentVersion, agentproto.Display(hello.ProtocolVersion), hello.Runtime)
+		case agentproto.TypeHeartbeat:
 			var hb NodeHeartbeat
 			if err := json.Unmarshal(msg.Payload, &hb); err == nil {
+				if !agentproto.Compatible(hb.Protocol) {
+					log.Printf("agent %s: heartbeat protocol %s incompatible, closing", name, agentproto.Display(hb.Protocol))
+					return
+				}
 				h.mu.Lock()
 				sess.heartbeat = hb
+				if sess.protocol == "" {
+					sess.protocol = agentproto.Display(hb.Protocol)
+				}
 				h.mu.Unlock()
 			}
-		case "response":
+		case agentproto.TypeResponse:
 			h.mu.RLock()
 			ch, ok := h.pending[msg.RequestID]
 			h.mu.RUnlock()
@@ -184,20 +204,20 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 				default:
 				}
 			}
-		case "exec_output":
+		case agentproto.TypeExecOutput:
 			var payload struct {
 				Data string `json:"data"`
 			}
 			_ = json.Unmarshal(msg.Payload, &payload)
 			data, _ := base64.StdEncoding.DecodeString(payload.Data)
 			h.dispatchExec(msg.RequestID, ExecEvent{Data: data})
-		case "exec_exit":
+		case agentproto.TypeExecExit:
 			var payload struct {
 				Error string `json:"error"`
 			}
 			_ = json.Unmarshal(msg.Payload, &payload)
 			h.dispatchExec(msg.RequestID, ExecEvent{Err: payload.Error, Done: true})
-		case "ssh_ready":
+		case agentproto.TypeSSHReady:
 			var payload struct {
 				HostKey     string `json:"host_key"`
 				Fingerprint string `json:"fingerprint"`
@@ -206,14 +226,14 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 			h.dispatchSSH(msg.RequestID, SSHEvent{
 				HostKey: payload.HostKey, Fingerprint: payload.Fingerprint, Ready: true,
 			})
-		case "ssh_output":
+		case agentproto.TypeSSHOutput:
 			var payload struct {
 				Data string `json:"data"`
 			}
 			_ = json.Unmarshal(msg.Payload, &payload)
 			data, _ := base64.StdEncoding.DecodeString(payload.Data)
 			h.dispatchSSH(msg.RequestID, SSHEvent{Data: data})
-		case "ssh_exit":
+		case agentproto.TypeSSHExit:
 			var payload struct {
 				Error string `json:"error"`
 			}
@@ -387,6 +407,7 @@ func (h *Hub) ListConnectedNodes() map[int64]ConnectedNode {
 			NodeID:        id,
 			Name:          sess.name,
 			Online:        true,
+			Protocol:      sess.protocol,
 			LastHeartbeat: sess.heartbeat,
 			ConnectedAt:   sess.connectedAt,
 		}

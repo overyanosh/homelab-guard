@@ -22,6 +22,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/overyanosh/homelab-guard/backend/internal/agentcrypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
+	"github.com/overyanosh/homelab-guard/backend/internal/agentproto"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
 	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
@@ -54,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.74"
+const appVersion = "0.9.75"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -249,11 +250,14 @@ func main() {
 		if err != nil {
 			return
 		}
-		registered, _ := json.Marshal(map[string]any{
-			"node_id": node.ID, "capabilities": node.Capabilities,
+		registered, _ := json.Marshal(agentproto.Registered{
+			NodeID:          node.ID,
+			Capabilities:    node.Capabilities,
+			ProtocolVersion: agentproto.Version,
+			ServerVersion:   appVersion,
 		})
 		_ = ws.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-		_ = ws.WriteJSON(agenthub.AgentMessage{Type: "registered", Payload: registered})
+		_ = ws.WriteJSON(agenthub.AgentMessage{Type: agentproto.TypeRegistered, Payload: registered})
 		if agentPublicKey != "" {
 			if migrated, err := dbStore.MigrateLegacySSHHosts(node.ID, agentPublicKey); err != nil {
 				log.Printf("SSH envelope migration failed for agent %s: %v", node.Name, err)
@@ -276,6 +280,7 @@ func main() {
 		type nodeStatus struct {
 			store.AgentNode
 			Online        bool                    `json:"online"`
+			Protocol      string                  `json:"protocol,omitempty"`
 			LastHeartbeat *agenthub.NodeHeartbeat `json:"last_heartbeat,omitempty"`
 		}
 		out := make([]nodeStatus, 0, len(nodes))
@@ -284,10 +289,12 @@ func main() {
 			// The local agent is self-managing and always online.
 			if n.IsLocal {
 				item.Online = true
+				item.Protocol = agentproto.Version
 				hb := agenthub.NodeHeartbeat{
 					Hostname:      "localhost",
 					Runtime:       runtimeName,
 					Version:       appVersion,
+					Protocol:      agentproto.Version,
 					Capabilities:  []string{"docker", "exec", "ssh"},
 					SwarmActive:   true,
 					SwarmNodeRole: "manager",
@@ -297,6 +304,7 @@ func main() {
 				item.LastHeartbeat = &hb
 			} else if live, ok := connected[n.ID]; ok {
 				item.Online = true
+				item.Protocol = live.Protocol
 				hb := live.LastHeartbeat
 				item.LastHeartbeat = &hb
 			}

@@ -70,6 +70,7 @@
 | **OIDC et rôles** : groupes administrateur/utilisateur, configuration Authentik, **mode sans OIDC** | [`docs/OIDC.md`](docs/OIDC.md) |
 | **Bastion SSH** : architecture, accès hors LAN, clé publique administrateur | [`docs/SSH-BASTION.md`](docs/SSH-BASTION.md) |
 | **Nœuds et agents** : vue consolidée, pastilles, renommage, bascule en agent | [`docs/NODES.md`](docs/NODES.md) |
+| **Protocole agent** : transport, handshake versionné, commandes, flux `exec`/SSH et compatibilité | [`docs/AGENT-PROTOCOL.md`](docs/AGENT-PROTOCOL.md) |
 | **Proxmox via agent** : binaire + service systemd, installation vérifiée et secrets hors argv | [`docs/PROXMOX-AGENT.md`](docs/PROXMOX-AGENT.md) |
 | **Cloudflare / WARP** : publications NPM → tunnel, listes d'accès et profils WARP | [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md) |
 | **Tailscale** : VPN de secours multi-nœuds, appareils, routes et clés | [`docs/TAILSCALE.md`](docs/TAILSCALE.md) |

@@ -2,6 +2,24 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.75 (2026-12-27) — Protocole agent versionné
+
+- Nouveau paquet partagé `backend/internal/agentproto` : enveloppe, types de
+  trames, heartbeat, `hello`/`registered`, erreurs et constantes de limites.
+- Protocole `1.0` : handshake envoyé par l’agent à la connexion, réponse
+  `registered` avec `protocol_version` et `server_version`, heartbeat versionné.
+- Compatibilité par composant majeur ; version absente = pair legacy `1.0`.
+  Un majeur différent produit une trame `error` `protocol_incompatible` et la
+  fermeture du canal.
+- Erreurs structurées (`error` + `code` optionnel) ; une action inconnue renvoie
+  désormais `unsupported_action` au lieu d’une réponse nulle.
+- `ConnectedNode` expose le protocole négocié ; `/api/nodes` le transmet.
+- Documentation normative [`docs/AGENT-PROTOCOL.md`](docs/AGENT-PROTOCOL.md) :
+  transport, enveloppe, handshake, heartbeat, catalogue des commandes, flux
+  `exec`/SSH, limites, évolution et compatibilité.
+- Tests du contrat : versions, legacy, enveloppe, `hello`, erreurs.
+- Aucun changement de schéma de base ; les agents antérieurs restent acceptés.
+
 ## Version 0.9.74 (2026-12-27) — Affichage de la liste des conteneurs
 
 - La colonne **Image** est limitée à 40 caractères (début et fin conservés,
