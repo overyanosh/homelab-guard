@@ -266,7 +266,7 @@ export function AgentsPanel({
     : '';
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold">{t('Agents', 'Agents')}</h1>
         <p className="mt-1 text-xs text-faint">
@@ -291,7 +291,7 @@ export function AgentsPanel({
         </div>
       )}
 
-      <div className={cardCls}>
+      <div className={`${cardCls} max-w-5xl`}>
         <div className="mb-4 flex items-center gap-2">
           <Server className="w-4 h-4 text-orange-500" />
           <h2 className="text-sm font-semibold">{t('Déployer un agent', 'Deploy an agent')}</h2>
