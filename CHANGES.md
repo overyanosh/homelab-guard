@@ -2,6 +2,22 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.72 (2026-12-27) — Consolidation RBAC
+
+- Matrice d’autorisation centralisée : chaque requête est associée à une
+  permission explicite (`read`, `compose_read`, `compose_validate`,
+  `compose_write`, `exec`, `docker_write`, `agents_manage`, `ssh_*`,
+  `cloudflare_write`, `adguard_write`, `tailscale_write`, `proxmox_write`,
+  `settings_write`, `ai_compose`, `ai_console`).
+- Les mutations non déclarées sont refusées par défaut ; les rôles
+  utilisateur et spectateur restent en lecture seule.
+- Les contrôles de handler (`exec`, console IA, Tailscale, réglages) utilisent
+  les mêmes permissions que le middleware.
+- Les refus RBAC journalisent et renvoient la permission évaluée.
+- Tests : mapping méthode/chemin → permission, matrice des rôles, refus des
+  mutations inconnues et validation Compose réservée aux rôles autorisés.
+- Aucun changement de rôle, de protocole agent ou de schéma de base.
+
 ## Version 0.9.71 (2026-12-27) — Durcissement WebSocket et SSH
 
 - WebSockets navigateur `/ws/exec` et `/ws/ssh` : validation `same-origin`

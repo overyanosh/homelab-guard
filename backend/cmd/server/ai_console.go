@@ -922,7 +922,7 @@ func (c *aiConsole) runChat(ctx context.Context, endpoint aiEndpoint, apiKey str
 
 func registerAIConsoleRoutes(mux *http.ServeMux, console *aiConsole, provider *oidc.Provider) {
 	admin := func(w http.ResponseWriter, r *http.Request) bool {
-		if !canManageSettings(provider, r) {
+		if !hasPermission(provider, r, PermissionAIConsole) {
 			http.Error(w, "administrator access required", http.StatusForbidden)
 			return false
 		}

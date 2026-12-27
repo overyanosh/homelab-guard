@@ -12,6 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** `0.9.71`
+**Version en préparation (main) :** `0.9.72`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-27`
 
@@ -19,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard (main)** | `0.9.72` | **Non déployé** | Consolidation RBAC : matrice centralisée, permissions explicites, refus par défaut. |
 | **Homelab Guard** | `0.9.71` | **Testé** | Serveur et agents de référence ; durcissement WebSocket/SSH. |
 | **Homelab Guard** | `0.9.70` | **Testé** | Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
 | **Docker Engine** | `29.6.2` (API 1.55) | **Testé** | Hôte serveur Guard de test. |

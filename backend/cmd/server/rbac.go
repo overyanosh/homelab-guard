@@ -26,11 +26,36 @@ const (
 	RoleAdmin Role = "admin"
 )
 
+// Permission is one unit of authorization enforced by the central RBAC matrix.
+type Permission string
+
+const (
+	PermissionDeny            Permission = ""
+	PermissionRead            Permission = "read"
+	PermissionComposeRead     Permission = "compose_read"
+	PermissionComposeValidate Permission = "compose_validate"
+	PermissionComposeWrite    Permission = "compose_write"
+	PermissionExec            Permission = "exec"
+	PermissionDockerWrite     Permission = "docker_write"
+	PermissionAgentsManage    Permission = "agents_manage"
+	PermissionSSHCreate       Permission = "ssh_create"
+	PermissionSSHConnect      Permission = "ssh_connect"
+	PermissionSSHManage       Permission = "ssh_manage"
+	PermissionCloudflareWrite Permission = "cloudflare_write"
+	PermissionAdGuardWrite    Permission = "adguard_write"
+	PermissionTailscaleWrite  Permission = "tailscale_write"
+	PermissionProxmoxWrite    Permission = "proxmox_write"
+	PermissionSettingsWrite   Permission = "settings_write"
+	PermissionAICompose       Permission = "ai_compose"
+	PermissionAIConsole       Permission = "ai_console"
+)
+
 // Permissions is the capability set exposed to the UI. The server enforces the
 // same matrix in allowed(); the UI uses it to hide or disable controls.
 type Permissions struct {
 	Read            bool `json:"read"`
 	ComposeRead     bool `json:"compose_read"`
+	ComposeValidate bool `json:"compose_validate"`
 	ComposeWrite    bool `json:"compose_write"`
 	Exec            bool `json:"exec"`
 	DockerWrite     bool `json:"docker_write"`
@@ -51,7 +76,7 @@ func capabilitiesFor(role Role) Permissions {
 	switch role {
 	case RoleAdmin:
 		return Permissions{
-			Read: true, ComposeRead: true, ComposeWrite: true, Exec: true,
+			Read: true, ComposeRead: true, ComposeValidate: true, ComposeWrite: true, Exec: true,
 			DockerWrite: true, AgentsManage: true, SSHCreate: true,
 			SSHConnect: true, SSHManage: true, CloudflareWrite: true,
 			AdGuardWrite: true, TailscaleWrite: true, ProxmoxWrite: true,
@@ -59,7 +84,7 @@ func capabilitiesFor(role Role) Permissions {
 		}
 	case RoleUser:
 		return Permissions{
-			Read: true, ComposeRead: true, AICompose: true,
+			Read: true, ComposeRead: true, ComposeValidate: true, AICompose: true,
 		}
 	case RoleViewer:
 		return Permissions{Read: true, AICompose: true}
@@ -75,6 +100,7 @@ var (
 	stackDefinition   = regexp.MustCompile(`^/api/docker/stacks/[^/]+$`)
 	nodeStackDef      = regexp.MustCompile(`^/api/nodes/[^/]+/stacks/[^/]+$`)
 	sshPublicKeyPath  = regexp.MustCompile(`^/api/ssh/hosts/[^/]+/public-key$`)
+	nodeSubManage     = regexp.MustCompile(`^/api/nodes/[^/]+/(reset-key|capabilities)$`)
 )
 
 // roleForRequest derives the effective role. When OIDC is disabled there is no
@@ -103,76 +129,186 @@ func isComposeRead(method, path string) bool {
 		nodeStackDef.MatchString(path)
 }
 
+func isComposeWrite(method, path string) bool {
+	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+		return false
+	}
+	if strings.HasPrefix(path, "/api/docker/stacks") {
+		return true
+	}
+	if path == "/api/docker/containers/compose" {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/docker/containers/") &&
+		(strings.HasSuffix(path, "/compose") || strings.HasSuffix(path, "/compose/apply")) {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/nodes/") &&
+		(strings.Contains(path, "/stacks") || strings.HasSuffix(path, "/compose") || strings.HasSuffix(path, "/compose/apply")) {
+		return true
+	}
+	return false
+}
+
 func isAdminOnlyRead(method, path string) bool {
 	return method == http.MethodGet && sshPublicKeyPath.MatchString(path)
 }
 
+// hasPermission is the handler-level entry point for defense-in-depth checks.
+// The middleware remains authoritative, but handlers can refuse a narrower
+// permission when an endpoint shares a path with another capability.
+func hasPermission(provider *oidc.Provider, r *http.Request, permission Permission) bool {
+	return permissionAllowed(roleForRequest(provider, r), permission)
+}
+
 // canManageAgents reports whether the caller may deploy or manage agents.
-// This capability is reserved to administrators.
 func canManageAgents(provider *oidc.Provider, r *http.Request) bool {
-	return roleForRequest(provider, r) == RoleAdmin
+	return hasPermission(provider, r, PermissionAgentsManage)
 }
 
 func isAgentManagement(method, path string) bool {
 	switch method {
 	case http.MethodPost:
-		// Creating a Docker/Podman agent node or a Proxmox agent cluster.
-		return path == "/api/nodes" || path == "/api/proxmox/clusters"
+		// Creating a Docker/Podman agent node, a Proxmox agent cluster, or
+		// resetting an agent identity.
+		return path == "/api/nodes" || path == "/api/proxmox/clusters" || nodeSubManage.MatchString(path)
 	case http.MethodPatch, http.MethodDelete:
-		return nodeIDPath.MatchString(path)
+		return nodeIDPath.MatchString(path) || (method == http.MethodPatch && nodeSubManage.MatchString(path))
 	}
 	return false
 }
 
-// allowed is the authoritative RBAC matrix.
-func allowed(role Role, method, path string) bool {
-	if role == RoleAdmin {
-		return true
-	}
-	if role == RoleAnonymous {
-		return false
-	}
-
-	// WebSocket endpoints are GET during the upgrade but carry distinct rights.
+// requiredPermission maps a request to the single permission it needs. The
+// default for non-mutating requests is read access; unknown mutations are
+// denied unless a rule explicitly grants them.
+func requiredPermission(method, path string) Permission {
 	if strings.HasPrefix(path, "/ws/") {
 		switch {
-		case strings.HasPrefix(path, "/ws/ssh/"):
-			return false
 		case strings.HasPrefix(path, "/ws/exec/"):
-			return false
+			return PermissionExec
+		case strings.HasPrefix(path, "/ws/ssh/"):
+			return PermissionSSHConnect
 		default:
-			return false
+			return PermissionDeny
 		}
+	}
+
+	switch {
+	case method == http.MethodPost && path == "/api/ai/generate-compose":
+		return PermissionAICompose
+	case method == http.MethodPost && path == "/api/docker/compose/validate":
+		return PermissionComposeValidate
+	case method == http.MethodPost && path == "/api/docker/images/check-update":
+		return PermissionRead
+	case path == "/api/ai/chat":
+		return PermissionAIConsole
+	case isComposeRead(method, path):
+		return PermissionComposeRead
+	case isAdminOnlyRead(method, path):
+		return PermissionSSHManage
 	}
 
 	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
-		if isAdminOnlyRead(method, path) {
-			return false
+		switch {
+		case path == "/api/cloudflare/config", path == "/api/cloudflare/warp":
+			return PermissionCloudflareWrite
+		case strings.HasPrefix(path, "/api/tailscale/config"),
+			strings.HasPrefix(path, "/api/tailscale/keys"),
+			strings.HasPrefix(path, "/api/tailscale/acl"),
+			strings.HasPrefix(path, "/api/tailscale/dns"):
+			return PermissionTailscaleWrite
 		}
-		if isComposeRead(method, path) {
-			return role == RoleUser
-		}
-		return true
+		return PermissionRead
 	}
 
-	// Non-mutating actions available to every role, including the no-OIDC
-	// viewer: the AI Compose generator and update detection.
-	if method == http.MethodPost {
-		switch path {
-		case "/api/ai/generate-compose", "/api/docker/images/check-update":
-			return true
-		}
+	switch {
+	case isComposeWrite(method, path):
+		return PermissionComposeWrite
+	case method == http.MethodPost && path == "/api/ssh/hosts":
+		return PermissionSSHCreate
+	case isAgentManagement(method, path):
+		return PermissionAgentsManage
+	case strings.HasPrefix(path, "/api/ssh/"):
+		return PermissionSSHManage
+	case strings.HasPrefix(path, "/api/cloudflare/"):
+		return PermissionCloudflareWrite
+	case strings.HasPrefix(path, "/api/adguard/"):
+		return PermissionAdGuardWrite
+	case strings.HasPrefix(path, "/api/tailscale/"):
+		return PermissionTailscaleWrite
+	case strings.HasPrefix(path, "/api/proxmox/"):
+		return PermissionProxmoxWrite
+	case strings.HasPrefix(path, "/api/settings/"):
+		return PermissionSettingsWrite
+	case strings.HasPrefix(path, "/api/ai/"):
+		return PermissionAIConsole
+	case strings.HasPrefix(path, "/api/nodes/"):
+		return PermissionDockerWrite
+	case strings.HasPrefix(path, "/api/docker/"):
+		return PermissionDockerWrite
+	default:
+		return PermissionDeny
 	}
+}
 
-	if role == RoleViewer {
+func permissionAllowed(role Role, permission Permission) bool {
+	if permission == PermissionDeny {
 		return false
 	}
-
-	// RoleUser: read-only, except Compose validation (non-mutating).
-	if method == http.MethodPost && path == "/api/docker/compose/validate" {
+	if role == RoleAdmin {
 		return true
 	}
-	return false
+	caps := capabilitiesFor(role)
+	switch permission {
+	case PermissionRead:
+		return caps.Read
+	case PermissionComposeRead:
+		return caps.ComposeRead
+	case PermissionComposeValidate:
+		return caps.ComposeValidate
+	case PermissionComposeWrite:
+		return caps.ComposeWrite
+	case PermissionExec:
+		return caps.Exec
+	case PermissionDockerWrite:
+		return caps.DockerWrite
+	case PermissionAgentsManage:
+		return caps.AgentsManage
+	case PermissionSSHCreate:
+		return caps.SSHCreate
+	case PermissionSSHConnect:
+		return caps.SSHConnect
+	case PermissionSSHManage:
+		return caps.SSHManage
+	case PermissionCloudflareWrite:
+		return caps.CloudflareWrite
+	case PermissionAdGuardWrite:
+		return caps.AdGuardWrite
+	case PermissionTailscaleWrite:
+		return caps.TailscaleWrite
+	case PermissionProxmoxWrite:
+		return caps.ProxmoxWrite
+	case PermissionSettingsWrite:
+		return caps.SettingsWrite
+	case PermissionAICompose:
+		return caps.AICompose
+	case PermissionAIConsole:
+		return caps.AIConsole
+	default:
+		return false
+	}
+}
+
+// authorize returns the decision and the permission that was evaluated. Keeping
+// both values makes denial logs and tests unambiguous.
+func authorize(role Role, method, path string) (bool, Permission) {
+	permission := requiredPermission(method, path)
+	return role == RoleAdmin || permissionAllowed(role, permission), permission
+}
+
+func allowed(role Role, method, path string) bool {
+	ok, _ := authorize(role, method, path)
+	return ok
 }
 
 func rbacProtected(path string) bool {
@@ -193,12 +329,14 @@ func rbacMiddleware(next http.Handler, provider *oidc.Provider) http.Handler {
 			return
 		}
 		role := roleForRequest(provider, r)
-		if !allowed(role, r.Method, r.URL.Path) {
-			log.Printf("rbac: denied %s %s for role=%s", r.Method, r.URL.Path, role)
+		ok, permission := authorize(role, r.Method, r.URL.Path)
+		if !ok {
+			log.Printf("rbac: denied %s %s for role=%s permission=%s", r.Method, r.URL.Path, role, permission)
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeJSON(w, http.StatusForbidden, map[string]any{
-					"error": "forbidden",
-					"role":  role,
+					"error":      "forbidden",
+					"role":       role,
+					"permission": permission,
 				})
 				return
 			}

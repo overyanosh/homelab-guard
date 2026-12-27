@@ -177,7 +177,7 @@ masquer ou désactiver les contrôles ; l'API reste la source d'autorité.
 |---|---|---|---|
 | Lecture des configurations, conteneurs, journaux, métriques | ✅ | ✅ | ✅ |
 | Compose en lecture | ✅ | ✅ | ❌ |
-| Compose : validation | ✅ | ✅ | ❌ |
+| Compose : validation (`compose_validate`) | ✅ | ✅ | ❌ |
 | Compose : enregistrer / appliquer | ✅ | ❌ | ❌ |
 | Cycle de vie, suppression, mise à jour des conteneurs | ✅ | ❌ | ❌ |
 | `docker exec` / terminal conteneur | ✅ | ❌ | ❌ |

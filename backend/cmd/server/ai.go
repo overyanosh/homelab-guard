@@ -315,7 +315,7 @@ func aiWorkerHealth(ctx context.Context) (bool, string, string) {
 
 func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provider) {
 	admin := func(w http.ResponseWriter, r *http.Request) bool {
-		if !canManageSettings(provider, r) {
+		if !hasPermission(provider, r, PermissionSettingsWrite) {
 			http.Error(w, "administrator access required", http.StatusForbidden)
 			return false
 		}

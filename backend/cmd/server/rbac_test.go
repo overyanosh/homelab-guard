@@ -47,15 +47,19 @@ func TestAllowedRBACMatrix(t *testing.T) {
 		{"user cannot reset host key", RoleUser, http.MethodDelete, "/api/ssh/hosts/1/host-key", false},
 		{"user cannot re-display public key", RoleUser, http.MethodGet, "/api/ssh/hosts/1/public-key", false},
 		{"user cannot create agent", RoleUser, http.MethodPost, "/api/nodes", false},
+		{"user cannot change agent capabilities", RoleUser, http.MethodPatch, "/api/nodes/7/capabilities", false},
 		{"user cannot rename agent", RoleUser, http.MethodPatch, "/api/nodes/7", false},
 		{"user cannot delete agent", RoleUser, http.MethodDelete, "/api/nodes/7", false},
 		{"user cannot deploy Proxmox agent", RoleUser, http.MethodPost, "/api/proxmox/clusters", false},
 		{"user cannot act on Proxmox VM", RoleUser, http.MethodPost, "/api/proxmox/clusters/1/nodes/pve/qemu/100/power/start", false},
 		{"user cannot publish tunnel", RoleUser, http.MethodPost, "/api/cloudflare/publish", false},
+		{"user cannot read Cloudflare config", RoleUser, http.MethodGet, "/api/cloudflare/config", false},
+		{"user cannot read Tailscale config", RoleUser, http.MethodGet, "/api/tailscale/config", false},
 		{"user cannot rewrite DNS", RoleUser, http.MethodPost, "/api/adguard/rewrites", false},
 		{"user cannot write settings", RoleUser, http.MethodPut, "/api/settings/critical-types", false},
 		{"user cannot use AI console", RoleUser, http.MethodPost, "/api/ai/chat", false},
 		{"user can generate compose", RoleUser, http.MethodPost, "/api/ai/generate-compose", true},
+		{"user cannot use unknown mutation", RoleUser, http.MethodPost, "/api/unknown", false},
 
 		// Admin: full access.
 		{"admin can start container", RoleAdmin, http.MethodPost, "/api/docker/containers/abc/start", true},
@@ -81,7 +85,7 @@ func TestCapabilitiesForRole(t *testing.T) {
 	if !viewer.Read || !viewer.AICompose {
 		t.Fatalf("viewer must read and generate compose: %+v", viewer)
 	}
-	if viewer.ComposeRead || viewer.ComposeWrite || viewer.Exec || viewer.AgentsManage ||
+	if viewer.ComposeRead || viewer.ComposeValidate || viewer.ComposeWrite || viewer.Exec || viewer.AgentsManage ||
 		viewer.SSHCreate || viewer.SSHConnect || viewer.SSHManage || viewer.CloudflareWrite ||
 		viewer.AdGuardWrite || viewer.TailscaleWrite || viewer.ProxmoxWrite || viewer.SettingsWrite ||
 		viewer.AIConsole {
@@ -89,7 +93,7 @@ func TestCapabilitiesForRole(t *testing.T) {
 	}
 
 	user := capabilitiesFor(RoleUser)
-	if !user.Read || !user.ComposeRead || !user.AICompose {
+	if !user.Read || !user.ComposeRead || !user.ComposeValidate || !user.AICompose {
 		t.Fatalf("user is missing expected capabilities: %+v", user)
 	}
 	if user.ComposeWrite || user.Exec || user.AgentsManage || user.SSHCreate ||
@@ -99,7 +103,8 @@ func TestCapabilitiesForRole(t *testing.T) {
 	}
 
 	admin := capabilitiesFor(RoleAdmin)
-	if !admin.Read || !admin.ComposeWrite || !admin.Exec || !admin.SettingsWrite || !admin.AIConsole {
+	if !admin.Read || !admin.ComposeRead || !admin.ComposeValidate || !admin.ComposeWrite ||
+		!admin.Exec || !admin.SettingsWrite || !admin.AIConsole {
 		t.Fatalf("admin is missing full capabilities: %+v", admin)
 	}
 }
@@ -166,4 +171,49 @@ func TestRBACMiddlewareNoOIDC(t *testing.T) {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 	})
+}
+
+func TestRequiredPermission(t *testing.T) {
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		want   Permission
+	}{
+		{"read by default", http.MethodGet, "/api/docker/containers", PermissionRead},
+		{"compose read", http.MethodGet, "/api/docker/containers/abc/compose", PermissionComposeRead},
+		{"compose validate", http.MethodPost, "/api/docker/compose/validate", PermissionComposeValidate},
+		{"compose write", http.MethodPost, "/api/docker/stacks", PermissionComposeWrite},
+		{"docker write", http.MethodPost, "/api/docker/containers/abc/start", PermissionDockerWrite},
+		{"agent manage", http.MethodPost, "/api/nodes", PermissionAgentsManage},
+		{"agent capabilities", http.MethodPatch, "/api/nodes/7/capabilities", PermissionAgentsManage},
+		{"ssh create", http.MethodPost, "/api/ssh/hosts", PermissionSSHCreate},
+		{"ssh manage", http.MethodDelete, "/api/ssh/hosts/1", PermissionSSHManage},
+		{"ssh public key", http.MethodGet, "/api/ssh/hosts/1/public-key", PermissionSSHManage},
+		{"exec websocket", http.MethodGet, "/ws/exec/local/abc", PermissionExec},
+		{"ssh websocket", http.MethodGet, "/ws/ssh/1", PermissionSSHConnect},
+		{"unknown mutation denied", http.MethodPost, "/api/unknown", PermissionDeny},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := requiredPermission(tc.method, tc.path); got != tc.want {
+				t.Fatalf("requiredPermission(%s, %s) = %q, want %q", tc.method, tc.path, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAuthorizeReturnsPermission(t *testing.T) {
+	ok, permission := authorize(RoleUser, http.MethodPost, "/api/docker/compose/validate")
+	if !ok || permission != PermissionComposeValidate {
+		t.Fatalf("authorize(user, validate) = %v, %q", ok, permission)
+	}
+	ok, permission = authorize(RoleViewer, http.MethodPost, "/api/docker/compose/validate")
+	if ok || permission != PermissionComposeValidate {
+		t.Fatalf("authorize(viewer, validate) = %v, %q", ok, permission)
+	}
+	ok, permission = authorize(RoleAdmin, http.MethodPost, "/api/unknown")
+	if !ok || permission != PermissionDeny {
+		t.Fatalf("admin should remain authoritative: %v, %q", ok, permission)
+	}
 }

@@ -470,6 +470,7 @@ export default function App() {
     permissions?: {
       read: boolean;
       compose_read: boolean;
+      compose_validate: boolean;
       compose_write: boolean;
       exec: boolean;
       docker_write: boolean;

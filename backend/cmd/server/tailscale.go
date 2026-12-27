@@ -303,7 +303,7 @@ func tailscaleConfigResponse(cfg tailscaleConfig, key string) map[string]any {
 
 func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *client.Client, hub *agenthub.Hub, provider *oidc.Provider) {
 	admin := func(w http.ResponseWriter, r *http.Request) bool {
-		if !canManageSettings(provider, r) {
+		if !hasPermission(provider, r, PermissionTailscaleWrite) {
 			http.Error(w, "administrator access required", http.StatusForbidden)
 			return false
 		}

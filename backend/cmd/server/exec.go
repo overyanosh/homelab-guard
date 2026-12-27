@@ -24,7 +24,7 @@ const execShellCommand = "command -v bash >/dev/null && exec bash || exec sh"
 
 func registerExecRoutes(mux *http.ServeMux, dockerCli *client.Client, hub *agenthub.Hub, provider *oidc.Provider, db *store.Store) {
 	mux.HandleFunc("GET /ws/exec/{node}/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if !canManageSettings(provider, r) {
+		if !hasPermission(provider, r, PermissionExec) {
 			http.Error(w, "administrator access required for container exec", http.StatusForbidden)
 			return
 		}
