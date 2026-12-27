@@ -32,7 +32,7 @@ n'est pas une garantie pour toutes les configurations.
 | **Debian** | `12` (base Proxmox) | **Supporté** | Cible de l'agent Proxmox ; non testé dans ce laboratoire (nœud hors ligne). |
 | **Architecture** | `amd64` | **Testé** | Serveur et agent. |
 | **Architecture** | `arm64` | **Supporté** | Images construites par la CI multi-architecture ; exécution non testée. |
-| **Agent Docker** | `0.9.71` (identité X25519) | **Testé** | Déployé sur les agents de référence (NAS, Dockerbay, Nobara natif). |
+| **Agent Docker** | `0.9.71` (identité X25519) | **Testé** | Déployé sur les agents de référence. |
 | **Agent Docker** | `0.9.70` (identité X25519) | **Testé** | Compatibilité des agents plus anciens. |
 | **Agent Docker** | versions croisées serveur/agent | **Non testé** | Protocole non encore formalisé ; aligner les versions. Voir la feuille de route, phase 1. |
 | **Agent Proxmox** | `0.9.70` | **Testé** | Validé sur un nœud Proxmox de test avec service systemd. |
