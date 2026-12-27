@@ -11,8 +11,7 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** `0.9.72`
-**Version en préparation (main) :** `0.9.74`
+**Version de Guard déployée :** `0.9.74` (serveur) et `0.9.73` (agents)
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-27`
 
@@ -20,8 +19,8 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.9.74` | **Non déployé** | Correction d’affichage : colonne image tronquée à 40 caractères, page non élargie, actions visibles. |
-| **Homelab Guard** | `0.9.73` | **Testé** | Fiabilité des mises à jour : rollback automatique, services avec état, créneau de mise à jour automatique. |
+| **Homelab Guard** | `0.9.74` | **Testé** | Correction d’affichage : colonne image tronquée à 40 caractères, page non élargie, actions visibles. |
+| **Homelab Guard** | `0.9.73` | **Testé** | Agents déployés ; fiabilité des mises à jour : rollback automatique, services avec état, créneau de mise à jour automatique. |
 | **Homelab Guard** | `0.9.72` | **Testé** | Consolidation RBAC : matrice centralisée, permissions explicites, refus par défaut. |
 | **Homelab Guard** | `0.9.71` | **Testé** | Version précédente ; durcissement WebSocket/SSH. |
 | **Homelab Guard** | `0.9.70` | **Testé** | Canaux `latest` / `test` : voir [`BRANCHES.md`](BRANCHES.md). |
