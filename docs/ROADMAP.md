@@ -9,7 +9,7 @@
 > Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
-> Version de référence : **0.9.75** · Dernière mise à jour : **2026-12-27**
+> Version de référence : **0.9.76** · Dernière mise à jour : **2026-12-27**
 >
 > Légende : `[ ]` planifié · `[x]` livré
 
@@ -35,7 +35,7 @@
 - [x] Fiabilisation des mises à jour et rollbacks.
 - [ ] Audit des API.
 - [x] Formalisation du protocole agent.
-- [ ] Tests d'intégration.
+- [x] Tests d'intégration.
 - [ ] Gouvernance communautaire.
 
 ---

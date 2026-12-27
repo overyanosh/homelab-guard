@@ -2,6 +2,27 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.76 (2026-12-27) — Tests d’intégration
+
+- Tests d’intégration du protocole agent sur un vrai WebSocket
+  (`backend/internal/agenthub/protocol_integration_test.go`) : handshake
+  `hello`/`registered` côté hub, heartbeat, refus d’une version majeure
+  incompatible, corrélation `request_id`, timeout, flux `exec` et SSH.
+- Test d’intégration Docker du moteur de mise à jour
+  (`backend/internal/updater/docker_integration_test.go`, tag `integration`) :
+  déploiement d’une pile réelle, échec de démarrage du remplaçant, restauration
+  du conteneur d’origine (même ID et même commande), puis mise à jour saine.
+  Protégé par `GUARD_INTEGRATION_DOCKER=1`.
+- Les tests de l’agent sont désormais exécutables hors de l’image :
+  `scripts/test-agent.sh` prépare une copie du module backend et lance `go vet`
+  puis `go test ./agent/...`.
+- Nouveau workflow CI `.github/workflows/tests.yml` : backend, agent et
+  intégration Docker sur `main` et les pull requests.
+- Documentation [`docs/TESTING.md`](docs/TESTING.md) : niveaux, commandes,
+  variables, limites et dépannage.
+- Aucun changement de comportement à l’exécution. Version 0.9.76 destinée à la
+  traçabilité ; aucun déploiement n’est nécessaire pour les tests seuls.
+
 ## Version 0.9.75 (2026-12-27) — Protocole agent versionné
 
 - Nouveau paquet partagé `backend/internal/agentproto` : enveloppe, types de

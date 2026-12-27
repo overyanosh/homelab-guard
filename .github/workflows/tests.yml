@@ -1,0 +1,48 @@
+name: Tests
+
+# Tests unitaires, tests du protocole agent et tests d'intégration Docker.
+# Workflow indépendant de la publication Test/latest.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: backend/go.mod
+
+      - name: Backend vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: Backend unit and protocol tests
+        working-directory: backend
+        run: go test -count=1 ./...
+
+      - name: Agent vet and tests
+        run: ./scripts/test-agent.sh -count=1
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: backend/go.mod
+
+      - name: Docker updater integration
+        working-directory: backend
+        env:
+          GUARD_INTEGRATION_DOCKER: "1"
+        run: go test -tags integration -count=1 -v ./internal/updater

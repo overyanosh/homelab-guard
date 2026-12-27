@@ -12,6 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** `0.9.75` (serveur et agents)
+**Version en préparation (main) :** `0.9.76`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-27`
 
@@ -19,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.9.76` | **Non déployé** | Tests d’intégration : protocole WebSocket réel, tests agent dans la CI, rollback de pile vérifié sur un moteur Docker/Podman réel. Aucun changement d’exécution. |
 | **Homelab Guard** | `0.9.75` | **Testé** | Protocole agent versionné `1.0` : handshake `hello`/`registered`, heartbeat versionné, catalogue et erreurs structurées. |
 | **Homelab Guard** | `0.9.74` | **Testé** | Correction d’affichage : colonne image tronquée à 40 caractères, page non élargie, actions visibles. |
 | **Homelab Guard** | `0.9.73` | **Testé** | Agents déployés ; fiabilité des mises à jour : rollback automatique, services avec état, créneau de mise à jour automatique. |
