@@ -2,6 +2,29 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.0 (2026-12-29) — Dépendances sémantiques dirigées
+
+- ADR-009 : abandon des liens par réseau/stack, introduction d’arêtes dirigées
+  `source → target` avec origine et confiance.
+- Origines : `manual` (base), `label` (`guard.depends_on`), `compose`
+  (`depends_on`/`links`/`network_mode`), `ingress` (NPM), `env`
+  (`DATABASE_URL`, `REDIS_HOST`, …).
+- Aucun lien créé par un réseau Docker partagé (`proxy` inclus) ; la stack reste
+  un regroupement.
+- Résolution des indices d’environnement limitée au même nœud ; une dépendance
+  inconnue déclarée produit un avertissement.
+- Agents : `list_containers` expose `service` et `env_hosts` (hôtes seulement,
+  jamais les valeurs d’environnement).
+- API : `POST /api/catalog/dependencies` et
+  `DELETE /api/catalog/dependencies/{id}` (admin), cache invalidé.
+- UI : graphe SVG orienté (vue complète/voisinage), dépendances
+  directes/transitives, impact d’une panne, ordre de redémarrage, cycles,
+  ajout/suppression manuelle.
+- Tests : extraction d’environnement, labels, Compose, ingress, priorité
+  manuelle, absence de dépendance inter-nœuds, store des dépendances.
+- Limites : dépendances non déclarées invisibles, heuristiques à confiance
+  moyenne, composes hors Guard non analysés.
+
 ## Version 0.12.1 (2026-12-28) — Compatibilité Podman cgroup v2
 
 - `sanitizeHostConfigForRecreate` retire un `MemorySwappiness=0` explicite avant

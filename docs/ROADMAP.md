@@ -9,7 +9,7 @@
 > Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
-> Version de référence : **0.12.1** · Dernière mise à jour : **2026-12-28**
+> Version de référence : **0.13.0** · Dernière mise à jour : **2026-12-29**
 >
 > Légende : `[ ]` planifié · `[x]` livré
 
@@ -47,7 +47,7 @@
 **Objectif :** comprendre l'infrastructure depuis Guard.
 
 - [x] Catalogue de services.
-- [x] Graphe de dépendances (stacks, réseaux Docker et upstreams NPM ; vue graphique interactive en suivi).
+- [x] Graphe de dépendances sémantiques dirigées (labels, Compose, environnement, NPM, corrections manuelles) avec impact, ordre de redémarrage et vue graphique.
 - [ ] Supervision des nœuds.
 - [x] Historique des événements (moteur local, agents distants et déploiements Compose).
 - [ ] Système d'alertes.

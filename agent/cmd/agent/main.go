@@ -34,6 +34,7 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/composegen"
 	"github.com/overyanosh/homelab-guard/backend/internal/criticaltypes"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
+	"github.com/overyanosh/homelab-guard/backend/internal/deps"
 	"github.com/overyanosh/homelab-guard/backend/internal/dockerops"
 	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
@@ -42,7 +43,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.12.1"
+const agentVersion = "0.13.0"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.
@@ -821,6 +822,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 		type summary struct {
 			ID       string             `json:"id"`
 			Names    []string           `json:"names"`
+			Service  string             `json:"service,omitempty"`
 			Image    string             `json:"image"`
 			State    string             `json:"state"`
 			Status   string             `json:"status"`
@@ -828,6 +830,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			Networks []string           `json:"networks"`
 			Ports    []string           `json:"ports"`
 			Stack    string             `json:"stack,omitempty"`
+			EnvHosts []string           `json:"env_hosts,omitempty"`
 			Guard    labels.GuardConfig `json:"guard"`
 		}
 		runtimeName := ctrinfo.RuntimeName(dockerCli)
@@ -836,6 +839,7 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			item := summary{
 				ID:      ctrinfo.ShortID(c.ID),
 				Names:   c.Names,
+				Service: deps.ServiceName(c.Labels),
 				Image:   c.Image,
 				State:   c.State,
 				Status:  c.Status,
@@ -846,6 +850,13 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			if insp, err := dockerCli.ContainerInspect(ctx, c.ID); err == nil {
 				item.Networks = ctrinfo.NetworkNames(insp)
 				item.Ports = ctrinfo.PortNames(insp)
+				names := make([]string, 0, len(c.Names))
+				for _, n := range c.Names {
+					names = append(names, strings.TrimPrefix(n, "/"))
+				}
+				if insp.Config != nil {
+					item.EnvHosts = deps.EnvHosts(insp.Config.Env, names)
+				}
 			}
 			out = append(out, item)
 		}

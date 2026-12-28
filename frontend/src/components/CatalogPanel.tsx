@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Boxes, ExternalLink, RefreshCw, Search } from 'lucide-react';
+import type { FormEvent } from 'react';
+import { AlertCircle, Boxes, ExternalLink, Network, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 interface CatalogService {
   id: string;
   node: string;
   name: string;
+  service?: string;
   stack?: string;
   group?: string;
   image: string;
@@ -20,17 +22,19 @@ interface CatalogService {
   managed: boolean;
 }
 
-interface CatalogLink {
+interface CatalogDependency {
+  id?: number;
   source: string;
   target: string;
-  kind: string;
-  label?: string;
+  origin: string;
+  confidence: string;
+  note?: string;
 }
 
 interface CatalogResponse {
   generated_at: string;
   services: CatalogService[];
-  links: CatalogLink[];
+  dependencies: CatalogDependency[];
   warnings?: string[];
 }
 
@@ -39,15 +43,30 @@ const inputCls =
 const ghostBtn =
   'inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-control hover:bg-control-hover text-sm transition-colors disabled:opacity-50';
 
-const LINK_LABELS: Record<string, { fr: string; en: string }> = {
-  stack: { fr: 'Stack', en: 'Stack' },
-  network: { fr: 'Réseau', en: 'Network' },
-  proxy: { fr: 'Proxy NPM', en: 'NPM proxy' },
+const ORIGIN_LABELS: Record<string, { fr: string; en: string }> = {
+  manual: { fr: 'Manuel', en: 'Manual' },
+  label: { fr: 'Label', en: 'Label' },
+  compose: { fr: 'Compose', en: 'Compose' },
+  env: { fr: 'Environnement', en: 'Environment' },
+  ingress: { fr: 'Proxy NPM', en: 'NPM proxy' },
+};
+
+const ORIGIN_STYLES: Record<string, string> = {
+  manual: 'bg-orange-500/10 text-orange-300',
+  label: 'bg-emerald-500/10 text-emerald-300',
+  compose: 'bg-sky-500/10 text-sky-300',
+  env: 'bg-violet-500/10 text-violet-300',
+  ingress: 'bg-cyan-500/10 text-cyan-300',
 };
 
 function shortName(id: string) {
   const idx = id.indexOf('/');
   return idx >= 0 ? id.slice(idx + 1) : id;
+}
+
+function nodeOf(id: string) {
+  const idx = id.indexOf('/');
+  return idx >= 0 ? id.slice(0, idx) : '';
 }
 
 function stateStyle(state: string) {
@@ -65,22 +84,222 @@ function stateStyle(state: string) {
   }
 }
 
-export function CatalogPanel() {
+function reachable(start: string, edges: Map<string, string[]>): string[] {
+  const seen = new Set<string>();
+  const queue = [...(edges.get(start) ?? [])];
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    if (seen.has(current) || current === start) continue;
+    seen.add(current);
+    for (const next of edges.get(current) ?? []) queue.push(next);
+  }
+  return Array.from(seen);
+}
+
+function topologicalOrder(ids: string[], dependencies: CatalogDependency[]) {
+  const dependenciesOf = new Map<string, Set<string>>();
+  for (const id of ids) dependenciesOf.set(id, new Set());
+  for (const dependency of dependencies) {
+    if (dependency.source === dependency.target) continue;
+    if (!dependenciesOf.has(dependency.source) || !dependenciesOf.has(dependency.target)) continue;
+    dependenciesOf.get(dependency.source)?.add(dependency.target);
+  }
+  const order: string[] = [];
+  const done = new Set<string>();
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const id of ids) {
+      if (done.has(id)) continue;
+      const pending = Array.from(dependenciesOf.get(id) ?? []).filter((target) => !done.has(target));
+      if (pending.length === 0) {
+        done.add(id);
+        order.push(id);
+        progressed = true;
+      }
+    }
+  }
+  const cycles = ids.filter((id) => !done.has(id));
+  return { order, cycles };
+}
+
+function GraphView({
+  services,
+  dependencies,
+  selected,
+  onSelect,
+}: {
+  services: CatalogService[];
+  dependencies: CatalogDependency[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const [full, setFull] = useState(false);
+
+  const visible = useMemo(() => {
+    if (full || !selected) return services;
+    const keep = new Set<string>([selected]);
+    for (const dependency of dependencies) {
+      if (dependency.source === selected) keep.add(dependency.target);
+      if (dependency.target === selected) keep.add(dependency.source);
+    }
+    return services.filter((service) => keep.has(service.id));
+  }, [services, dependencies, selected, full]);
+
+  const visibleIds = useMemo(() => new Set(visible.map((service) => service.id)), [visible]);
+  const edges = useMemo(
+    () => dependencies.filter((dependency) => visibleIds.has(dependency.source) && visibleIds.has(dependency.target)),
+    [dependencies, visibleIds]
+  );
+
+  const layout = useMemo(() => {
+    const byId = new Map(visible.map((service) => [service.id, service]));
+    const outgoing = new Map<string, string[]>();
+    for (const service of visible) outgoing.set(service.id, []);
+    for (const edge of edges) outgoing.get(edge.source)?.push(edge.target);
+
+    const levels = new Map<string, number>();
+    const visiting = new Set<string>();
+    const compute = (id: string): number => {
+      if (levels.has(id)) return levels.get(id) as number;
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      const targets = outgoing.get(id) ?? [];
+      const level = targets.length === 0 ? 0 : Math.max(...targets.map((target) => compute(target))) + 1;
+      visiting.delete(id);
+      levels.set(id, level);
+      return level;
+    };
+    for (const service of visible) compute(service.id);
+
+    const columns = new Map<number, string[]>();
+    for (const service of visible) {
+      const level = levels.get(service.id) ?? 0;
+      if (!columns.has(level)) columns.set(level, []);
+      columns.get(level)?.push(service.id);
+    }
+    for (const column of columns.values()) column.sort();
+
+    const width = 190;
+    const height = 52;
+    const gapX = 70;
+    const gapY = 34;
+    const positions = new Map<string, { x: number; y: number }>();
+    let maxRows = 1;
+    for (const [level, ids] of columns) {
+      maxRows = Math.max(maxRows, ids.length);
+      ids.forEach((id, index) => {
+        positions.set(id, { x: 24 + level * (width + gapX), y: 24 + index * (height + gapY) });
+      });
+    }
+    const svgWidth = 48 + (Math.max(...Array.from(columns.keys()), 0) + 1) * (width + gapX);
+    const svgHeight = 48 + maxRows * (height + gapY);
+    return { positions, byId, svgWidth, svgHeight, width, height };
+  }, [visible, edges]);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold flex items-center gap-2">
+          <Network className="w-4 h-4 text-orange-500" />
+          {t('Graphe des dépendances', 'Dependency graph')}
+        </h2>
+        <button type="button" className={ghostBtn} onClick={() => setFull((value) => !value)}>
+          {full || !selected ? t('Voisinage', 'Neighborhood') : t('Vue complète', 'Full view')}
+        </button>
+      </div>
+      <p className="text-[11px] text-faint">
+        {t(
+          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances.',
+          'The arrow goes from a service to what it depends on. Docker networks are not dependencies.'
+        )}
+      </p>
+      <div className="rounded-xl border border-line bg-panel/20 overflow-auto max-h-[520px]">
+        {visible.length === 0 ? (
+          <div className="p-8 text-center text-faint">{t('Aucun service à afficher.', 'No service to display.')}</div>
+        ) : (
+          <svg width={layout.svgWidth} height={layout.svgHeight} className="min-w-full">
+            <defs>
+              <marker id="catalog-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#78716c" />
+              </marker>
+            </defs>
+            {edges.map((edge) => {
+              const from = layout.positions.get(edge.source);
+              const to = layout.positions.get(edge.target);
+              if (!from || !to) return null;
+              const x1 = from.x;
+              const y1 = from.y + layout.height / 2;
+              const x2 = to.x + layout.width;
+              const y2 = to.y + layout.height / 2;
+              const dx = Math.max(40, Math.abs(x1 - x2) / 2);
+              return (
+                <path
+                  key={`${edge.source}-${edge.target}-${edge.origin}`}
+                  d={`M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`}
+                  fill="none"
+                  stroke={edge.origin === 'manual' ? '#f97316' : '#78716c'}
+                  strokeWidth={edge.origin === 'manual' ? 1.8 : 1.2}
+                  strokeDasharray={edge.origin === 'env' ? '4 3' : undefined}
+                  markerEnd="url(#catalog-arrow)"
+                >
+                  <title>{`${shortName(edge.source)} → ${shortName(edge.target)} (${edge.origin})`}</title>
+                </path>
+              );
+            })}
+            {visible.map((service) => {
+              const position = layout.positions.get(service.id);
+              if (!position) return null;
+              const isSelected = service.id === selected;
+              return (
+                <g
+                  key={service.id}
+                  transform={`translate(${position.x}, ${position.y})`}
+                  onClick={() => onSelect(service.id)}
+                  className="cursor-pointer"
+                >
+                  <rect
+                    width={layout.width}
+                    height={layout.height}
+                    rx={9}
+                    fill={isSelected ? '#f9731622' : '#1c1917'}
+                    stroke={isSelected ? '#f97316' : service.critical ? '#ef4444' : '#3f3f46'}
+                    strokeWidth={isSelected ? 2 : 1}
+                  />
+                  <text x={10} y={21} fill="#e7e5e4" fontSize={12} fontWeight={600}>
+                    {service.name.length > 24 ? `${service.name.slice(0, 23)}…` : service.name}
+                  </text>
+                  <text x={10} y={38} fill="#a8a29e" fontSize={10}>
+                    {service.node}
+                    {service.stack ? ` · ${service.stack}` : ''}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   const { t } = useI18n();
   const [data, setData] = useState<CatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [node, setNode] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/catalog', { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
       setData((await res.json()) as CatalogResponse);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -98,37 +317,102 @@ export function CatalogPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const nodes = useMemo(
-    () => Array.from(new Set((data?.services ?? []).map((service) => service.node))).sort(),
-    [data]
-  );
+  const services = data?.services ?? [];
+  const dependencies = data?.dependencies ?? [];
 
-  const services = useMemo(() => {
+  const nodes = useMemo(() => Array.from(new Set(services.map((service) => service.node))).sort(), [services]);
+
+  const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return (data?.services ?? []).filter((service) => {
+    return services.filter((service) => {
       if (node && service.node !== node) return false;
       if (!needle) return true;
-      return [service.name, service.image, service.stack, service.group, ...(service.urls ?? [])]
+      return [service.name, service.service, service.image, service.stack, service.group, ...(service.urls ?? [])]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(needle));
     });
-  }, [data, node, query]);
+  }, [services, node, query]);
 
-  const links = useMemo(() => {
-    const visible = new Set(services.map((service) => service.id));
-    return (data?.links ?? []).filter((link) => visible.has(link.source) && visible.has(link.target));
-  }, [data, services]);
+  const filteredIds = useMemo(() => new Set(filtered.map((service) => service.id)), [filtered]);
+  const visibleDependencies = useMemo(
+    () => dependencies.filter((dependency) => filteredIds.has(dependency.source) && filteredIds.has(dependency.target)),
+    [dependencies, filteredIds]
+  );
 
-  const counts = useMemo(() => {
-    const servicesList = data?.services ?? [];
-    return {
-      total: servicesList.length,
-      running: servicesList.filter((service) => service.state === 'running').length,
-      nodes: new Set(servicesList.map((service) => service.node)).size,
-      stacks: new Set(servicesList.map((service) => service.stack).filter(Boolean)).size,
-      links: (data?.links ?? []).length,
-    };
-  }, [data]);
+  const reverseEdges = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const dependency of dependencies) {
+      if (!map.has(dependency.target)) map.set(dependency.target, []);
+      map.get(dependency.target)?.push(dependency.source);
+    }
+    return map;
+  }, [dependencies]);
+
+  const forwardEdges = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const dependency of dependencies) {
+      if (!map.has(dependency.source)) map.set(dependency.source, []);
+      map.get(dependency.source)?.push(dependency.target);
+    }
+    return map;
+  }, [dependencies]);
+
+  const order = useMemo(() => topologicalOrder(services.map((service) => service.id), dependencies), [services, dependencies]);
+  const orderIndex = useMemo(() => new Map(order.order.map((id, index) => [id, index])), [order.order]);
+
+  const current = selected ? services.find((service) => service.id === selected) : undefined;
+  const currentDependencies = current ? dependencies.filter((dependency) => dependency.source === current.id) : [];
+  const impacted = current ? reachable(current.id, reverseEdges) : [];
+  const transitiveDependencies = current ? reachable(current.id, forwardEdges) : [];
+
+  const addDependency = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!current) return;
+    const form = event.currentTarget;
+    const target = (form.elements.namedItem('target') as HTMLSelectElement).value;
+    const note = (form.elements.namedItem('note') as HTMLInputElement).value;
+    if (!target) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/catalog/dependencies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: current.id, target, note }),
+      });
+      if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
+      form.reset();
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeDependency = async (id?: number) => {
+    if (!id || !confirm(t('Supprimer cette dépendance manuelle ?', 'Delete this manual dependency?'))) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/catalog/dependencies/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const counts = useMemo(
+    () => ({
+      total: services.length,
+      running: services.filter((service) => service.state === 'running').length,
+      nodes: new Set(services.map((service) => service.node)).size,
+      stacks: new Set(services.map((service) => service.stack).filter(Boolean)).size,
+      dependencies: dependencies.length,
+    }),
+    [services, dependencies]
+  );
 
   return (
     <div className="space-y-6">
@@ -140,8 +424,8 @@ export function CatalogPanel() {
           </h1>
           <p className="mt-1 text-xs text-faint max-w-3xl">
             {t(
-              "Vue unifiée des services de tous les nœuds : conteneurs, stacks, groupes, réseaux, ports et URLs publiées via NPM. Les dépendances sont déduites des stacks, des réseaux Docker et des upstreams NPM.",
-              'Unified view of services across nodes: containers, stacks, groups, networks, ports and NPM-published URLs. Dependencies are inferred from stacks, Docker networks and NPM upstreams.'
+              "Services de tous les nœuds et dépendances dirigées : labels guard.depends_on, Compose, variables d’environnement, upstreams NPM et corrections manuelles. Les réseaux partagés ne sont plus traités comme des dépendances.",
+              'Services across nodes and directed dependencies: guard.depends_on labels, Compose, environment variables, NPM upstreams and manual overrides. Shared networks are no longer treated as dependencies.'
             )}
           </p>
         </div>
@@ -157,7 +441,7 @@ export function CatalogPanel() {
           { label: t('En marche', 'Running'), value: counts.running },
           { label: t('Nœuds', 'Nodes'), value: counts.nodes },
           { label: t('Stacks', 'Stacks'), value: counts.stacks },
-          { label: t('Dépendances', 'Dependencies'), value: counts.links },
+          { label: t('Dépendances', 'Dependencies'), value: counts.dependencies },
         ].map((item) => (
           <div key={item.label} className="rounded-xl border border-line bg-panel/40 p-3">
             <div className="text-[11px] uppercase tracking-wide text-faint">{item.label}</div>
@@ -181,164 +465,283 @@ export function CatalogPanel() {
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{error}</span>
+          <button type="button" className="ml-auto" onClick={() => setError('')}>
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      <div className="rounded-xl border border-line bg-panel/40 p-4 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-muted">{t('Nœud', 'Node')}</span>
-          <select className={inputCls} value={node} onChange={(event) => setNode(event.target.value)}>
-            <option value="">{t('Tous', 'All')}</option>
-            {nodes.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 flex-1 min-w-[240px]">
-          <span className="text-xs text-muted">{t('Rechercher', 'Search')}</span>
-          <span className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
-            <input
-              className={`${inputCls} w-full pl-9`}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Service, image, stack, URL…', 'Service, image, stack, URL…')}
-            />
-          </span>
-        </label>
-      </div>
+      <GraphView services={filtered} dependencies={visibleDependencies} selected={selected} onSelect={setSelected} />
 
-      <div className="rounded-xl border border-line overflow-hidden bg-panel/20">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-control/60 text-xs uppercase tracking-wide text-faint">
-              <tr>
-                <th className="text-left px-4 py-3">{t('Service', 'Service')}</th>
-                <th className="text-left px-4 py-3">{t('Nœud', 'Node')}</th>
-                <th className="text-left px-4 py-3">{t('Stack / groupe', 'Stack / group')}</th>
-                <th className="text-left px-4 py-3">{t('Image', 'Image')}</th>
-                <th className="text-left px-4 py-3">{t('État', 'State')}</th>
-                <th className="text-left px-4 py-3">{t('URLs', 'URLs')}</th>
-                <th className="text-left px-4 py-3">{t('Réseaux / ports', 'Networks / ports')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {services.map((service) => (
-                <tr key={service.id} className="border-t border-line/60 hover:bg-control/30">
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center gap-2 font-medium">
-                      {service.name}
-                      {service.critical && (
-                        <span className="px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 text-[10px]">
-                          {t('critique', 'critical')}
-                        </span>
-                      )}
-                      {service.stateful && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 text-[10px]">
-                          {t('avec état', 'stateful')}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-faint">{service.id}</div>
-                  </td>
-                  <td className="px-4 py-2.5 whitespace-nowrap">{service.node}</td>
-                  <td className="px-4 py-2.5 text-muted">
-                    {service.stack || '—'}
-                    {service.group && service.group !== 'default' && (
-                      <span className="ml-2 text-[10px] text-faint">{service.group}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-muted max-w-[240px] truncate" title={service.image}>
-                    {service.image || '—'}
-                  </td>
-                  <td className="px-4 py-2.5 whitespace-nowrap">
-                    <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] ${stateStyle(service.state)}`}>
-                      {service.state || 'unknown'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {(service.urls ?? []).map((url) => (
-                      <a
-                        key={url}
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 mr-2 text-orange-400 hover:underline"
-                      >
-                        {url.replace(/^https?:\/\//, '')}
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ))}
-                    {(!service.urls || service.urls.length === 0) && '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-muted text-xs max-w-[260px]">
-                    <div className="truncate" title={(service.networks ?? []).join(', ')}>
-                      {(service.networks ?? []).join(', ') || '—'}
-                    </div>
-                    <div className="truncate text-faint" title={(service.ports ?? []).join(', ')}>
-                      {(service.ports ?? []).join(', ')}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!loading && services.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-faint">
-                    {t('Aucun service pour ces filtres.', 'No service for these filters.')}
-                  </td>
-                </tr>
-              )}
-              {loading && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-faint">
-                    {t('Chargement…', 'Loading…')}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div>
-        <h2 className="text-sm font-semibold mb-2">{t('Dépendances', 'Dependencies')}</h2>
-        <div className="rounded-xl border border-line overflow-hidden bg-panel/20">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-control/60 text-xs uppercase tracking-wide text-faint">
-                <tr>
-                  <th className="text-left px-4 py-3">{t('Type', 'Kind')}</th>
-                  <th className="text-left px-4 py-3">{t('Source', 'Source')}</th>
-                  <th className="text-left px-4 py-3">{t('Cible', 'Target')}</th>
-                  <th className="text-left px-4 py-3">{t('Détail', 'Detail')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {links.map((link) => (
-                  <tr key={`${link.source}-${link.target}-${link.kind}-${link.label}`} className="border-t border-line/60">
-                    <td className="px-4 py-2.5">
-                      <span className="px-2 py-0.5 rounded-md bg-control text-[11px] text-ink-soft">
-                        {(LINK_LABELS[link.kind] && t(LINK_LABELS[link.kind].fr, LINK_LABELS[link.kind].en)) || link.kind}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-muted">{shortName(link.source)}</td>
-                    <td className="px-4 py-2.5 text-muted">{shortName(link.target)}</td>
-                    <td className="px-4 py-2.5 text-faint">{link.label || '—'}</td>
-                  </tr>
+      <div className="grid lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 space-y-4">
+          <div className="rounded-xl border border-line bg-panel/40 p-4 flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted">{t('Nœud', 'Node')}</span>
+              <select className={inputCls} value={node} onChange={(event) => setNode(event.target.value)}>
+                <option value="">{t('Tous', 'All')}</option>
+                {nodes.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
                 ))}
-                {!loading && links.length === 0 && (
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 flex-1 min-w-[220px]">
+              <span className="text-xs text-muted">{t('Rechercher', 'Search')}</span>
+              <span className="relative">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
+                <input
+                  className={`${inputCls} w-full pl-9`}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t('Service, image, stack, URL…', 'Service, image, stack, URL…')}
+                />
+              </span>
+            </label>
+          </div>
+
+          <div className="rounded-xl border border-line overflow-hidden bg-panel/20">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-control/60 text-xs uppercase tracking-wide text-faint">
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-faint">
-                      {t('Aucune dépendance inférée.', 'No dependency inferred.')}
-                    </td>
+                    <th className="text-left px-4 py-3">{t('Service', 'Service')}</th>
+                    <th className="text-left px-4 py-3">{t('Nœud', 'Node')}</th>
+                    <th className="text-left px-4 py-3">{t('Stack', 'Stack')}</th>
+                    <th className="text-left px-4 py-3">{t('État', 'State')}</th>
+                    <th className="text-left px-4 py-3">{t('Dépend de', 'Depends on')}</th>
+                    <th className="text-left px-4 py-3">{t('Impact', 'Impact')}</th>
+                    <th className="text-left px-4 py-3">URL</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filtered.map((service) => {
+                    const direct = dependencies.filter((dependency) => dependency.source === service.id).length;
+                    const impact = reachable(service.id, reverseEdges).length;
+                    return (
+                      <tr
+                        key={service.id}
+                        onClick={() => setSelected(service.id)}
+                        className={`border-t border-line/60 cursor-pointer ${
+                          selected === service.id ? 'bg-orange-500/10' : 'hover:bg-control/30'
+                        }`}
+                      >
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2 font-medium">
+                            {service.name}
+                            {service.critical && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 text-[10px]">
+                                {t('critique', 'critical')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-faint">{service.image}</div>
+                        </td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">{service.node}</td>
+                        <td className="px-4 py-2.5 text-muted">{service.stack || '—'}</td>
+                        <td className="px-4 py-2.5">
+                          <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] ${stateStyle(service.state)}`}>
+                            {service.state}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-muted">{direct}</td>
+                        <td className="px-4 py-2.5">
+                          <span className={impact > 0 ? 'text-amber-300 font-medium' : 'text-faint'}>{impact}</span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {(service.urls ?? []).slice(0, 1).map((url) => (
+                            <a
+                              key={url}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => event.stopPropagation()}
+                              className="inline-flex items-center gap-1 text-orange-400 hover:underline"
+                            >
+                              {url.replace(/^https?:\/\//, '')}
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ))}
+                          {(!service.urls || service.urls.length === 0) && '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!loading && filtered.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-faint">
+                        {t('Aucun service pour ces filtres.', 'No service for these filters.')}
+                      </td>
+                    </tr>
+                  )}
+                  {loading && (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-faint">
+                        {t('Chargement…', 'Loading…')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-line overflow-hidden bg-panel/20">
+            <div className="px-4 py-3 border-b border-line flex items-center justify-between">
+              <h2 className="text-sm font-semibold">{t('Dépendances', 'Dependencies')}</h2>
+              <span className="text-[11px] text-faint">{visibleDependencies.length}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-control/60 text-xs uppercase tracking-wide text-faint">
+                  <tr>
+                    <th className="text-left px-4 py-3">{t('Source', 'Source')}</th>
+                    <th className="text-left px-4 py-3">{t('Cible', 'Target')}</th>
+                    <th className="text-left px-4 py-3">{t('Origine', 'Origin')}</th>
+                    <th className="text-left px-4 py-3">{t('Confiance', 'Confidence')}</th>
+                    <th className="text-left px-4 py-3">{t('Note', 'Note')}</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleDependencies.map((dependency) => (
+                    <tr key={`${dependency.source}-${dependency.target}-${dependency.origin}`} className="border-t border-line/60">
+                      <td className="px-4 py-2.5">{shortName(dependency.source)}</td>
+                      <td className="px-4 py-2.5 text-muted">{shortName(dependency.target)}</td>
+                      <td className="px-4 py-2.5">
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
+                          {(ORIGIN_LABELS[dependency.origin] && t(ORIGIN_LABELS[dependency.origin].fr, ORIGIN_LABELS[dependency.origin].en)) || dependency.origin}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className={dependency.confidence === 'high' ? 'text-emerald-300' : 'text-amber-300'}>
+                          {dependency.confidence}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-faint">{dependency.note || '—'}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        {canManage && dependency.origin === 'manual' && dependency.id && (
+                          <button
+                            type="button"
+                            onClick={() => void removeDependency(dependency.id)}
+                            className="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20"
+                            title={t('Supprimer', 'Delete')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {!loading && visibleDependencies.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-faint">
+                        {t('Aucune dépendance inférée ou déclarée.', 'No inferred or declared dependency.')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
+
+        <aside className="space-y-4">
+          <div className="rounded-xl border border-line bg-panel/40 p-4">
+            <h2 className="text-sm font-semibold mb-2">{t('Détail du service', 'Service detail')}</h2>
+            {!current ? (
+              <p className="text-xs text-faint">
+                {t('Sélectionne un service dans le tableau ou le graphe.', 'Select a service in the table or the graph.')}
+              </p>
+            ) : (
+              <div className="space-y-3 text-sm">
+                <div>
+                  <div className="font-semibold">{current.name}</div>
+                  <div className="text-[11px] text-faint">
+                    {current.node}
+                    {current.stack ? ` · ${current.stack}` : ''}
+                    {current.service ? ` · ${current.service}` : ''}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <span className={`px-2 py-0.5 rounded-md text-[11px] ${stateStyle(current.state)}`}>{current.state}</span>
+                  {current.critical && <span className="px-2 py-0.5 rounded-md bg-red-500/10 text-red-300 text-[11px]">{t('critique', 'critical')}</span>}
+                  {current.stateful && <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 text-[11px]">{t('avec état', 'stateful')}</span>}
+                  {orderIndex.has(current.id) ? (
+                    <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-300 text-[11px]">
+                      {t('redémarrage', 'restart')} #{(orderIndex.get(current.id) ?? 0) + 1}/{services.length}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-md bg-red-500/10 text-red-300 text-[11px]">
+                      {t('cycle de dépendances', 'dependency cycle')}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-xs font-medium text-muted mb-1">
+                    {t('Dépend de', 'Depends on')} ({currentDependencies.length})
+                  </div>
+                  <ul className="space-y-1">
+                    {currentDependencies.map((dependency) => (
+                      <li key={dependency.target} className="flex items-center justify-between gap-2">
+                        <span className="truncate">{shortName(dependency.target)}</span>
+                        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
+                          {dependency.origin}
+                        </span>
+                      </li>
+                    ))}
+                    {currentDependencies.length === 0 && <li className="text-faint text-xs">{t('Aucune directe', 'None direct')}</li>}
+                  </ul>
+                  {transitiveDependencies.length > currentDependencies.length && (
+                    <div className="text-[11px] text-faint mt-1">
+                      {t(
+                        `${transitiveDependencies.length} dépendances transitives`,
+                        `${transitiveDependencies.length} transitive dependencies`
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-xs font-medium text-muted mb-1">
+                    {t('Impacté si panne', 'Impacted if down')} ({impacted.length})
+                  </div>
+                  <ul className="space-y-1 max-h-40 overflow-auto">
+                    {impacted.map((id) => (
+                      <li key={id} className="truncate text-amber-200">
+                        {shortName(id)}
+                        <span className="text-[10px] text-faint"> · {nodeOf(id)}</span>
+                      </li>
+                    ))}
+                    {impacted.length === 0 && <li className="text-faint text-xs">{t('Aucun service dépendant', 'No dependent service')}</li>}
+                  </ul>
+                </div>
+
+                {canManage && (
+                  <form onSubmit={addDependency} className="border-t border-line pt-3 space-y-2">
+                    <div className="text-xs font-medium text-muted">{t('Ajouter une dépendance manuelle', 'Add a manual dependency')}</div>
+                    <select name="target" className={`${inputCls} w-full`} defaultValue="">
+                      <option value="">{t('Cible…', 'Target…')}</option>
+                      {services
+                        .filter((service) => service.id !== current.id)
+                        .map((service) => (
+                          <option key={service.id} value={service.id}>
+                            {service.name} · {service.node}
+                          </option>
+                        ))}
+                    </select>
+                    <input name="note" className={`${inputCls} w-full`} placeholder={t('Note (optionnel)', 'Note (optional)')} maxLength={512} />
+                    <button type="submit" className={ghostBtn} disabled={busy}>
+                      {t('Ajouter', 'Add')}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   );

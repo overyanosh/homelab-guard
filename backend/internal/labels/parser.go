@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/overyanosh/homelab-guard/backend/internal/deps"
 )
 
 type GuardConfig struct {
@@ -20,6 +22,9 @@ type GuardConfig struct {
 	TestTimeout     time.Duration `json:"test_timeout"`
 	AIContext       string        `json:"ai_context"`
 	BackupPreUpdate bool          `json:"backup_pre_update"`
+	// DependsOn lists service names declared by the operator via
+	// guard.depends_on. It is the most reliable dependency source.
+	DependsOn []string `json:"depends_on,omitempty"`
 }
 
 func ParseDockerLabels(raw map[string]string) GuardConfig {
@@ -85,6 +90,9 @@ func ParseDockerLabels(raw map[string]string) GuardConfig {
 	}
 	if val, ok := raw["guard.backup.pre-update"]; ok {
 		cfg.BackupPreUpdate, _ = strconv.ParseBool(strings.TrimSpace(val))
+	}
+	if val, ok := raw["guard.depends_on"]; ok {
+		cfg.DependsOn = deps.ParseDependsOn(val)
 	}
 
 	return cfg

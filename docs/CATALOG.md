@@ -1,7 +1,8 @@
 # Catalogue de services
 
 Le catalogue répond à « qu’est-ce qui tourne, où, et de quoi ça dépend ? ».
-Décision et compromis : [`ADR-007`](adr/ADR-007-service-catalog.md).
+Décisions et compromis : [`ADR-007`](adr/ADR-007-service-catalog.md) et
+[`ADR-009`](adr/ADR-009-semantic-dependencies.md).
 
 ## API
 
@@ -19,6 +20,7 @@ Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s)
       "id": "NAS/sonarr",
       "node": "NAS",
       "name": "sonarr",
+      "service": "sonarr",
       "stack": "media",
       "group": "media",
       "image": "lscr.io/linuxserver/sonarr:latest",
@@ -33,10 +35,10 @@ Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s)
       "managed": true
     }
   ],
-  "links": [
-    { "source": "NAS/npm", "target": "NAS/sonarr", "kind": "proxy", "label": "sonarr.example.com" },
-    { "source": "NAS/sonarr", "target": "NAS/radarr", "kind": "stack" },
-    { "source": "NAS/npm", "target": "NAS/sonarr", "kind": "network", "label": "proxy" }
+  "dependencies": [
+    { "source": "NAS/sonarr", "target": "NAS/postgres", "origin": "label", "confidence": "high" },
+    { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "env", "confidence": "medium", "note": "redis" },
+    { "source": "NAS/sonarr", "target": "NAS/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" }
   ],
   "warnings": ["Dockerbay: node is offline"]
 }
@@ -47,10 +49,11 @@ Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s)
 | Source | Apport |
 |---|---|
 | Moteur Docker local | conteneurs, réseaux, ports, labels |
-| Agents Docker distants (`list_containers`) | mêmes champs, nœud = nom de l’agent |
+| Agents Docker distants (`list_containers`) | mêmes champs, nœud = nom de l’agent ; `service` et `env_hosts` (hôtes seulement) |
 | NPM | domaines publics → hôte/port en amont |
-| Labels `guard.*` | groupe, critique, avec état, gestion |
-| Labels Compose | stack (`guard.stack` ou `com.docker.compose.project`) |
+| Labels `guard.*` | groupe, critique, avec état, gestion, `guard.depends_on` |
+| Labels Compose | stack et nom de service (`com.docker.compose.*`) |
+| Corrections manuelles | arêtes déclarées dans l’interface, persistées en base |
 
 Le nœud local et les agents Proxmox sont exclus de la collecte distante : le
 premier est déjà couvert par le moteur local, les seconds n’hébergent pas de
@@ -58,27 +61,61 @@ conteneurs.
 
 ## Règles d’inférence
 
-- **Stack** : deux services du même nœud avec le même projet Compose.
-- **Réseau** : deux services du même nœud partageant un réseau autre que
-  `bridge`, `host`, `none` ou `default`. Les réseaux de plus de 40 services sont
-  ignorés (graphe illisible).
-- **Proxy NPM** : le `forward_host` correspond au nom du conteneur (priorité au
-  nœud qui héberge NPM), sinon à une stack à service unique. Les proxy hosts
-  désactivés sont ignorés.
-- Les liens sont dédupliqués et plafonnés à 2 000 par réponse.
+Une arête `source → target` signifie **source dépend de target**. Chaque arête a
+une origine et une confiance :
+
+| Origine | Confiance | Règle |
+|---|---|---|
+| `manual` | haute | arête ajoutée dans l’interface (table `service_dependencies`) |
+| `label` | haute | `guard.depends_on=postgres,redis` |
+| `compose` | haute | `depends_on`, `links`, `network_mode: service:…` des composes stockés |
+| `ingress` | haute | service publié → NPM (disponibilité externe) |
+| `env` | moyenne | hôte extrait de `DATABASE_URL`, `REDIS_HOST`, `*_URL`, etc. |
+
+Règles :
+
+- **aucun lien réseau** : un réseau partagé (surtout `proxy`) n’est pas une
+  dépendance ;
+- une stack est un regroupement, pas une arête ;
+- les indices d’environnement sont résolus **sur le même nœud** ;
+- priorité : `manual > label > compose > ingress > env` ;
+- une dépendance manuelle peut corriger toute inférence ;
+- les proxy hosts désactivés sont ignorés.
+
+## API manuelle
+
+```http
+POST   /api/catalog/dependencies        {"source":"NAS/nextcloud","target":"NAS/postgres","note":"db"}
+DELETE /api/catalog/dependencies/{id}
+```
+
+Réservé aux administrateurs (permission `settings_write`). Le cache du catalogue
+est invalidé immédiatement.
 
 ## Interface
 
-Onglet **Catalogue** : compteurs (services, en marche, nœuds, stacks,
-dépendances), filtre par nœud, recherche (service, image, stack, URL), tableau
-des services et tableau des dépendances.
+Onglet **Catalogue** :
+
+- graphe orienté (flèche = « dépend de »), vue complète ou voisinage du service
+  sélectionné ;
+- compteurs et avertissements ;
+- tableau des services avec nombre de dépendances directes et impact ;
+- détail d’un service : dépendances directes/transitives, services impactés en
+  cas de panne, position dans l’ordre de redémarrage, cycles ;
+- tableau des dépendances (origine, confiance, note) et ajout/suppression
+  manuelle pour les administrateurs.
 
 ## Limites
 
-- liens **inférés**, pas une cartographie applicative exacte ;
-- pas d’historique : voir [`EVENTS.md`](EVENTS.md) ;
-- pas encore de vue graphique interactive ;
-- un upstream NPM hors Docker (IP, service externe) n’est pas rattaché.
+- une dépendance non déclarée et absente de l’environnement/Compose reste
+  invisible ;
+- les heuristiques d’environnement sont à confiance moyenne (faux positifs
+  possibles, corrigeables manuellement) ;
+- pas d’inférence inter-nœuds depuis l’environnement ;
+- seuls les composes stockés par Guard sont analysés ;
+- pas d’historique du graphe : voir [`EVENTS.md`](EVENTS.md) ;
+- un upstream NPM hors Docker (IP, service externe) n’est pas rattaché ;
+- les cycles sont signalés, pas corrigés.
 
 ## Documents liés
 

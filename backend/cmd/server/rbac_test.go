@@ -198,6 +198,8 @@ func TestRequiredPermission(t *testing.T) {
 		{"exec websocket", http.MethodGet, "/ws/exec/local/abc", PermissionExec},
 		{"ssh websocket", http.MethodGet, "/ws/ssh/1", PermissionSSHConnect},
 		{"unknown mutation denied", http.MethodPost, "/api/unknown", PermissionDeny},
+		{"catalog dependency add", http.MethodPost, "/api/catalog/dependencies", PermissionSettingsWrite},
+		{"catalog dependency delete", http.MethodDelete, "/api/catalog/dependencies/1", PermissionSettingsWrite},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

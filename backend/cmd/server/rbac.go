@@ -286,6 +286,8 @@ func requiredPermission(method, path string) Permission {
 		return PermissionProxmoxWrite
 	case strings.HasPrefix(path, "/api/settings/"):
 		return PermissionSettingsWrite
+	case strings.HasPrefix(path, "/api/catalog/dependencies"):
+		return PermissionSettingsWrite
 	case strings.HasPrefix(path, "/api/ai/"):
 		return PermissionAIConsole
 	case strings.HasPrefix(path, "/api/nodes/"):

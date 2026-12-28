@@ -2255,7 +2255,7 @@ export default function App() {
 
             {tab === 'events' && <EventsPanel />}
 
-            {tab === 'catalog' && <CatalogPanel />}
+            {tab === 'catalog' && <CatalogPanel canManage={canSettingsWrite} />}
 
             {tab === 'docker' && (
               <section>

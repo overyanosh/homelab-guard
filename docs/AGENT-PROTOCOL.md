@@ -234,7 +234,7 @@ propre RBAC et ses confirmations de services critiques.
 
 | Action | Capacité | Payload (requête) | Réponse (aperçu) |
 |---|---|---|---|
-| `list_containers` | `docker` | — | tableau de conteneurs (`id`, `names`, `image`, `state`, `status`, `runtime`, `networks`, `ports`, `stack`, `guard`). |
+| `list_containers` | `docker` | — | tableau de conteneurs (`id`, `names`, `service`, `image`, `state`, `status`, `runtime`, `networks`, `ports`, `stack`, `env_hosts`, `guard`). `env_hosts` ne contient que des noms d’hôtes extraits, jamais les valeurs d’environnement. |
 | `upgrade_container` | `docker` | `container_id`, `target_image`, `force`, `confirm_critical` | résultat de mise à jour (`status`, `updated`, `container_id`, `message`, `logs`, `ai_diagnosis`). |
 | `container_previous` | `docker` | `container_id` | version précédente (`container_id`, `name`, `image`, `created`) ou erreur. |
 | `container_rollback` | `docker` | `container_id` | résultat de retour arrière (`status` `rolled-back`/`rollback-failed`, `image`, `message`, `logs`). |

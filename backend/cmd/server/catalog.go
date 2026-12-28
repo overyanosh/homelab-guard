@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,16 +16,18 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/ctrinfo"
+	"github.com/overyanosh/homelab-guard/backend/internal/deps"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
+	"gopkg.in/yaml.v3"
 )
 
-// CatalogService is one running (or stopped) container seen through Guard,
-// enriched with the metadata the UI and future alerts need.
+// CatalogService is one running (or stopped) container seen through Guard.
 type CatalogService struct {
 	ID       string   `json:"id"`
 	Node     string   `json:"node"`
 	Name     string   `json:"name"`
+	Service  string   `json:"service,omitempty"`
 	Stack    string   `json:"stack,omitempty"`
 	Group    string   `json:"group,omitempty"`
 	Image    string   `json:"image"`
@@ -38,26 +42,28 @@ type CatalogService struct {
 	Managed  bool     `json:"managed"`
 }
 
-// CatalogLink is one inferred dependency between two services.
-type CatalogLink struct {
-	Source string `json:"source"`
-	Target string `json:"target"`
-	Kind   string `json:"kind"` // stack | network | proxy
-	Label  string `json:"label,omitempty"`
+// CatalogDependency is a directed edge: Source depends on Target. Origin and
+// Confidence tell the operator (and the UI) why the edge exists.
+type CatalogDependency struct {
+	ID         int64  `json:"id,omitempty"`
+	Source     string `json:"source"`
+	Target     string `json:"target"`
+	Origin     string `json:"origin"` // manual | label | compose | env | ingress
+	Confidence string `json:"confidence"`
+	Note       string `json:"note,omitempty"`
 }
 
 type CatalogResponse struct {
-	GeneratedAt string           `json:"generated_at"`
-	Services    []CatalogService `json:"services"`
-	Links       []CatalogLink    `json:"links"`
-	Warnings    []string         `json:"warnings,omitempty"`
+	GeneratedAt  string              `json:"generated_at"`
+	Services     []CatalogService    `json:"services"`
+	Dependencies []CatalogDependency `json:"dependencies"`
+	Warnings     []string            `json:"warnings,omitempty"`
 }
 
-// catalogContainer is the neutral input shared by the local Docker collector
-// and the agent summaries.
 type catalogContainer struct {
 	Node     string
 	Name     string
+	Service  string
 	Image    string
 	State    string
 	Status   string
@@ -65,6 +71,7 @@ type catalogContainer struct {
 	Stack    string
 	Networks []string
 	Ports    []string
+	EnvHosts []string
 	Guard    labels.GuardConfig
 }
 
@@ -76,8 +83,17 @@ type catalogProxy struct {
 	Enabled     bool
 }
 
+// composeRule is one depends_on/link extracted from a stored compose file.
+type composeRule struct {
+	Node    string
+	Stack   string
+	Service string
+	Targets []string
+}
+
 type agentCatalogContainer struct {
 	Names    []string           `json:"names"`
+	Service  string             `json:"service,omitempty"`
 	Image    string             `json:"image"`
 	State    string             `json:"state"`
 	Status   string             `json:"status"`
@@ -85,17 +101,16 @@ type agentCatalogContainer struct {
 	Networks []string           `json:"networks"`
 	Ports    []string           `json:"ports"`
 	Stack    string             `json:"stack,omitempty"`
+	EnvHosts []string           `json:"env_hosts,omitempty"`
 	Guard    labels.GuardConfig `json:"guard"`
 }
 
 const (
 	catalogDefaultTTL = 10 * time.Second
-	catalogMaxLinks   = 2000
 )
 
-// catalogCollector aggregates containers from the local engine and registered
-// agents, plus NPM upstreams, with a short TTL so a page refresh does not hammer
-// every node and the NPM API.
+// catalogCollector aggregates containers, NPM upstreams and compose rules with
+// a short TTL.
 type catalogCollector struct {
 	docker    *client.Client
 	hub       *agenthub.Hub
@@ -110,6 +125,12 @@ type catalogCollector struct {
 
 func newCatalogCollector(docker *client.Client, hub *agenthub.Hub, db *store.Store, critical *criticalSettings, localNode string) *catalogCollector {
 	return &catalogCollector{docker: docker, hub: hub, db: db, critical: critical, localNode: localNode}
+}
+
+func (c *catalogCollector) Invalidate() {
+	c.mu.Lock()
+	c.builtAt = time.Time{}
+	c.mu.Unlock()
 }
 
 func (c *catalogCollector) Snapshot(ctx context.Context) CatalogResponse {
@@ -151,12 +172,12 @@ func (c *catalogCollector) collect(ctx context.Context) CatalogResponse {
 					guard = c.critical.Apply(guard, item.Image, names...)
 				}
 				containers = append(containers, catalogContainer{
-					Node: c.localNode, Name: name, Image: item.Image,
-					State: item.State, Status: item.Status,
-					Runtime:  runtimeName,
+					Node: c.localNode, Name: name,
+					Service: deps.ServiceName(inspect.Config.Labels),
+					Image:   item.Image, State: item.State, Status: item.Status, Runtime: runtimeName,
 					Stack:    stackNameOfLabels(inspect.Config.Labels),
-					Networks: ctrinfo.NetworkNames(inspect),
-					Ports:    ctrinfo.PortNames(inspect),
+					Networks: ctrinfo.NetworkNames(inspect), Ports: ctrinfo.PortNames(inspect),
+					EnvHosts: deps.EnvHosts(inspect.Config.Env, names),
 					Guard:    guard,
 				})
 			}
@@ -218,9 +239,11 @@ func (c *catalogCollector) collect(ctx context.Context) CatalogResponse {
 						guard = c.critical.Apply(guard, item.Image, names...)
 					}
 					containers = append(containers, catalogContainer{
-						Node: result.node.Name, Name: name, Image: item.Image,
+						Node: result.node.Name, Name: name,
+						Service: item.Service, Image: item.Image,
 						State: item.State, Status: item.Status, Runtime: item.Runtime,
-						Stack: item.Stack, Networks: item.Networks, Ports: item.Ports, Guard: guard,
+						Stack: item.Stack, Networks: item.Networks, Ports: item.Ports,
+						EnvHosts: item.EnvHosts, Guard: guard,
 					})
 				}
 			}
@@ -228,7 +251,16 @@ func (c *catalogCollector) collect(ctx context.Context) CatalogResponse {
 	}
 
 	proxies := c.collectProxies(ctx, &warnings)
-	return buildCatalog(containers, proxies, warnings)
+	composeRules := c.collectComposeRules(&warnings)
+	manual := []store.ServiceDependency{}
+	if c.db != nil {
+		if list, err := c.db.ListServiceDependencies(); err != nil {
+			warnings = append(warnings, "dependencies: "+err.Error())
+		} else {
+			manual = list
+		}
+	}
+	return buildCatalog(containers, proxies, composeRules, manual, warnings)
 }
 
 func (c *catalogCollector) collectProxies(ctx context.Context, warnings *[]string) []catalogProxy {
@@ -256,8 +288,121 @@ func (c *catalogCollector) collectProxies(ctx context.Context, warnings *[]strin
 	return out
 }
 
-// buildCatalog is the pure aggregation used by the handler and the tests.
-func buildCatalog(containers []catalogContainer, proxies []catalogProxy, warnings []string) CatalogResponse {
+// collectComposeRules reads the compose definitions stored by Guard and turns
+// depends_on, links and network_mode: service:... into directed edges.
+func (c *catalogCollector) collectComposeRules(warnings *[]string) []composeRule {
+	if c.db == nil {
+		return nil
+	}
+	stacks, err := c.db.ListStacks()
+	if err != nil {
+		*warnings = append(*warnings, "compose definitions: "+err.Error())
+		return nil
+	}
+	rules := []composeRule{}
+	for _, stack := range stacks {
+		node := c.localNode
+		stackName := stack.Name
+		if strings.HasPrefix(stack.Name, "node") {
+			if idPart, suffix, ok := strings.Cut(strings.TrimPrefix(stack.Name, "node"), "/"); ok {
+				if nodeID, err := strconv.ParseInt(idPart, 10, 64); err == nil {
+					if agent, err := c.db.GetAgentNode(nodeID); err == nil {
+						node = agent.Name
+						stackName = suffix
+					}
+				}
+			}
+		}
+		services := parseComposeDependencies(stack.YAML)
+		for service, targets := range services {
+			if len(targets) == 0 {
+				continue
+			}
+			rules = append(rules, composeRule{Node: node, Stack: stackName, Service: service, Targets: targets})
+		}
+	}
+	return rules
+}
+
+// parseComposeDependencies extracts dependency declarations from a compose
+// document. It accepts depends_on as a list or a map, links and
+// network_mode: service:<name>.
+func parseComposeDependencies(doc string) map[string][]string {
+	var parsed struct {
+		Services map[string]struct {
+			DependsOn   any      `yaml:"depends_on"`
+			Links       []string `yaml:"links"`
+			NetworkMode string   `yaml:"network_mode"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(doc), &parsed); err != nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for name, service := range parsed.Services {
+		targets := []string{}
+		switch value := service.DependsOn.(type) {
+		case []any:
+			for _, item := range value {
+				if text, ok := item.(string); ok {
+					targets = append(targets, text)
+				}
+			}
+		case map[string]any:
+			for target := range value {
+				targets = append(targets, target)
+			}
+		case string:
+			targets = append(targets, value)
+		}
+		for _, link := range service.Links {
+			if target, _, ok := strings.Cut(link, ":"); ok {
+				targets = append(targets, target)
+			} else {
+				targets = append(targets, link)
+			}
+		}
+		if target, ok := strings.CutPrefix(strings.TrimSpace(service.NetworkMode), "service:"); ok {
+			targets = append(targets, target)
+		}
+		out[name] = uniqueSorted(targets)
+	}
+	return out
+}
+
+type dependencyCandidate struct {
+	ID         int64
+	Origin     string
+	Confidence string
+	Note       string
+	Priority   int
+}
+
+func originPriority(origin string) int {
+	switch origin {
+	case "manual":
+		return 5
+	case "label":
+		return 4
+	case "compose":
+		return 3
+	case "ingress":
+		return 2
+	case "env":
+		return 1
+	}
+	return 0
+}
+
+func confidenceFor(origin string) string {
+	if origin == "env" {
+		return "medium"
+	}
+	return "high"
+}
+
+// buildCatalog is the pure aggregation used by the handler and tests.
+func buildCatalog(containers []catalogContainer, proxies []catalogProxy, composeRules []composeRule, manual []store.ServiceDependency, warnings []string) CatalogResponse {
 	services := make([]CatalogService, 0, len(containers))
 	byID := map[string]int{}
 	for _, item := range containers {
@@ -273,78 +418,152 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, warning
 		if guard.Group == "" {
 			guard.Group = "default"
 		}
-		service := CatalogService{
-			ID: id, Node: item.Node, Name: name, Stack: item.Stack, Group: guard.Group,
-			Image: item.Image, State: item.State, Status: item.Status, Runtime: item.Runtime,
+		services = append(services, CatalogService{
+			ID: id, Node: item.Node, Name: name, Service: item.Service,
+			Stack: item.Stack, Group: guard.Group, Image: item.Image,
+			State: item.State, Status: item.Status, Runtime: item.Runtime,
 			Networks: uniqueSorted(item.Networks), Ports: uniqueSorted(item.Ports),
 			Critical: guard.Critical, Stateful: guard.Stateful, Managed: guard.Enabled,
-		}
-		byID[id] = len(services)
-		services = append(services, service)
+		})
+		byID[id] = len(services) - 1
 	}
 
-	links := make([]CatalogLink, 0)
-	seen := map[string]bool{}
-	addLink := func(source, target, kind, label string) {
-		if source == "" || target == "" || source == target || len(links) >= catalogMaxLinks {
-			return
-		}
-		key := source + "\x00" + target + "\x00" + kind + "\x00" + label
-		reverse := target + "\x00" + source + "\x00" + kind + "\x00" + label
-		if seen[key] || seen[reverse] {
-			return
-		}
-		seen[key] = true
-		links = append(links, CatalogLink{Source: source, Target: target, Kind: kind, Label: label})
-	}
-
-	// Stack membership: every service of the same stack depends on the stack.
-	stackGroups := map[string][]string{}
+	byNodeName := map[string]map[string]string{}
+	byNodeService := map[string]map[string]string{}
+	byStackService := map[string]map[string]string{}
+	byGlobalName := map[string][]string{}
+	byGlobalService := map[string][]string{}
 	for _, service := range services {
-		if service.Stack != "" {
+		if byNodeName[service.Node] == nil {
+			byNodeName[service.Node] = map[string]string{}
+			byNodeService[service.Node] = map[string]string{}
+		}
+		byNodeName[service.Node][strings.ToLower(service.Name)] = service.ID
+		if service.Service != "" {
+			byNodeService[service.Node][strings.ToLower(service.Service)] = service.ID
+		}
+		if service.Stack != "" && service.Service != "" {
 			key := service.Node + "\x00" + service.Stack
-			stackGroups[key] = append(stackGroups[key], service.ID)
+			if byStackService[key] == nil {
+				byStackService[key] = map[string]string{}
+			}
+			byStackService[key][strings.ToLower(service.Service)] = service.ID
+		}
+		byGlobalName[strings.ToLower(service.Name)] = append(byGlobalName[strings.ToLower(service.Name)], service.ID)
+		if service.Service != "" {
+			byGlobalService[strings.ToLower(service.Service)] = append(byGlobalService[strings.ToLower(service.Service)], service.ID)
 		}
 	}
-	for _, ids := range stackGroups {
-		for i := 0; i < len(ids); i++ {
-			for j := i + 1; j < len(ids); j++ {
-				addLink(ids[i], ids[j], "stack", "")
+
+	resolve := func(sourceID, raw string, allowGlobal bool) string {
+		token := strings.ToLower(strings.TrimSpace(raw))
+		if token == "" {
+			return ""
+		}
+		if idx, ok := byID[raw]; ok && services[idx].ID != sourceID {
+			return services[idx].ID
+		}
+		source := services[byID[sourceID]]
+		if id := byNodeName[source.Node][token]; id != "" && id != sourceID {
+			return id
+		}
+		if id := byNodeService[source.Node][token]; id != "" && id != sourceID {
+			return id
+		}
+		// FQDN hint: try the first label (postgres.local -> postgres).
+		if first, _, ok := strings.Cut(token, "."); ok {
+			if id := byNodeService[source.Node][first]; id != "" && id != sourceID {
+				return id
+			}
+			if id := byNodeName[source.Node][first]; id != "" && id != sourceID {
+				return id
 			}
 		}
+		if allowGlobal {
+			if ids := byGlobalName[token]; len(ids) == 1 && ids[0] != sourceID {
+				return ids[0]
+			}
+			if ids := byGlobalService[token]; len(ids) == 1 && ids[0] != sourceID {
+				return ids[0]
+			}
+		}
+		return ""
 	}
 
-	// Shared user-defined networks. Group by node: a network name is local to
-	// one Docker engine unless Swarm is used.
-	type networkKey struct{ node, network string }
-	networkGroups := map[networkKey][]string{}
+	candidates := map[string]map[string]dependencyCandidate{}
+	add := func(source, target, origin, note string, id int64) {
+		if source == "" || target == "" || source == target {
+			return
+		}
+		if candidates[source] == nil {
+			candidates[source] = map[string]dependencyCandidate{}
+		}
+		priority := originPriority(origin)
+		current, exists := candidates[source][target]
+		if exists && current.Priority >= priority {
+			return
+		}
+		candidates[source][target] = dependencyCandidate{
+			ID: id, Origin: origin, Confidence: confidenceFor(origin), Note: note, Priority: priority,
+		}
+	}
+
+	// 1. Explicit labels: guard.depends_on=postgres,redis
 	for _, service := range services {
-		for _, network := range service.Networks {
-			switch strings.ToLower(network) {
-			case "bridge", "host", "none", "default":
+		for _, token := range serviceDependsOn(containers, service) {
+			target := resolve(service.ID, token, true)
+			if target == "" {
+				warnings = append(warnings, fmt.Sprintf("%s: dépendance déclarée introuvable %q", service.ID, token))
 				continue
 			}
-			key := networkKey{node: service.Node, network: network}
-			networkGroups[key] = append(networkGroups[key], service.ID)
+			add(service.ID, target, "label", "", 0)
 		}
 	}
-	for key, ids := range networkGroups {
-		if len(ids) < 2 || len(ids) > 40 {
-			continue // a 40+ service network is not a useful dependency graph
-		}
-		for i := 0; i < len(ids); i++ {
-			for j := i + 1; j < len(ids); j++ {
-				addLink(ids[i], ids[j], "network", key.network)
+
+	// 2. Environment endpoints (DATABASE_URL, REDIS_HOST, ...).
+	for _, service := range services {
+		for _, host := range serviceEnvHosts(containers, service) {
+			if target := resolve(service.ID, host, false); target != "" {
+				add(service.ID, target, "env", host, 0)
 			}
 		}
 	}
 
-	// NPM upstreams: attach public URLs and a proxy dependency.
-	proxyService := ""
+	// 3. Compose depends_on/links/network_mode from stored definitions.
+	for _, rule := range composeRules {
+		sourceID := ""
+		for _, service := range services {
+			if service.Node != rule.Node || service.Stack != rule.Stack {
+				continue
+			}
+			if strings.EqualFold(service.Service, rule.Service) || strings.EqualFold(service.Name, rule.Service) {
+				sourceID = service.ID
+				break
+			}
+		}
+		if sourceID == "" {
+			continue
+		}
+		for _, targetToken := range rule.Targets {
+			targetID := ""
+			if byStackService[rule.Node+"\x00"+rule.Stack] != nil {
+				targetID = byStackService[rule.Node+"\x00"+rule.Stack][strings.ToLower(targetToken)]
+			}
+			if targetID == "" {
+				targetID = resolve(sourceID, targetToken, false)
+			}
+			if targetID != "" {
+				add(sourceID, targetID, "compose", "", 0)
+			}
+		}
+	}
+
+	// 4. NPM ingress: a published service depends on NPM for its public URL.
+	npmID := ""
 	for _, service := range services {
 		lower := strings.ToLower(service.Name)
 		if strings.Contains(lower, "nginx-proxy-manager") || lower == "npm" {
-			proxyService = service.ID
+			npmID = service.ID
 			break
 		}
 	}
@@ -354,31 +573,21 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, warning
 		}
 		targetID := ""
 		proxyNode := ""
-		if idx, ok := byID[proxyService]; ok {
+		if idx, ok := byID[npmID]; ok {
 			proxyNode = services[idx].Node
 		}
-		// Prefer a container on the proxy node: NPM can only resolve names on
-		// its own Docker network.
 		for _, service := range services {
 			if proxyNode != "" && service.Node != proxyNode {
 				continue
 			}
-			if strings.EqualFold(service.Name, proxy.ForwardHost) {
+			if strings.EqualFold(service.Name, proxy.ForwardHost) || strings.EqualFold(service.Service, proxy.ForwardHost) {
 				targetID = service.ID
 				break
 			}
 		}
 		if targetID == "" {
 			for _, service := range services {
-				if strings.EqualFold(service.Name, proxy.ForwardHost) {
-					targetID = service.ID
-					break
-				}
-			}
-		}
-		if targetID == "" {
-			for _, service := range services {
-				if service.Stack != "" && strings.EqualFold(service.Stack, proxy.ForwardHost) {
+				if strings.EqualFold(service.Name, proxy.ForwardHost) || strings.EqualFold(service.Service, proxy.ForwardHost) {
 					targetID = service.ID
 					break
 				}
@@ -396,12 +605,34 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, warning
 			if domain == "" {
 				continue
 			}
-			url := scheme + "://" + domain
 			idx := byID[targetID]
-			services[idx].URLs = uniqueSorted(append(services[idx].URLs, url))
-			if proxyService != "" {
-				addLink(proxyService, targetID, "proxy", domain)
+			services[idx].URLs = uniqueSorted(append(services[idx].URLs, scheme+"://"+domain))
+			if npmID != "" {
+				add(targetID, npmID, "ingress", domain, 0)
 			}
+		}
+	}
+
+	// 5. Manual dependencies (highest priority, persisted).
+	for _, dependency := range manual {
+		if _, ok := byID[dependency.Source]; !ok {
+			warnings = append(warnings, fmt.Sprintf("dépendance manuelle %s → %s : source absente", dependency.Source, dependency.Target))
+			continue
+		}
+		if _, ok := byID[dependency.Target]; !ok {
+			warnings = append(warnings, fmt.Sprintf("dépendance manuelle %s → %s : cible absente", dependency.Source, dependency.Target))
+			continue
+		}
+		add(dependency.Source, dependency.Target, "manual", dependency.Note, dependency.ID)
+	}
+
+	dependencies := make([]CatalogDependency, 0)
+	for source, targets := range candidates {
+		for target, candidate := range targets {
+			dependencies = append(dependencies, CatalogDependency{
+				ID: candidate.ID, Source: source, Target: target,
+				Origin: candidate.Origin, Confidence: candidate.Confidence, Note: candidate.Note,
+			})
 		}
 	}
 
@@ -414,22 +645,40 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, warning
 		}
 		return services[i].Name < services[j].Name
 	})
-	sort.Slice(links, func(i, j int) bool {
-		if links[i].Kind != links[j].Kind {
-			return links[i].Kind < links[j].Kind
+	sort.Slice(dependencies, func(i, j int) bool {
+		if dependencies[i].Source != dependencies[j].Source {
+			return dependencies[i].Source < dependencies[j].Source
 		}
-		if links[i].Source != links[j].Source {
-			return links[i].Source < links[j].Source
-		}
-		return links[i].Target < links[j].Target
+		return dependencies[i].Target < dependencies[j].Target
 	})
 
 	return CatalogResponse{
-		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
-		Services:    services,
-		Links:       links,
-		Warnings:    warnings,
+		GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
+		Services:     services,
+		Dependencies: dependencies,
+		Warnings:     warnings,
 	}
+}
+
+// serviceDependsOn returns the guard.depends_on tokens captured during collect.
+// containers and services are parallel-by-ID, so the container matching the
+// service ID is looked up by node/name.
+func serviceDependsOn(containers []catalogContainer, service CatalogService) []string {
+	for _, item := range containers {
+		if item.Node == service.Node && item.Name == service.Name {
+			return item.Guard.DependsOn
+		}
+	}
+	return nil
+}
+
+func serviceEnvHosts(containers []catalogContainer, service CatalogService) []string {
+	for _, item := range containers {
+		if item.Node == service.Node && item.Name == service.Name {
+			return item.EnvHosts
+		}
+	}
+	return nil
 }
 
 func registerCatalogRoutes(mux *http.ServeMux, docker *client.Client, hub *agenthub.Hub, db *store.Store, critical *criticalSettings, localNode string) {
@@ -442,5 +691,47 @@ func registerCatalogRoutes(mux *http.ServeMux, docker *client.Client, hub *agent
 			log.Printf("catalog: %d warning(s), first=%q", len(snapshot.Warnings), snapshot.Warnings[0])
 		}
 		writeJSON(w, http.StatusOK, snapshot)
+	})
+
+	mux.HandleFunc("POST /api/catalog/dependencies", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Source string `json:"source"`
+			Target string `json:"target"`
+			Note   string `json:"note"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		if len(req.Source) > 256 || len(req.Target) > 256 || len(req.Note) > 512 {
+			http.Error(w, "dependency fields are too long", http.StatusBadRequest)
+			return
+		}
+		dependency, err := db.AddServiceDependency(req.Source, req.Target, req.Note)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		collector.Invalidate()
+		writeJSON(w, http.StatusCreated, dependency)
+	})
+
+	mux.HandleFunc("DELETE /api/catalog/dependencies/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid dependency id", http.StatusBadRequest)
+			return
+		}
+		removed, err := db.DeleteServiceDependency(id)
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+		if !removed {
+			http.Error(w, "dependency not found", http.StatusNotFound)
+			return
+		}
+		collector.Invalidate()
+		w.WriteHeader(http.StatusNoContent)
 	})
 }

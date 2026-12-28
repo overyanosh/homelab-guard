@@ -1,77 +1,123 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
+	"github.com/overyanosh/homelab-guard/backend/internal/store"
 )
 
-func TestBuildCatalogServicesAndLinks(t *testing.T) {
+func catalogServiceByID(t *testing.T, response CatalogResponse, id string) CatalogService {
+	t.Helper()
+	for _, service := range response.Services {
+		if service.ID == id {
+			return service
+		}
+	}
+	t.Fatalf("service %s not found in %+v", id, response.Services)
+	return CatalogService{}
+}
+
+func catalogDependency(t *testing.T, response CatalogResponse, source, target string) CatalogDependency {
+	t.Helper()
+	for _, dependency := range response.Dependencies {
+		if dependency.Source == source && dependency.Target == target {
+			return dependency
+		}
+	}
+	t.Fatalf("dependency %s -> %s not found in %+v", source, target, response.Dependencies)
+	return CatalogDependency{}
+}
+
+func TestCatalogSemanticDependencies(t *testing.T) {
 	containers := []catalogContainer{
-		{Node: "NAS", Name: "npm", Image: "nginx-proxy-manager", State: "running", Networks: []string{"proxy"}, Guard: labels.GuardConfig{Group: "edge", Enabled: true}},
-		{Node: "NAS", Name: "sonarr", Image: "sonarr:latest", State: "running", Stack: "media", Networks: []string{"proxy", "media"}, Guard: labels.GuardConfig{Group: "media", Enabled: true, Stateful: true}},
-		{Node: "NAS", Name: "radarr", Image: "radarr:latest", State: "running", Stack: "media", Networks: []string{"media"}, Guard: labels.GuardConfig{Group: "media"}},
-		{Node: "Dockerbay", Name: "sonarr", Image: "sonarr:latest", State: "exited", Networks: []string{"proxy"}, Guard: labels.GuardConfig{Group: "media"}},
-		{Node: "NAS", Name: "bridge-only", Image: "x", State: "running", Networks: []string{"bridge"}},
+		{Node: "NAS", Name: "npm", Service: "npm", Image: "nginx-proxy-manager", State: "running", Networks: []string{"proxy"}, Guard: labels.GuardConfig{Group: "edge"}},
+		{Node: "NAS", Name: "nextcloud", Service: "app", Image: "nextcloud", State: "running", Stack: "cloud",
+			Networks: []string{"proxy", "cloud"}, EnvHosts: []string{"redis", "missing-host"},
+			Guard: labels.GuardConfig{Group: "cloud", DependsOn: []string{"postgres", "unknown"}}},
+		{Node: "NAS", Name: "postgres", Service: "db", Image: "postgres:16", State: "running", Stack: "cloud", Networks: []string{"cloud"}},
+		{Node: "NAS", Name: "redis", Service: "cache", Image: "redis:7", State: "running", Stack: "cloud", Networks: []string{"cloud"}},
+		{Node: "NAS", Name: "web", Service: "web", Image: "web", State: "running", Stack: "front", Networks: []string{"proxy"}},
+		{Node: "NAS", Name: "api", Service: "api", Image: "api", State: "running", Stack: "front", Networks: []string{"front"}},
 	}
 	proxies := []catalogProxy{
-		{Domains: []string{"sonarr.example.com"}, Scheme: "https", ForwardHost: "sonarr", ForwardPort: 8989, Enabled: true},
-		{Domains: []string{"disabled.example.com"}, ForwardHost: "radarr", Enabled: false},
+		{Domains: []string{"cloud.example.com"}, Scheme: "https", ForwardHost: "nextcloud", Enabled: true},
+		{Domains: []string{"disabled.example.com"}, ForwardHost: "web", Enabled: false},
+	}
+	composeRules := []composeRule{
+		{Node: "NAS", Stack: "front", Service: "web", Targets: []string{"api"}},
+	}
+	manual := []store.ServiceDependency{
+		{ID: 42, Source: "NAS/web", Target: "NAS/postgres", Note: "shared auth database"},
 	}
 
-	got := buildCatalog(containers, proxies, nil)
-	if len(got.Services) != 5 {
-		t.Fatalf("services = %d, want 5", len(got.Services))
+	response := buildCatalog(containers, proxies, composeRules, manual, nil)
+
+	// Networks are connectivity, never dependencies: npm and web share "proxy"
+	// but there must be no edge between them.
+	for _, dependency := range response.Dependencies {
+		if dependency.Source == "NAS/npm" || dependency.Target == "NAS/npm" {
+			if dependency.Origin != "ingress" {
+				t.Fatalf("proxy network must not create a dependency: %+v", dependency)
+			}
+		}
 	}
-	byID := map[string]CatalogService{}
-	for _, service := range got.Services {
-		byID[service.ID] = service
+
+	if dependency := catalogDependency(t, response, "NAS/nextcloud", "NAS/postgres"); dependency.Origin != "label" || dependency.Confidence != "high" {
+		t.Fatalf("label dependency = %+v", dependency)
 	}
-	// NPM resolves names on its own node, so the NAS sonarr gets the URL even
-	// though Dockerbay also has a sonarr.
-	if urls := byID["NAS/sonarr"].URLs; len(urls) != 1 || urls[0] != "https://sonarr.example.com" {
-		t.Fatalf("NAS sonarr URLs = %+v", urls)
+	if dependency := catalogDependency(t, response, "NAS/nextcloud", "NAS/redis"); dependency.Origin != "env" || dependency.Confidence != "medium" {
+		t.Fatalf("env dependency = %+v", dependency)
 	}
-	if urls := byID["Dockerbay/sonarr"].URLs; len(urls) != 0 {
-		t.Fatalf("Dockerbay sonarr must not inherit the NPM URL: %+v", urls)
+	if dependency := catalogDependency(t, response, "NAS/nextcloud", "NAS/npm"); dependency.Origin != "ingress" || dependency.Note != "cloud.example.com" {
+		t.Fatalf("ingress dependency = %+v", dependency)
 	}
-	if urls := byID["NAS/radarr"].URLs; len(urls) != 0 {
+	if dependency := catalogDependency(t, response, "NAS/web", "NAS/api"); dependency.Origin != "compose" {
+		t.Fatalf("compose dependency = %+v", dependency)
+	}
+	if dependency := catalogDependency(t, response, "NAS/web", "NAS/postgres"); dependency.Origin != "manual" || dependency.ID != 42 {
+		t.Fatalf("manual dependency = %+v", dependency)
+	}
+
+	if urls := catalogServiceByID(t, response, "NAS/nextcloud").URLs; len(urls) != 1 || urls[0] != "https://cloud.example.com" {
+		t.Fatalf("nextcloud URLs = %+v", urls)
+	}
+	if urls := catalogServiceByID(t, response, "NAS/web").URLs; len(urls) != 0 {
 		t.Fatalf("disabled proxy must not add a URL: %+v", urls)
 	}
 
-	kinds := map[string]int{}
-	for _, link := range got.Links {
-		kinds[link.Kind]++
-	}
-	if kinds["stack"] != 1 { // sonarr ↔ radarr
-		t.Fatalf("stack links = %d, want 1 (%+v)", kinds["stack"], got.Links)
-	}
-	if kinds["network"] != 2 { // npm ↔ sonarr on proxy, sonarr ↔ radarr on media
-		t.Fatalf("network links = %d, want 2 (%+v)", kinds["network"], got.Links)
-	}
-	if kinds["proxy"] != 1 { // npm → sonarr
-		t.Fatalf("proxy links = %d, want 1 (%+v)", kinds["proxy"], got.Links)
-	}
-}
-
-func TestBuildCatalogNetworkScopedToNode(t *testing.T) {
-	got := buildCatalog([]catalogContainer{
-		{Node: "NAS", Name: "a", Networks: []string{"shared"}},
-		{Node: "Dockerbay", Name: "b", Networks: []string{"shared"}},
-	}, nil, nil)
-	for _, link := range got.Links {
-		if link.Kind == "network" {
-			t.Fatalf("cross-node network link must not be inferred: %+v", link)
+	// The explicit unknown dependency is reported, env noise is not.
+	foundWarning := false
+	for _, warning := range response.Warnings {
+		if strings.Contains(warning, `"unknown"`) {
+			foundWarning = true
 		}
 	}
+	if !foundWarning {
+		t.Fatalf("missing unresolved label warning: %+v", response.Warnings)
+	}
 }
 
-func TestBuildCatalogDeduplicatesNamesPerNode(t *testing.T) {
-	got := buildCatalog([]catalogContainer{
-		{Node: "NAS", Name: "svc", Image: "one"},
-		{Node: "NAS", Name: "svc", Image: "two"},
-	}, nil, nil)
-	if len(got.Services) != 1 || got.Services[0].Image != "one" {
-		t.Fatalf("services = %+v", got.Services)
+func TestCatalogDoesNotCrossNodesForEnvHints(t *testing.T) {
+	response := buildCatalog([]catalogContainer{
+		{Node: "NAS", Name: "app", EnvHosts: []string{"postgres"}},
+		{Node: "Dockerbay", Name: "postgres"},
+	}, nil, nil, nil, nil)
+	if len(response.Dependencies) != 0 {
+		t.Fatalf("cross-node env hint must not create a dependency: %+v", response.Dependencies)
+	}
+}
+
+func TestCatalogManualOverridesEnv(t *testing.T) {
+	response := buildCatalog([]catalogContainer{
+		{Node: "NAS", Name: "app", EnvHosts: []string{"db"}},
+		{Node: "NAS", Name: "db"},
+	}, nil, nil, []store.ServiceDependency{
+		{ID: 7, Source: "NAS/app", Target: "NAS/db", Note: "manual"},
+	}, nil)
+	dependency := catalogDependency(t, response, "NAS/app", "NAS/db")
+	if dependency.Origin != "manual" || dependency.ID != 7 {
+		t.Fatalf("manual must override env: %+v", dependency)
 	}
 }

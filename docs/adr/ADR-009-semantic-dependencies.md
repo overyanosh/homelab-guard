@@ -1,0 +1,89 @@
+# ADR-009 — Dépendances sémantiques dirigées
+
+| Rubrique | Contenu |
+|---|---|
+| **Statut** | Accepté |
+| **Date** | 2026-12-29 |
+
+## Contexte
+
+L’ADR-007 inférait les liens du catalogue à partir des stacks, des réseaux
+Docker et des upstreams NPM. En pratique, le réseau `proxy` partagé par NPM et
+la plupart des services transforme le graphe en clique : *tout* devient
+dépendant de *tout*, ce qui est faux. L’appartenance à une même stack Compose ne
+prouve pas non plus une dépendance applicative.
+
+Un graphe exploitable doit répondre à : « si X tombe, quoi casse ? », « que
+faut-il redémarrer avant X ? », « quel risque avant de mettre X à jour ? ».
+
+## Décision
+
+Remplacer les liens non dirigés (stack/réseau) par des dépendances **dirigées et
+qualifiées** :
+
+- une arête `source → target` signifie **source dépend de target** ;
+- chaque arête porte une **origine** et une **confiance** :
+
+| Origine | Confiance | Source |
+|---|---|---|
+| `manual` | haute | déclaration dans l’interface, persistée en base |
+| `label` | haute | `guard.depends_on=postgres,redis` |
+| `compose` | haute | `depends_on`, `links`, `network_mode: service:…` des composes stockés |
+| `ingress` | haute | service publié → NPM (disponibilité externe) |
+| `env` | moyenne | hôtes extraits de `DATABASE_URL`, `REDIS_HOST`, `*_URL`, etc. |
+
+Règles :
+
+1. les **réseaux Docker ne créent jamais** de dépendance ;
+2. l’appartenance à une stack est un regroupement, pas une arête ;
+3. les indices d’environnement sont résolus **sur le même nœud** uniquement ;
+4. une déclaration manuelle ou un label prime sur une inférence ;
+5. la priorité est `manual > label > compose > ingress > env` ;
+6. les dépendances manuelles sont stockées (`service_dependencies`) et
+   modifiables via l’API/UI ; les inférences sont recalculées à chaque snapshot ;
+7. l’interface expose le graphe orienté, les dépendances directes/transitives,
+   les services impactés par une panne, l’ordre de redémarrage et les cycles.
+
+Les agents exposent deux champs supplémentaires dans `list_containers` :
+`service` (label Compose/Guard) et `env_hosts` (hôtes extraits, jamais les
+valeurs d’environnement).
+
+## Alternatives
+
+| Alternative | Pourquoi elle n’a pas été retenue |
+|---|---|
+| **Conserver les liens réseau** | Faux positifs massifs via `proxy` ; inutilisable pour l’impact et l’ordre de redémarrage. |
+| **Observation des flux** (eBPF, conntrack) | Donnerait des dépendances réelles, mais nécessite des privilèges, un agent noyau et une gestion de volumes importante. À étudier plus tard. |
+| **Inférence IA** | Utile en complément, mais non déterministe et non auditable comme source principale. |
+| **Déclaration uniquement** | Trop de travail pour l’opérateur ; labels, Compose et environnement couvrent déjà beaucoup de cas. |
+| **Service discovery externe** | Nouvelle dépendance, contraire au mono-conteneur. |
+
+## Conséquences positives
+
+- Graphe précis et explicable : chaque arête a une origine et une confiance.
+- Le réseau `proxy` ne pollue plus les dépendances.
+- Impact de panne, dépendances transitives, ordre de redémarrage et cycles
+  deviennent calculables.
+- Les erreurs d’inférence sont corrigeables manuellement, sans redéploiement.
+- Les agents n’exposent pas les valeurs d’environnement, seulement les hôtes.
+
+## Conséquences négatives
+
+- Une dépendance non déclarée et absente de l’environnement/Compose reste
+  invisible ; l’opérateur doit ajouter un label ou une arête manuelle.
+- Les heuristiques d’environnement peuvent produire des faux positifs
+  (confiance moyenne, corrigeables).
+- Les dépendances inter-nœuds ne sont pas inférées depuis l’environnement
+  (résolution limitée au même nœud).
+- Les composes déployés hors Guard ne sont pas tous disponibles : seuls les
+  composes stockés sont analysés.
+- Un cycle de dépendances est signalé mais n’est pas corrigé automatiquement.
+
+## Références
+
+- [`ADR-007`](ADR-007-service-catalog.md) — catalogue de services (agrégation).
+- [`CATALOG.md`](../CATALOG.md) — API, origines et interface.
+- [`LABELS.md`](../LABELS.md) — `guard.depends_on`.
+- [`AGENT-PROTOCOL.md`](../AGENT-PROTOCOL.md) — champs `service` et `env_hosts`.
+- Code : `backend/internal/deps`, `backend/cmd/server/catalog.go`,
+  `frontend/src/components/CatalogPanel.tsx`.

@@ -5,6 +5,7 @@
 | `guard.enable` | `true` \| `false` | `false` | Active la prise en charge par Homelab Guard. |
 | `guard.critical` | `true` \| `false` | `false` | Service critique : confirmation explicite obligatoire avant toute action destructive, jamais de mise à jour automatique. |
 | `guard.group` | Chaîne | `default` | Regroupe les services dans l'interface. |
+| `guard.depends_on` | Liste séparée par virgules | — | Dépendances déclarées, par nom de conteneur ou de service Compose (ex. `postgres,redis`). Priorité haute dans le graphe. |
 | `guard.update.mode` | `manual` \| `notify` \| `auto` | `notify` | Politique de mise à jour. |
 | `guard.update.schedule` | Cron (5 champs) | `* * * * *` | Restriction horaire supplémentaire, appliquée dans le créneau global. |
 | `guard.update.stateful` | `true` \| `false` | détection auto | Service avec état (base de données, courtier). Exclu des mises à jour automatiques par défaut et arrêté plus doucement. |
