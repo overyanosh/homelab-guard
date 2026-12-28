@@ -2,6 +2,22 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.10.2 (2026-12-28) — Événements des agents et déploiements
+
+- ADR-006 : trame `event` non sollicitée sur le WebSocket agent, compatible
+  avec les anciens pairs.
+- Les agents remontent les événements Docker filtrés (`create`, `start`, `die`,
+  `stop`, `kill`, `destroy`, `pause`, `unpause`, `oom`, `update`, `rename`,
+  `health_status`) ; file bornée côté serveur et nœud local ignoré (doublons).
+- Journalisation des résultats `compose.apply` et `stack.deploy` (local et
+  distant) avec logs et diagnostic en cas d’échec.
+- Console IA : `list_update_events` couvre aussi les déploiements Compose/stack.
+- UI Historique : nouveaux types Compose/stack.
+- Tests : mapping, filtres `Kinds`, résultats Compose/stack, filtre d’actions
+  agent.
+- Limite : la livraison d’événements agent est au mieux (pas de rejeu après
+  déconnexion) ; les erreurs de validation avant déploiement restent en 400.
+
 ## Version 0.10.1 (2026-12-28) — Reprise des échecs de mise à jour par l’IA
 
 - Colonne `details` dans `events` (migration douce) : journaux du conteneur et

@@ -32,6 +32,7 @@ type Event struct {
 type EventFilter struct {
 	Node      string
 	Kind      string
+	Kinds     []string
 	Container string
 	Query     string
 	BeforeID  int64
@@ -85,6 +86,14 @@ func (s *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event, er
 	if filter.Kind != "" {
 		where = append(where, "kind = ?")
 		args = append(args, filter.Kind)
+	}
+	if len(filter.Kinds) > 0 {
+		placeholders := make([]string, len(filter.Kinds))
+		for i, kind := range filter.Kinds {
+			placeholders[i] = "?"
+			args = append(args, kind)
+		}
+		where = append(where, "kind IN ("+strings.Join(placeholders, ",")+")")
 	}
 	if filter.Container != "" {
 		where = append(where, "container = ?")

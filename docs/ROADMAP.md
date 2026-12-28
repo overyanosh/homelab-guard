@@ -9,7 +9,7 @@
 > Cette feuille de route applique la stratégie décrite dans
 > [`STRATEGY.md`](STRATEGY.md).
 >
-> Version de référence : **0.10.1** · Dernière mise à jour : **2026-12-28**
+> Version de référence : **0.10.2** · Dernière mise à jour : **2026-12-28**
 >
 > Légende : `[ ]` planifié · `[x]` livré
 
@@ -49,7 +49,7 @@
 - [ ] Catalogue de services.
 - [ ] Graphe de dépendances.
 - [ ] Supervision des nœuds.
-- [x] Historique des événements (noyau local ; événements Docker des agents distants en suivi).
+- [x] Historique des événements (moteur local, agents distants et déploiements Compose).
 - [ ] Système d'alertes.
 - [ ] Premières intégrations Prometheus.
 

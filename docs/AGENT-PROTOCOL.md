@@ -160,6 +160,31 @@ L’agent envoie un heartbeat toutes les 15 s (`agentproto.HeartbeatInterval`).
 Guard remplace l’état précédent à chaque heartbeat. Un silence de 60 s ferme le
 canal ; l’agent se reconnecte avec un délai de 5 s.
 
+### 5.1 `event` (agent → Guard)
+
+Trame non sollicitée qui remonte un événement Docker du nœud. Les actions
+utiles sont filtrées par l’agent ; les trames `exec_*`, réseau et images ne sont
+pas envoyées. Voir [`ADR-006`](adr/ADR-006-remote-agent-events.md).
+
+```json
+{
+  "type": "event",
+  "payload": {
+    "Type": "container",
+    "Action": "die",
+    "Actor": {
+      "ID": "abc123",
+      "Attributes": { "name": "/sonarr", "image": "lscr.io/linuxserver/sonarr:latest", "exitCode": "137" }
+    },
+    "timeNano": 1766841600000000000
+  }
+}
+```
+
+Le payload est le message `docker events` brut. Guard applique le même mapping
+que pour le moteur local et ignore les événements du nœud local pour éviter les
+doublons. Une trame perdue n’est pas rejouée : la livraison est au mieux.
+
 ## 6. Commandes
 
 ### 6.1 Requête

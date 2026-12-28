@@ -49,21 +49,86 @@ func truncateEventText(value string, max int) string {
 	return value[:max] + "\n… (tronqué)"
 }
 
-// updateEventDetails keeps the diagnostic material the AI console needs to
-// understand and fix a failed update. Logs are already visible through the
-// container logs endpoint, so this adds no new class of data.
+// diagnosticDetails keeps the material the AI console needs to understand and
+// fix a failed operation. Logs are already visible through the container logs
+// endpoint, so this adds no new class of data.
+func diagnosticDetails(logs, diagnosis string) string {
+	parts := make([]string, 0, 2)
+	if strings.TrimSpace(logs) != "" {
+		parts = append(parts, "logs:\n"+truncateEventText(logs, maxEventDetails/2))
+	}
+	if strings.TrimSpace(diagnosis) != "" {
+		parts = append(parts, "diagnostic IA:\n"+truncateEventText(diagnosis, maxEventDetails/2))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
 func updateEventDetails(result *updater.UpdateResult) string {
 	if result == nil {
 		return ""
 	}
-	parts := make([]string, 0, 2)
-	if strings.TrimSpace(result.Logs) != "" {
-		parts = append(parts, "logs:\n"+truncateEventText(result.Logs, maxEventDetails/2))
+	return diagnosticDetails(result.Logs, result.AIDiagnosis)
+}
+
+func addEvent(db *store.Store, event store.Event) {
+	if db == nil {
+		return
 	}
-	if strings.TrimSpace(result.AIDiagnosis) != "" {
-		parts = append(parts, "diagnostic IA:\n"+truncateEventText(result.AIDiagnosis, maxEventDetails/2))
+	if event.Status == "" {
+		event.Status = "error"
 	}
-	return strings.Join(parts, "\n\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := db.AddEvent(ctx, event); err != nil {
+		log.Printf("events: store %s event: %v", event.Kind, err)
+	}
+}
+
+// recordComposeOutcome journals the result of applying a container Compose
+// definition (local or remote). Validation failures before the call are not
+// recorded: the request never reached the engine.
+func recordComposeOutcome(db *store.Store, node, actor, source, containerRef string, result *updater.ApplyResult, err error) {
+	event := store.Event{
+		Node: node, Kind: eventComposeApply, Actor: actor, Source: source,
+		Container: containerRef,
+	}
+	if result != nil {
+		if strings.TrimSpace(result.ContainerName) != "" {
+			event.Container = result.ContainerName
+		}
+		event.Image = result.Image
+		event.Status = result.Status
+		event.Message = truncateEventText(result.Message, maxEventMessage)
+		event.Details = diagnosticDetails(result.Logs, result.AIDiagnosis)
+	}
+	if err != nil {
+		event.Status = "error"
+		event.Message = truncateEventText(err.Error(), maxEventMessage)
+	}
+	addEvent(db, event)
+}
+
+// recordStackOutcome journals one event per service of a stack deployment, plus
+// a stack-level error when the deployment itself failed.
+func recordStackOutcome(db *store.Store, node, actor, source, stack string, results []updater.StackServiceResult, err error) {
+	if err != nil {
+		addEvent(db, store.Event{
+			Node: node, Kind: eventStackDeploy, Actor: actor, Source: source,
+			Container: stack, Status: "error", Message: truncateEventText(err.Error(), maxEventMessage),
+		})
+	}
+	for _, result := range results {
+		container := strings.TrimSpace(result.ContainerName)
+		if container == "" {
+			container = strings.TrimSpace(result.Service)
+		}
+		addEvent(db, store.Event{
+			Node: node, Kind: eventStackDeploy, Actor: actor, Source: source,
+			Container: container, Status: result.Status,
+			Message: truncateEventText(result.Message, maxEventMessage),
+			Details: diagnosticDetails(result.Logs, ""),
+		})
+	}
 }
 
 // recordUpdateOutcome writes one container.update event for a manual, fleet or
@@ -140,4 +205,38 @@ func runContainerUpgrade(ctx context.Context, engine *updater.Engine, hub *agent
 		return nil, fmt.Errorf("invalid agent upgrade response: %w", err)
 	}
 	return &result, nil
+}
+
+// recordRemoteComposeResult parses an agent Compose response and journals it.
+func recordRemoteComposeResult(db *store.Store, node, actor, source, containerRef string, raw []byte, err error) {
+	if err != nil {
+		recordComposeOutcome(db, node, actor, source, containerRef, nil, err)
+		return
+	}
+	var result updater.ApplyResult
+	if unmarshalErr := json.Unmarshal(raw, &result); unmarshalErr != nil {
+		recordComposeOutcome(db, node, actor, source, containerRef, nil,
+			fmt.Errorf("invalid agent compose response: %w", unmarshalErr))
+		return
+	}
+	recordComposeOutcome(db, node, actor, source, containerRef, &result, nil)
+}
+
+// recordRemoteStackResult parses an agent stack deployment response and journals
+// one event per service, or a stack-level error.
+func recordRemoteStackResult(db *store.Store, node, actor, source, stack string, raw []byte, err error) {
+	if err != nil {
+		recordStackOutcome(db, node, actor, source, stack, nil, err)
+		return
+	}
+	var payload struct {
+		Stack    string                       `json:"stack"`
+		Services []updater.StackServiceResult `json:"services"`
+	}
+	if unmarshalErr := json.Unmarshal(raw, &payload); unmarshalErr != nil {
+		recordStackOutcome(db, node, actor, source, stack, nil,
+			fmt.Errorf("invalid agent stack response: %w", unmarshalErr))
+		return
+	}
+	recordStackOutcome(db, node, actor, source, stack, payload.Services, nil)
 }

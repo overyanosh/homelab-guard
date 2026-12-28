@@ -174,6 +174,12 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		}
 		cid := r.PathValue("cid")
 		confirmCritical := criticalConfirmed(r)
+		actor := requestActor(authProvider, r)
+		nodeName := nodeNameFor(dbStore, nodeID, "")
+		containerRef := strings.TrimSpace(req.Service)
+		if containerRef == "" {
+			containerRef = cid
+		}
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
 			raw, err := hub.SendCommand(nodeID, "compose_apply", map[string]any{
 				"container_id":     cid,
@@ -183,15 +189,18 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				"confirm_critical": confirmCritical,
 			}, 5*time.Minute)
 			if err != nil {
+				recordRemoteComposeResult(dbStore, nodeName, actor, "api", containerRef, nil, err)
 				return nil, err
 			}
 			if msg := commandError(raw); msg != "" {
+				recordRemoteComposeResult(dbStore, nodeName, actor, "api", containerRef, nil, fmt.Errorf("%s", msg))
 				return nil, fmt.Errorf("%s", msg)
 			}
 			if req.Service != "" {
 				_ = dbStore.SaveCompose(key(nodeID, req.Service), req.YAML)
 				_ = dbStore.SaveComposeEnv(key(nodeID, req.Service), req.Env)
 			}
+			recordRemoteComposeResult(dbStore, nodeName, actor, "api", containerRef, raw, nil)
 			return rawJSON(raw), nil
 		})
 	})
@@ -221,6 +230,8 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			http.Error(w, "la création simple n'accepte qu'un seul service — utilisez « Stacks »", http.StatusBadRequest)
 			return
 		}
+		actor := requestActor(authProvider, r)
+		nodeName := nodeNameFor(dbStore, nodeID, "")
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
 			raw, err := hub.SendCommand(nodeID, "container_create", map[string]any{
 				"name":    req.Name,
@@ -229,9 +240,11 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				"env":     req.Env,
 			}, 5*time.Minute)
 			if err != nil {
+				recordRemoteComposeResult(dbStore, nodeName, actor, "api", req.Name, nil, err)
 				return nil, err
 			}
 			if msg := commandError(raw); msg != "" {
+				recordRemoteComposeResult(dbStore, nodeName, actor, "api", req.Name, nil, fmt.Errorf("%s", msg))
 				return nil, fmt.Errorf("%s", msg)
 			}
 			var res struct {
@@ -242,6 +255,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				_ = dbStore.SaveCompose(key(nodeID, res.ContainerName), req.YAML)
 				_ = dbStore.SaveComposeEnv(key(nodeID, res.ContainerName), req.Env)
 			}
+			recordRemoteComposeResult(dbStore, nodeName, actor, "api", req.Name, raw, nil)
 			return rawJSON(raw), nil
 		})
 	})
@@ -294,6 +308,8 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			}
 		}
 		confirmCritical := criticalConfirmed(r)
+		actor := requestActor(authProvider, r)
+		nodeName := nodeNameFor(dbStore, nodeID, "")
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
 			raw, err := hub.SendCommand(nodeID, "stack_deploy", map[string]any{
 				"name":             req.Name,
@@ -302,13 +318,16 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 				"confirm_critical": confirmCritical,
 			}, 10*time.Minute)
 			if err != nil {
+				recordRemoteStackResult(dbStore, nodeName, actor, "api", req.Name, nil, err)
 				return nil, err
 			}
 			if msg := commandError(raw); msg != "" {
+				recordRemoteStackResult(dbStore, nodeName, actor, "api", req.Name, nil, fmt.Errorf("%s", msg))
 				return nil, fmt.Errorf("%s", msg)
 			}
 			_ = dbStore.SaveCompose(key(nodeID, "stack/"+req.Name), req.YAML)
 			_ = dbStore.SaveComposeEnv(key(nodeID, "stack/"+req.Name), req.Env)
+			recordRemoteStackResult(dbStore, nodeName, actor, "api", req.Name, raw, nil)
 			return rawJSON(raw), nil
 		})
 	})

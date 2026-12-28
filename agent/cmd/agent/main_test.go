@@ -198,3 +198,16 @@ func TestExecuteProxmoxProxyTimeout(t *testing.T) {
 		t.Fatalf("request timeout was not applied: %s", elapsed)
 	}
 }
+
+func TestJournalDockerAction(t *testing.T) {
+	for _, action := range []string{"create", "start", "die", "destroy", "oom", "health_status: healthy"} {
+		if !journalDockerAction(action) {
+			t.Fatalf("%q must be journaled", action)
+		}
+	}
+	for _, action := range []string{"exec_start: sh", "network_connect", "pull"} {
+		if journalDockerAction(action) {
+			t.Fatalf("%q must stay local", action)
+		}
+	}
+}

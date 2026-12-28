@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.10.1"
+const appVersion = "0.10.2"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -197,7 +197,6 @@ func main() {
 	registerAIRoutes(mux, dbStore, authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
-	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs)
 	registerConfigExportRoutes(mux, dockerCli, hub, dbStore, authProvider, criticalCfg)
 	registerNodeComposeRoutes(mux, hub, dbStore, authProvider, criticalCfg, jobs)
 
@@ -230,7 +229,9 @@ func main() {
 		log.Printf("✅ Local agent ready (ID: %d, Name: %s)", localAgentNode.ID, sanitizeLogValue(localAgentNode.Name))
 	}
 	startDockerEventWatcher(context.Background(), dockerCli, dbStore, localNodeName)
+	startAgentEventIngest(hub, dbStore, localAgentNode.ID)
 	runEventRetention(context.Background(), dbStore)
+	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs, localNodeName)
 	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub, updateEngine, jobs, criticalCfg, localNodeName), authProvider)
 
 	// --- Remote Agent Hub ---
@@ -826,8 +827,10 @@ func main() {
 			return
 		}
 
+		actor := requestActor(authProvider, r)
 		runLongOperation(w, r, jobs, http.StatusBadRequest, func(ctx context.Context) (any, error) {
 			result, err := updateEngine.CreateFromCompose(ctx, name, "", req.YAML, req.Env)
+			recordComposeOutcome(dbStore, localNodeName, actor, "api", name, result, err)
 			if err != nil {
 				return nil, err
 			}
@@ -885,8 +888,11 @@ func main() {
 			return
 		}
 
+		actor := requestActor(authProvider, r)
 		runLongOperation(w, r, jobs, http.StatusBadRequest, func(ctx context.Context) (any, error) {
-			return updateEngine.ApplyCompose(ctx, id, service, req.YAML, req.Env)
+			result, err := updateEngine.ApplyCompose(ctx, id, service, req.YAML, req.Env)
+			recordComposeOutcome(dbStore, localNodeName, actor, "api", service, result, err)
+			return result, err
 		})
 	})
 

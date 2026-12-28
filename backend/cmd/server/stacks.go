@@ -69,7 +69,7 @@ func serviceNameOfInspect(c dockerTypes.ContainerJSON) string {
 
 // registerStackRoutes wires stack management: deploy a multi-service compose,
 // list deployed stacks and tear them down.
-func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider, criticalCfg *criticalSettings, jobs *jobStore) {
+func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *store.Store, engine *updater.Engine, authProvider *oidc.Provider, criticalCfg *criticalSettings, jobs *jobStore, localNodeName string) {
 	mux.HandleFunc("GET /api/docker/stacks", func(w http.ResponseWriter, r *http.Request) {
 		stacks := map[string]*StackInfo{}
 
@@ -144,8 +144,10 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 			}
 		}
 
+		actor := requestActor(authProvider, r)
 		runLongOperation(w, r, jobs, http.StatusBadRequest, func(ctx context.Context) (any, error) {
 			results, err := engine.DeployStack(ctx, name, req.YAML, req.Env)
+			recordStackOutcome(dbStore, localNodeName, actor, "api", name, results, err)
 			if err != nil {
 				return nil, err
 			}

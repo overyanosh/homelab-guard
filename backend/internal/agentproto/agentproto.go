@@ -35,6 +35,9 @@ const (
 	TypeCommand    = "command"
 	TypeResponse   = "response"
 	TypeError      = "error"
+	// TypeEvent carries an unsolicited infrastructure event (Docker lifecycle)
+	// from an agent to the control plane. Older peers ignore unknown frames.
+	TypeEvent = "event"
 
 	TypeExecStart  = "exec_start"
 	TypeExecInput  = "exec_input"

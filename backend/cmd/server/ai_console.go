@@ -810,7 +810,7 @@ func (c *aiConsole) tools() []aiConsoleTool {
 		},
 		{
 			Name:        "list_update_events",
-			Description: "List recent container update events (failures by default) with status, error message, container logs and AI diagnosis. Use it before retrying a failed update.",
+			Description: "List recent container update and Compose deployment events (failures by default) with status, error message, logs and AI diagnosis. Use it before retrying a failed update.",
 			Parameters: aiObject(map[string]any{
 				"node":          map[string]any{"type": "string"},
 				"container":     map[string]any{"type": "string"},
@@ -888,7 +888,7 @@ func (c *aiConsole) listUpdateEvents(ctx context.Context, args map[string]any) (
 		node = c.localNode
 	}
 	eventsList, err := c.db.ListEvents(ctx, store.EventFilter{
-		Kind:      eventContainerUpdate,
+		Kinds:     []string{eventContainerUpdate, eventComposeApply, eventStackDeploy},
 		Node:      node,
 		Container: strings.TrimSpace(argString(args, "container")),
 		Limit:     limit,

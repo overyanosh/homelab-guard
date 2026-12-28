@@ -91,6 +91,16 @@ type Hub struct {
 	execNode map[string]int64
 	sshs     map[string]*sshStream
 	sshNode  map[string]int64
+
+	eventSink func(nodeID int64, nodeName string, payload json.RawMessage)
+}
+
+// SetEventSink registers the callback that receives unsolicited agent events
+// (Docker lifecycle). It is called from the read loop, so it must not block.
+func (h *Hub) SetEventSink(sink func(nodeID int64, nodeName string, payload json.RawMessage)) {
+	h.mu.Lock()
+	h.eventSink = sink
+	h.mu.Unlock()
 }
 
 func NewHub() *Hub {
@@ -193,6 +203,13 @@ func (h *Hub) Register(nodeID int64, name string, conn *websocket.Conn) {
 					sess.protocol = agentproto.Display(hb.Protocol)
 				}
 				h.mu.Unlock()
+			}
+		case agentproto.TypeEvent:
+			h.mu.RLock()
+			sink := h.eventSink
+			h.mu.RUnlock()
+			if sink != nil {
+				sink(nodeID, name, msg.Payload)
 			}
 		case agentproto.TypeResponse:
 			h.mu.RLock()

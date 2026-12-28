@@ -78,3 +78,24 @@ func TestAddEventRequiresKind(t *testing.T) {
 		t.Fatal("an event without kind must be rejected")
 	}
 }
+
+func TestEventKindsFilter(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	for _, event := range []Event{
+		{Node: "NAS", Kind: "container.update", Container: "a"},
+		{Node: "NAS", Kind: "compose.apply", Container: "b"},
+		{Node: "NAS", Kind: "stack.deploy", Container: "c"},
+	} {
+		if err := st.AddEvent(ctx, event); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+	}
+	list, err := st.ListEvents(ctx, EventFilter{Kinds: []string{"container.update", "stack.deploy"}})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("events = %d, want 2", len(list))
+	}
+}

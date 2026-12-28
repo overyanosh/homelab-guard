@@ -25,6 +25,7 @@ import (
 
 	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/events"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/gorilla/websocket"
@@ -41,7 +42,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.10.0"
+const agentVersion = "0.10.2"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.
@@ -546,6 +547,60 @@ func dockerErrorHint(err error) string {
 	return msg
 }
 
+// journalDockerAction keeps the event stream focused on lifecycle changes; exec
+// and network noise stays on the agent.
+func journalDockerAction(action string) bool {
+	switch action {
+	case "create", "start", "die", "stop", "kill", "destroy", "pause", "unpause", "oom", "update", "rename":
+		return true
+	}
+	return strings.HasPrefix(action, "health_status")
+}
+
+// streamDockerEvents forwards the local Docker lifecycle to the control plane
+// as unsolicited "event" frames. Reconnects with a short backoff when the
+// daemon restarts; a write failure ends the session (the read loop reconnects).
+func streamDockerEvents(ctx context.Context, cli *client.Client, writeJSON func(any) error) {
+	if cli == nil {
+		return
+	}
+	for ctx.Err() == nil {
+		msgs, errs := cli.Events(ctx, events.ListOptions{})
+	streamLoop:
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case err, ok := <-errs:
+				if ok && err != nil {
+					log.Printf("Docker events stream: %v", err)
+				}
+				break streamLoop
+			case msg, ok := <-msgs:
+				if !ok {
+					break streamLoop
+				}
+				if !journalDockerAction(string(msg.Action)) {
+					continue
+				}
+				raw, err := json.Marshal(msg)
+				if err != nil {
+					continue
+				}
+				if err := writeJSON(agentproto.Envelope{Type: agentproto.TypeEvent, Payload: raw}); err != nil {
+					log.Printf("Docker events forward failed: %v", err)
+					return
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
 // normalizeServerURL accepts http(s)://, ws(s):// or a bare host and returns a
 // websocket base URL. The UI generates http(s) URLs, so this keeps both forms
 // working instead of failing with "malformed ws or wss URL".
@@ -605,6 +660,9 @@ func runSession(ctx context.Context, dialer websocket.Dialer, serverURL, token s
 	})
 	if err := writeJSON(agentproto.Envelope{Type: agentproto.TypeHello, Payload: helloPayload}); err != nil {
 		return fmt.Errorf("send hello: %w", err)
+	}
+	if dockerAvailable && dockerCli != nil {
+		go streamDockerEvents(sessionCtx, dockerCli, writeJSON)
 	}
 
 	execSessions := make(map[string]*agentExecSession)

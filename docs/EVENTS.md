@@ -8,13 +8,14 @@ base aux alertes de la Phase 2. Décision : [`ADR-005`](adr/ADR-005-event-histor
 
 | Source | Types | Contenu |
 |---|---|---|
-| Docker local (`docker events`) | `container.create`, `start`, `stop`, `die`, `destroy`, `pause`, `unpause`, `oom`, `health`, `update`, `rename` | nœud, conteneur, image, code de sortie ou santé |
+| Docker local et agents (`docker events`) | `container.create`, `start`, `stop`, `die`, `destroy`, `pause`, `unpause`, `oom`, `health`, `update`, `rename` | nœud, conteneur, image, code de sortie ou santé |
+| Compose | `compose.apply`, `stack.deploy` | conteneur ou stack, statut, message, logs et diagnostic en cas d’échec |
 | API Guard | `api.mutation` | rôle, utilisateur, méthode + route, statut HTTP |
 | Mises à jour (manuelle, flotte, fenêtre, IA) | `container.update` | nœud, conteneur, image, statut (`promoted`, `test-failed`, `rolled-back`, `error`), message et `details` (journaux + diagnostic IA en cas d’échec) |
 
-Le nœud `docker` est le **moteur local** de l’hôte qui exécute Guard. Les
-événements Docker des agents distants ne sont pas encore collectés : ils
-arriveront avec l’extension du protocole agent.
+Les événements Docker proviennent du moteur local de l’hôte Guard **et** des
+agents distants (trame `event` du protocole, voir `ADR-006`). Le nœud local est
+volontairement ignoré côté agent pour éviter les doublons avec le watcher local.
 
 ## Ce qui n’est pas enregistré
 
@@ -22,7 +23,6 @@ arriveront avec l’extension du protocole agent.
   mais pas chaque étape interne du job ;
 - les erreurs de **déploiement Compose** (apply/deploy) : elles restent dans les
   jobs et les logs HTTP ;
-- les événements des agents distants (Dockerbay, PC-IA, etc.) ;
 - les secrets ajoutés par Guard : le journal ne stocke pas de variables
   d’environnement ni de fichiers, mais `details` peut contenir un extrait des
   journaux du conteneur (déjà accessible par l’endpoint de logs).
@@ -83,7 +83,7 @@ La console IA dispose de trois outils pour reprendre un échec :
 
 | Outil | Rôle |
 |---|---|
-| `list_update_events` | lister les échecs récents (`error`, `test-failed`, `rolled-back`, `critical-hold`) avec logs et diagnostic |
+| `list_update_events` | lister les échecs récents de mise à jour et de déploiement Compose (`error`, `test-failed`, `rolled-back`, `failed`, `critical-hold`) avec logs et diagnostic |
 | `upgrade_container` | relancer une mise à jour (locale ou distante), avec test en bac à sable et rollback automatique ; action soumise à approbation |
 | `get_job` | suivre le job asynchrone (`running`, `done`, `error`) et récupérer son résultat |
 

@@ -208,3 +208,70 @@ func TestAIListUpdateEventsFiltersFailures(t *testing.T) {
 		t.Fatalf("all events = %d, want 2", len(all))
 	}
 }
+
+func TestRecordComposeAndStackOutcomes(t *testing.T) {
+	st := newEventTestStore(t)
+	ctx := context.Background()
+	apply := &updater.ApplyResult{
+		ContainerName: "sonarr",
+		Image:         "lscr.io/linuxserver/sonarr:latest",
+		Status:        "rolled-back",
+		Message:       "new container unhealthy",
+		Logs:          "healthcheck failed",
+		AIDiagnosis:   "check /config permissions",
+	}
+	recordComposeOutcome(st, "NAS", "admin@example.com", "api", "sonarr", apply, nil)
+	recordComposeOutcome(st, "Dockerbay", "admin@example.com", "api", "immich", nil, errors.New("compose rejected by agent"))
+	recordStackOutcome(st, "NAS", "admin@example.com", "api", "media", []updater.StackServiceResult{
+		{Service: "sonarr", ContainerName: "sonarr", Status: "failed", Message: "port conflict", Logs: "bind: address already in use"},
+	}, nil)
+
+	compose, err := st.ListEvents(ctx, store.EventFilter{Kinds: []string{eventComposeApply}})
+	if err != nil {
+		t.Fatalf("list compose: %v", err)
+	}
+	if len(compose) != 2 {
+		t.Fatalf("compose events = %d, want 2", len(compose))
+	}
+	if compose[1].Status != "rolled-back" || !strings.Contains(compose[1].Details, "healthcheck failed") {
+		t.Fatalf("compose result lost details: %+v", compose[1])
+	}
+	if compose[0].Status != "error" || !strings.Contains(compose[0].Message, "rejected") {
+		t.Fatalf("compose error = %+v", compose[0])
+	}
+
+	stack, err := st.ListEvents(ctx, store.EventFilter{Kinds: []string{eventStackDeploy}})
+	if err != nil {
+		t.Fatalf("list stack: %v", err)
+	}
+	if len(stack) != 1 || stack[0].Status != "failed" || !strings.Contains(stack[0].Details, "address already in use") {
+		t.Fatalf("stack events = %+v", stack)
+	}
+}
+
+func TestAgentEventFrameRoundTrip(t *testing.T) {
+	original := events.Message{
+		Type:     events.ContainerEventType,
+		Action:   "die",
+		TimeNano: time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC).UnixNano(),
+		Actor: events.Actor{
+			ID:         "abc",
+			Attributes: map[string]string{"name": "/immich", "image": "ghcr.io/immich-app/immich", "exitCode": "137"},
+		},
+	}
+	raw, err := json.Marshal(original)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var decoded events.Message
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	event, ok := dockerEventToStore(decoded, "Dockerbay")
+	if !ok {
+		t.Fatal("event must be kept")
+	}
+	if event.Node != "Dockerbay" || event.Container != "immich" || event.Status != "137" || event.Kind != eventContainerDie {
+		t.Fatalf("unexpected event %+v", event)
+	}
+}

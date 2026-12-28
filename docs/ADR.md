@@ -24,6 +24,7 @@ la **remplace** et référence l'ancien.
 | [ADR-003](adr/ADR-003-remote-agent.md) | Agent distant à connexion sortante | Accepté | 2026-11-26 |
 | [ADR-004](adr/ADR-004-container-update-pipeline.md) | Pipeline de mise à jour des conteneurs | Accepté | 2026-12-01 |
 | [ADR-005](adr/ADR-005-event-history.md) | Journal d’événements de l’infrastructure | Accepté | 2026-12-28 |
+| [ADR-006](adr/ADR-006-remote-agent-events.md) | Événements Docker des agents distants | Accepté | 2026-12-28 |
 
 ## Format d'un ADR
 

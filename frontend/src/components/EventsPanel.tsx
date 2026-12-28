@@ -36,6 +36,8 @@ const KIND_LABELS: Record<string, { fr: string; en: string }> = {
   'container.health': { fr: 'Santé', en: 'Health' },
   'container.rename': { fr: 'Renommage', en: 'Renamed' },
   'api.mutation': { fr: 'Action API', en: 'API action' },
+  'compose.apply': { fr: 'Compose appliqué', en: 'Compose applied' },
+  'stack.deploy': { fr: 'Déploiement de stack', en: 'Stack deploy' },
 };
 
 const KIND_STYLES: Record<string, string> = {
@@ -48,6 +50,8 @@ const KIND_STYLES: Record<string, string> = {
   'container.update': 'bg-orange-500/10 text-orange-300',
   'container.health': 'bg-violet-500/10 text-violet-300',
   'api.mutation': 'bg-control text-ink-soft',
+  'compose.apply': 'bg-cyan-500/10 text-cyan-300',
+  'stack.deploy': 'bg-indigo-500/10 text-indigo-300',
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -176,8 +180,8 @@ export function EventsPanel() {
         </h1>
         <p className="mt-1 text-xs text-faint max-w-3xl">
           {t(
-            "Journal des événements de l’infrastructure : cycle de vie des conteneurs de l’hôte Guard, actions API et résultats de la fenêtre de mise à jour. Les événements Docker des agents distants seront ajoutés dans un lot ultérieur.",
-            'Infrastructure event journal: container lifecycle on the Guard host, API actions and update-window outcomes. Docker events from remote agents will be added in a later batch.'
+            "Journal des événements de l’infrastructure : cycle de vie des conteneurs (hôte Guard et agents), actions API, mises à jour et déploiements Compose.",
+            'Infrastructure event journal: container lifecycle (Guard host and agents), API actions, container updates and Compose deployments.'
           )}
         </p>
       </div>

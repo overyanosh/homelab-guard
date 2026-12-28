@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/docker/docker/api/types/events"
 	"github.com/docker/docker/client"
+	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 )
 
@@ -29,6 +31,8 @@ const (
 	eventContainerUpdate = "container.update"
 	eventContainerHealth = "container.health"
 	eventContainerRename = "container.rename"
+	eventComposeApply    = "compose.apply"
+	eventStackDeploy     = "stack.deploy"
 )
 
 const defaultEventRetentionDays = 30
@@ -154,6 +158,49 @@ func startDockerEventWatcher(ctx context.Context, cli *client.Client, db *store.
 				return
 			case <-time.After(5 * time.Second):
 			}
+		}
+	}()
+}
+
+type agentEventFrame struct {
+	nodeID  int64
+	node    string
+	payload json.RawMessage
+}
+
+// startAgentEventIngest turns unsolicited agent event frames into journal rows.
+// The local node is skipped: its Docker engine is already covered by the local
+// watcher, and the NAS agent shares that engine.
+func startAgentEventIngest(hub *agenthub.Hub, db *store.Store, localNodeID int64) {
+	if hub == nil || db == nil {
+		return
+	}
+	queue := make(chan agentEventFrame, 256)
+	hub.SetEventSink(func(nodeID int64, nodeName string, payload json.RawMessage) {
+		if nodeID == localNodeID {
+			return
+		}
+		select {
+		case queue <- agentEventFrame{nodeID: nodeID, node: nodeName, payload: payload}:
+		default:
+			log.Printf("events: agent event queue full, dropping frame from node %d", nodeID)
+		}
+	})
+	go func() {
+		for frame := range queue {
+			var msg events.Message
+			if err := json.Unmarshal(frame.payload, &msg); err != nil {
+				continue
+			}
+			event, keep := dockerEventToStore(msg, frame.node)
+			if !keep {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			if err := db.AddEvent(ctx, event); err != nil {
+				log.Printf("events: store agent event from %s: %v", frame.node, err)
+			}
+			cancel()
 		}
 	}()
 }
