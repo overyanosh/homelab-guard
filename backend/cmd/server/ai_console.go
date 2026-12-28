@@ -988,7 +988,7 @@ func registerAIConsoleRoutes(mux *http.ServeMux, console *aiConsole, provider *o
 		}
 		next, pending, err := console.runChat(ctx, endpoint, apiKey, messages)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"messages": next, "pending_action": pending})

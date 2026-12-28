@@ -62,12 +62,24 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 		ep, err := provider.Endpoints(r.Context())
 		if err != nil {
 			log.Printf("oidc: %v", err)
-			http.Error(w, "OIDC indisponible : "+err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
-		state := oidc.RandomToken(24)
-		nonce := oidc.RandomToken(24)
-		verifier := oidc.RandomToken(48)
+		state, err := oidc.RandomToken(24)
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+		nonce, err := oidc.RandomToken(24)
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+		verifier, err := oidc.RandomToken(48)
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
 		redirectURL := provider.RedirectURL(r)
 
 		provider.SetState(w, r, oidc.State{
@@ -101,7 +113,7 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 
 		ep, err := provider.Endpoints(r.Context())
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		accessToken, err := provider.Exchange(r.Context(), ep, code, st.Verifier, st.RedirectURL)
@@ -117,13 +129,13 @@ func registerAuthRoutes(mux *http.ServeMux, provider *oidc.Provider) {
 			return
 		}
 		if !provider.Allowed(claims) {
-			log.Printf("oidc: accès refusé pour %q (allowlist)", claims.Email)
+			log.Printf("oidc: accès refusé pour %q (allowlist)", sanitizeLogValue(claims.Email))
 			http.Error(w, "ce compte n'est pas autorisé à accéder à Homelab Guard", http.StatusForbidden)
 			return
 		}
 
 		provider.IssueSession(w, r, claims)
-		log.Printf("oidc: connexion réussie pour %q", claims.Email)
+		log.Printf("oidc: connexion réussie pour %q", sanitizeLogValue(claims.Email))
 		http.Redirect(w, r, "/", http.StatusFound)
 	})
 

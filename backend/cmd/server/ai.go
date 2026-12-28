@@ -373,7 +373,7 @@ func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provid
 			cfg.DefaultEndpointID = req.DefaultEndpointID
 		}
 		if err := saveAIConfig(db, cfg); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, aiPublicConfig(db, loadAIConfig(db)))
@@ -414,12 +414,12 @@ func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provid
 		}
 		if strings.TrimSpace(req.APIKey) != "" {
 			if err := db.SaveEncryptedSetting(aiEndpointKeySetting(endpoint.ID), req.APIKey); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeServerError(w, r, err)
 				return
 			}
 		}
 		if err := saveAIConfig(db, cfg); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, aiPublicConfig(db, loadAIConfig(db)))
@@ -470,12 +470,12 @@ func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provid
 			_ = db.DeleteSetting(aiEndpointKeySetting(r.PathValue("id")))
 		} else if strings.TrimSpace(req.APIKey) != "" {
 			if err := db.SaveEncryptedSetting(aiEndpointKeySetting(r.PathValue("id")), req.APIKey); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeServerError(w, r, err)
 				return
 			}
 		}
 		if err := saveAIConfig(db, cfg); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, aiPublicConfig(db, loadAIConfig(db)))
@@ -502,7 +502,7 @@ func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provid
 		cfg.Endpoints = out
 		_ = db.DeleteSetting(aiEndpointKeySetting(r.PathValue("id")))
 		if err := saveAIConfig(db, cfg); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, aiPublicConfig(db, loadAIConfig(db)))
@@ -552,7 +552,7 @@ func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provid
 		defer cancel()
 		models, err := fetchAIModels(ctx, baseURL, modelsPath, apiKey)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if endpoint != nil {
@@ -561,7 +561,7 @@ func registerAIRoutes(mux *http.ServeMux, db *store.Store, provider *oidc.Provid
 				endpoint.DefaultModel = models[0]
 			}
 			if err := saveAIConfig(db, cfg); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeServerError(w, r, err)
 				return
 			}
 		}

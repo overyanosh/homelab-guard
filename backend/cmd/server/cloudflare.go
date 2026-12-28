@@ -213,11 +213,11 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			return
 		}
 		if err := saveIntegration(db, req.integrationConfig, req.APIToken, req.NPMSecret); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := saveAdGuardPassword(db, req.AdGuardPassword); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		cfg, token, secret, source := loadIntegration(db)
@@ -280,7 +280,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		defer cancel()
 		state, err := buildPublicationState(ctx, db, dockerCli, cfg, token, secret)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, state)
@@ -305,7 +305,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		cf := cfClient(cfg, token)
 		hosts, err := npmClient(cfg, secret).ListProxyHosts(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		var host *npm.ProxyHost
@@ -341,12 +341,12 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		target := cfg.TunnelID + ".cfargotunnel.com"
 		dnsStatus, err := cf.UpsertCNAME(ctx, domain, target)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		changed, err := publishIngress(ctx, cf, cfg, domain)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		internalDNS := true
@@ -383,12 +383,12 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		cf := cfClient(cfg, token)
 		changed, err := unpublishIngress(ctx, cf, req.Domain)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		deleted, err := cf.DeleteCNAME(ctx, req.Domain, cfg.TunnelID+".cfargotunnel.com")
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"domain": req.Domain, "tunnel_updated": changed, "dns_deleted": deleted})
@@ -403,7 +403,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		defer cancel()
 		state, err := buildWARPState(ctx, cfClient(cfg, token), dockerCli, cfg.AdGuardDNS)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, state)
@@ -429,7 +429,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		defer cancel()
 		profiles, err := cf.ListDeviceProfiles(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		var profile *cloudflare.DeviceProfile
@@ -445,7 +445,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		if req.Enabled != nil {
 			if err := cf.UpdateDeviceProfileEnabled(ctx, *profile, *req.Enabled); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 		}
@@ -465,45 +465,45 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		// Cloudflare rejects a profile that still carries the previous mode.
 		if req.Include != nil && req.Exclude != nil && len(includeList) > 0 && len(excludeList) == 0 {
 			if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", []cloudflare.SplitTunnelEntry{}); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 			if err := cf.UpdateSplitTunnel(ctx, *profile, "include", includeList); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 		} else if req.Include != nil && req.Exclude != nil && len(excludeList) > 0 && len(includeList) == 0 {
 			if err := cf.UpdateSplitTunnel(ctx, *profile, "include", []cloudflare.SplitTunnelEntry{}); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 			if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", excludeList); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 		} else {
 			if req.Include != nil {
 				if err := cf.UpdateSplitTunnel(ctx, *profile, "include", includeList); err != nil {
-					http.Error(w, err.Error(), http.StatusBadGateway)
+					writeUpstreamError(w, r, err)
 					return
 				}
 			}
 			if req.Exclude != nil {
 				if err := cf.UpdateSplitTunnel(ctx, *profile, "exclude", excludeList); err != nil {
-					http.Error(w, err.Error(), http.StatusBadGateway)
+					writeUpstreamError(w, r, err)
 					return
 				}
 			}
 		}
 		if req.FallbackDomains != nil {
 			if err := cf.UpdateFallbackDomains(ctx, *profile, *req.FallbackDomains); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 		}
 		state, err := buildWARPState(ctx, cf, dockerCli, cfg.AdGuardDNS)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, state)
@@ -523,7 +523,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		defer cancel()
 		rewrites, err := adguardClient(cfg, password).ListRewrites(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"answer": cfg.AdGuardAnswer, "rewrites": rewrites})
@@ -593,7 +593,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		defer cancel()
 		deleted, err := deleteAdGuardRewrite(ctx, cfg, password, req.Domain, req.Answer)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted, "domain": req.Domain})
@@ -613,7 +613,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		defer cancel()
 		count, err := adguardClient(cfg, password).Test(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "rewrites": count, "answer": cfg.AdGuardAnswer})
@@ -675,7 +675,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		n := npmClient(cfg, secret)
 		hosts, err := n.ListProxyHosts(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		for _, host := range hosts {
@@ -690,12 +690,12 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		if req.AccessMode == "local" {
 			local, err := findLocalAccessList(ctx, n)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 			accessListID = local.ID
 			if err := ensureAccessListWarp(ctx, n, local, requiredWarpNetworks(ctx, dockerCli)); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 		}
@@ -720,7 +720,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 			Meta:                  map[string]any{},
 		})
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		published := false
@@ -781,7 +781,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		n := npmClient(cfg, secret)
 		hosts, err := n.ListProxyHosts(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		var host *npm.ProxyHost
@@ -797,7 +797,7 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		if req.Mode == "public" {
 			if err := n.UpdateProxyHostAccessList(ctx, id, 0); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"mode": "public", "access_list_id": 0})
@@ -805,15 +805,15 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		}
 		local, err := findLocalAccessList(ctx, n)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if err := ensureAccessListWarp(ctx, n, local, requiredWarpNetworks(ctx, dockerCli)); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if err := n.UpdateProxyHostAccessList(ctx, id, local.ID); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		cf := cfClient(cfg, token)
@@ -867,11 +867,11 @@ func registerCloudflareRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cl
 		n := npmClient(cfg, secret)
 		list, err := n.GetAccessList(ctx, id)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if err := ensureAccessListWarp(ctx, n, list, networks); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		updated, _ := n.GetAccessList(ctx, id)

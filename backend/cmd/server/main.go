@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.78"
+const appVersion = "0.9.79"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -80,6 +80,7 @@ func main() {
 	}
 
 	if bad := dbStore.CountUndecryptableSecrets(); bad > 0 {
+		// #nosec G706 -- integer count only, no request-derived string
 		log.Printf("WARNING: %d stored secret(s) cannot be decrypted with the current MASTER_KEY "+
 			"(SSH keys / Proxmox tokens). Check that the container uses the same MASTER_KEY as when they were saved.", bad)
 	}
@@ -181,7 +182,7 @@ func main() {
 		}
 	}
 	if authProvider.Enabled() {
-		log.Printf("OIDC authentication enabled (issuer: %s)", os.Getenv("OIDC_ISSUER"))
+		log.Printf("OIDC authentication enabled (issuer: %s)", sanitizeLogValue(os.Getenv("OIDC_ISSUER")))
 	} else {
 		log.Printf("OIDC authentication disabled (no OIDC_ISSUER/OIDC_CLIENT_ID)")
 	}
@@ -223,7 +224,8 @@ func main() {
 	if err != nil {
 		log.Printf("Warning: could not register local agent: %v", err)
 	} else {
-		log.Printf("✅ Local agent ready (ID: %d, Name: %s)", localAgentNode.ID, localAgentNode.Name)
+		// #nosec G706 -- name is sanitized before logging
+		log.Printf("✅ Local agent ready (ID: %d, Name: %s)", localAgentNode.ID, sanitizeLogValue(localAgentNode.Name))
 	}
 
 	// --- Remote Agent Hub ---
@@ -241,7 +243,7 @@ func main() {
 		}
 		if agentPublicKey != "" {
 			if _, err := dbStore.SetAgentPublicKeyIfEmpty(node.ID, agentPublicKey); err != nil {
-				log.Printf("agent identity rejected for %s: %v", node.Name, err)
+				log.Printf("agent identity rejected for %s: %v", sanitizeLogValue(node.Name), err)
 				http.Error(w, "agent identity rejected: explicit rotation required", http.StatusConflict)
 				return
 			}
@@ -260,19 +262,20 @@ func main() {
 		_ = ws.WriteJSON(agenthub.AgentMessage{Type: agentproto.TypeRegistered, Payload: registered})
 		if agentPublicKey != "" {
 			if migrated, err := dbStore.MigrateLegacySSHHosts(node.ID, agentPublicKey); err != nil {
-				log.Printf("SSH envelope migration failed for agent %s: %v", node.Name, err)
+				log.Printf("SSH envelope migration failed for agent %s: %v", sanitizeLogValue(node.Name), err)
 			} else if migrated > 0 {
-				log.Printf("SSH envelope migration: %d host(s) re-encrypted for agent %s", migrated, node.Name)
+				// #nosec G706 -- name is sanitized before logging
+				log.Printf("SSH envelope migration: %d host(s) re-encrypted for agent %s", migrated, sanitizeLogValue(node.Name))
 			}
 		}
-		log.Printf("Agent enrolled & connected: %s (id=%d)", node.Name, node.ID)
+		log.Printf("Agent enrolled & connected: %s (id=%d)", sanitizeLogValue(node.Name), node.ID)
 		hub.Register(node.ID, node.Name, ws)
 	})
 
 	mux.HandleFunc("GET /api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		nodes, err := dbStore.ListAgentNodes()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		connected := hub.ListConnectedNodes()
@@ -432,7 +435,7 @@ func main() {
 		}
 		raw, err := hub.SendCommand(nodeID, "list_containers", nil, 15*time.Second)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		var list []ContainerSummary
@@ -475,7 +478,7 @@ func main() {
 			"confirm_critical": criticalConfirmed(r),
 		}, 30*time.Second)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if msg := commandError(raw); msg != "" {
@@ -500,7 +503,7 @@ func main() {
 			"tail":         tail,
 		}, 30*time.Second)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		var payload struct {
@@ -536,7 +539,7 @@ func main() {
 			"confirm_critical": criticalConfirmed(r),
 		}, 30*time.Second)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if msg := commandError(raw); msg != "" {
@@ -590,7 +593,7 @@ func main() {
 	mux.HandleFunc("GET /api/docker/containers", func(w http.ResponseWriter, r *http.Request) {
 		containers, err := dockerCli.ContainerList(context.Background(), container.ListOptions{All: true})
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		res := make([]ContainerSummary, 0, len(containers))
@@ -676,11 +679,11 @@ func main() {
 		}
 		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveCompose(service, req.YAML); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := dbStore.SaveComposeEnv(service, req.Env); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -710,7 +713,7 @@ func main() {
 			}
 		}
 		if err := act(id); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -764,7 +767,7 @@ func main() {
 			_ = dockerCli.ContainerStop(r.Context(), id, container.StopOptions{Timeout: &timeout})
 		}
 		if err := dockerCli.ContainerRemove(r.Context(), id, container.RemoveOptions{Force: force}); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -862,11 +865,11 @@ func main() {
 
 		// Persist first so the definition is never lost, even if the apply fails.
 		if err := dbStore.SaveCompose(service, req.YAML); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := dbStore.SaveComposeEnv(service, req.Env); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 
@@ -956,7 +959,7 @@ func main() {
 	mux.HandleFunc("POST /api/docker/fleet/reconcile", func(w http.ResponseWriter, r *http.Request) {
 		containers, err := dockerCli.ContainerList(r.Context(), container.ListOptions{All: false})
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		results := make([]*updater.UpdateResult, 0)
@@ -991,7 +994,7 @@ func main() {
 	mux.HandleFunc("GET /api/ssh/hosts", func(w http.ResponseWriter, r *http.Request) {
 		hosts, err := dbStore.ListSSHHosts()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		// Public keys are no longer part of the general host list: they are
@@ -1037,26 +1040,26 @@ func main() {
 		}
 		privPEM, pubKey, err := store.GenerateEd25519KeyPair("homelab-guard@" + req.Name)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		req.PublicKey = pubKey
 		id, err := dbStore.InsertSSHHostPending(req)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		ctx := agentcrypto.Context{AgentID: req.NodeID, SSHHostID: id, Purpose: agentcrypto.PurposeSSHPrivateKey, Version: agentcrypto.Version}
 		envelope, err := agentcrypto.Seal(recipientKey, []byte(privPEM), ctx)
 		if err != nil {
 			_ = dbStore.DeleteSSHHost(id)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		rawEnvelope, _ := json.Marshal(envelope)
 		if err := dbStore.SetSSHHostEnvelope(id, string(rawEnvelope)); err != nil {
 			_ = dbStore.DeleteSSHHost(id)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		req.ID = id
@@ -1110,13 +1113,13 @@ func main() {
 		}
 		privPEM, pubKey, err := store.GenerateEd25519KeyPair("homelab-guard@" + host.Name)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		ctx := agentcrypto.Context{AgentID: req.NodeID, SSHHostID: id, Purpose: agentcrypto.PurposeSSHPrivateKey, Version: agentcrypto.Version}
 		envelope, err := agentcrypto.Seal(recipientKey, []byte(privPEM), ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		rawEnvelope, _ := json.Marshal(envelope)
@@ -1159,7 +1162,7 @@ func main() {
 		}
 		fingerprint, err := sshPublicKeyFingerprint(publicKey)
 		if err != nil {
-			http.Error(w, "clé publique invalide : "+err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1224,7 +1227,7 @@ func main() {
 
 		rawWS, err := browserWSUpgrader.Upgrade(w, r, nil)
 		if err != nil {
-			log.Printf("ssh: websocket upgrade failed for %s: %v", host.Name, err)
+			log.Printf("ssh: websocket upgrade failed for %s: %v", sanitizeLogValue(host.Name), err)
 			return
 		}
 		ws := newWSConn(rawWS, maxBrowserWSMessageBytes)
@@ -1248,7 +1251,7 @@ func main() {
 		if err := hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
 			Type: "ssh_open", RequestID: sessionID, Payload: openPayload,
 		}); err != nil {
-			log.Printf("ssh: cannot open relay for %s via node %d: %v", host.Name, nodeID, err)
+			log.Printf("ssh: cannot open relay for %s via node %d: %v", sanitizeLogValue(host.Name), nodeID, err)
 			_ = ws.WriteMessage(websocket.TextMessage, []byte(
 				"\r\n\x1b[31m[SSH error]\x1b[0m agent relais indisponible : "+err.Error()+"\r\n"))
 			return
@@ -1306,7 +1309,7 @@ func main() {
 					ready = true
 					readyTimer.Stop()
 					if verifyErr := verifyAndTrustSSHHostKey(dbStore, host, event); verifyErr != nil {
-						log.Printf("ssh: host key rejected for %s: %v", host.Name, verifyErr)
+						log.Printf("ssh: host key rejected for %s: %v", sanitizeLogValue(host.Name), verifyErr)
 						_ = ws.WriteMessage(websocket.TextMessage, []byte(
 							"\r\n\x1b[31m[SSH error]\x1b[0m clé d'hôte refusée : "+verifyErr.Error()+"\r\n"))
 						_ = hub.SendSSHClose(nodeID, sessionID)
@@ -1321,7 +1324,7 @@ func main() {
 				}
 				if event.Done {
 					if event.Err != "" {
-						log.Printf("ssh: session %s via node %d failed: %v", host.Name, nodeID, event.Err)
+						log.Printf("ssh: session %s via node %d failed: %v", sanitizeLogValue(host.Name), nodeID, event.Err)
 						_ = ws.WriteMessage(websocket.TextMessage, []byte(
 							"\r\n\x1b[31m[SSH error]\x1b[0m "+event.Err+"\r\n"))
 					}
@@ -1335,7 +1338,7 @@ func main() {
 	mux.HandleFunc("GET /api/proxmox/clusters", func(w http.ResponseWriter, r *http.Request) {
 		clusters, err := dbStore.ListProxmoxClusters()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, clusters)
@@ -1392,7 +1395,7 @@ func main() {
 		id, err := dbStore.SaveProxmoxCluster(cluster)
 		if err != nil {
 			_ = dbStore.DeleteAgentNode(node.ID)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		cluster.ID = id
@@ -1437,7 +1440,7 @@ func main() {
 		}
 		resources, err := pve.GetClusterResources(r.URL.Query().Get("type"))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, resources)
@@ -1468,7 +1471,7 @@ func main() {
 		}
 		resources, err := pve.GetClusterResources("")
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 
@@ -1564,7 +1567,7 @@ func main() {
 		}
 		upid, err := pve.GuestPowerAction(r.PathValue("node"), r.PathValue("type"), vmid, r.PathValue("action"))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusAccepted, map[string]string{"task_upid": upid})
@@ -1580,7 +1583,7 @@ func main() {
 		snapName := fmt.Sprintf("guard_%d", time.Now().Unix())
 		upid, err := pve.CreateSnapshot(r.PathValue("node"), r.PathValue("type"), vmid, snapName, "Homelab Guard automated snapshot", false)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusAccepted, map[string]string{"snapshot": snapName, "task_upid": upid})
@@ -1590,8 +1593,23 @@ func main() {
 
 	addr := ":9015"
 	log.Printf("Homelab Guard Core listening on %s", addr)
-	handler := authMiddleware(rbacMiddleware(nodeCapabilityMiddleware(mux, dbStore), authProvider), authProvider)
-	log.Fatal(http.ListenAndServe(addr, handler))
+	handler := nodeCapabilityMiddleware(mux, dbStore)
+	handler = rbacMiddleware(handler, authProvider)
+	handler = bodyLimitMiddleware(handler)
+	handler = mutationGuardMiddleware(handler)
+	handler = auditLogMiddleware(handler, authProvider)
+	handler = authMiddleware(handler, authProvider)
+	handler = rateLimitMiddleware(handler, authProvider)
+	handler = securityHeadersMiddleware(handler)
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	log.Fatal(srv.ListenAndServe())
 }
 
 // sshPublicKeyFingerprint returns the SHA256 fingerprint of an authorized_keys

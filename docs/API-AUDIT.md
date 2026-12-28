@@ -1,10 +1,11 @@
-# Audit API — Homelab Guard 0.9.77
+# Audit API — Homelab Guard
 
-**Date :** 2026-12-27
-**Commit audité :** `fa121f0` (0.9.77)
+**Audit initial :** 2026-12-27, commit `fa121f0` (0.9.77)
+**Remédiation :** 2026-12-28, commit 0.9.79
 **Périmètre :** API HTTP, WebSockets navigateur et agent, middlewares d’accès,
 validation des entrées, exposition de secrets, résilience et dépendances.
-**Statut :** audit statique et outillage ; aucune modification de code.
+**Statut :** audit statique et outillage ; constats faibles et moyens corrigés
+en 0.9.79 (voir §7). Le corps du rapport décrit l’état initial.
 
 ## 1. Synthèse
 
@@ -27,26 +28,30 @@ Les risques principaux sont :
 4. **Absence de timeouts HTTP et de limitation de débit** : exposition à des
    connexions lentes et à des abus de coût (IA, vérifications de registre).
 
+> **Suivi 0.9.79.** Les constats AUD-03 à AUD-13 et AUD-16 sont corrigés ; les
+> constats AUD-01 et AUD-02 sont acceptés pour ce déploiement privé (comptes
+> créés et vérifiés manuellement, IdP non partagé). Le détail est en §7.
+
 ### Tableau des constats
 
-| ID | Constat | Gravité | État |
+| ID | Constat | Gravité | État 0.9.79 |
 |---|---|---|---|
-| AUD-01 | OIDC sans groupe/allowlist : tout compte IdP accepté | **Élevé (conditionnel)** | Ouvert |
-| AUD-02 | `email_verified` ignoré dans l’allowlist | Moyen | Ouvert |
-| AUD-03 | Pas de limite de taille des corps HTTP | Moyen | Ouvert |
-| AUD-04 | Lectures inconnues autorisées par défaut ; couverture RBAC non exhaustive | Moyen | Ouvert |
-| AUD-05 | Administrateur autorisé sur permission vide (`PermissionDeny`) | Moyen | Ouvert |
-| AUD-06 | Serveur HTTP sans timeouts | Moyen | Ouvert |
-| AUD-07 | Absence de limitation de débit (IA, registre, auth, `/ws/agent`) | Moyen | Ouvert |
-| AUD-08 | Mutations HTTP sans contrôle d’origine/CSRF explicite | Faible | Ouvert |
-| AUD-09 | Messages d’erreur internes renvoyés au client (144 occurrences) | Faible | Ouvert |
-| AUD-10 | Pas d’audit structuré des mutations réussies | Faible | Ouvert |
-| AUD-11 | `Host`/`X-Forwarded-Host` injectés dans `sitemap.xml`/`robots.txt` | Faible | Ouvert |
-| AUD-12 | `RandomToken` avec repli prédictible si `crypto/rand` échoue | Faible | Ouvert |
-| AUD-13 | En-têtes de sécurité incomplets au niveau applicatif | Faible | Ouvert |
+| AUD-01 | OIDC sans groupe/allowlist : tout compte IdP accepté | **Élevé (conditionnel)** | Accepté (déploiement privé) |
+| AUD-02 | `email_verified` ignoré dans l’allowlist | Moyen | Accepté (vérification humaine) |
+| AUD-03 | Pas de limite de taille des corps HTTP | Moyen | **Corrigé** |
+| AUD-04 | Lectures inconnues autorisées par défaut ; couverture RBAC non exhaustive | Moyen | **Corrigé** |
+| AUD-05 | Administrateur autorisé sur permission vide (`PermissionDeny`) | Moyen | **Corrigé** |
+| AUD-06 | Serveur HTTP sans timeouts | Moyen | **Corrigé** |
+| AUD-07 | Absence de limitation de débit (IA, registre, auth, `/ws/agent`) | Moyen | **Corrigé** |
+| AUD-08 | Mutations HTTP sans contrôle d’origine/CSRF explicite | Faible | **Corrigé** |
+| AUD-09 | Messages d’erreur internes renvoyés au client | Faible | **Corrigé (5xx)** |
+| AUD-10 | Pas d’audit structuré des mutations réussies | Faible | **Corrigé** |
+| AUD-11 | `Host`/`X-Forwarded-Host` injectés dans `sitemap.xml`/`robots.txt` | Faible | **Corrigé** |
+| AUD-12 | `RandomToken` avec repli prédictible si `crypto/rand` échoue | Faible | **Corrigé** |
+| AUD-13 | En-têtes de sécurité incomplets au niveau applicatif | Faible | **Corrigé** |
 | AUD-14 | `InsecureSkipVerify` Proxmox/agent (option explicite) | Faible | Accepté |
 | AUD-15 | Lecture d’un `.env` via label de conteneur (admin) | Faible | Accepté |
-| AUD-16 | Journalisation de valeurs dérivées de la requête (log forging) | Faible | Ouvert |
+| AUD-16 | Journalisation de valeurs dérivées de la requête (log forging) | Faible | **Corrigé** |
 | AUD-17 | Avis Dependabot Docker non atteignables dans Guard | Info | Surveillé |
 
 ## 2. Périmètre et méthode
@@ -425,7 +430,125 @@ jour.
     (Tailscale status, Cloudflare publications, SSH hosts, AI config, Proxmox).
 13. Restriction de la lecture `.env` aux répertoires de compose déclarés.
 
-## 7. Annexes
+## 7. Remédiation 0.9.79
+
+Les changements ci-dessous sont livrés sur `main` en 0.9.79. Aucun changement
+d’API visible pour les clients légitimes, hormis les erreurs 5xx désormais
+génériques et les limites de taille/débit.
+
+### AUD-03 — Limites de corps HTTP
+
+`bodyLimitMiddleware` borne chaque mutation avant tout décodage :
+
+| Famille | Limite |
+|---|---|
+| JSON standard | 1 Mio |
+| Compose / stacks | 4 Mio |
+| IA (`/api/ai/*`) | 2 Mio |
+| Import/export (`/config/`) | 8 Mio |
+
+Dépassement par `Content-Length` → `413` immédiat. Corps chunked → le décodeur
+signale `http.MaxBytesError` et la réponse 400 du handler est convertie en 413.
+
+### AUD-04 / AUD-05 — RBAC fail-closed
+
+- `PermissionDeny` est refusé pour **tous** les rôles, administrateur compris.
+- `PermissionAdmin` explicite protège l’export de configuration, les clés
+  publiques SSH, les configurations Cloudflare/Tailscale et les résultats de
+  jobs (`/api/jobs/{id}`).
+- Les lectures passent par une allowlist (`isKnownReadPath`) : une nouvelle
+  route `GET /api/...` non classée est refusée au lieu d’être lisible.
+- Deux tests d’inventaire verrouillent la matrice : toutes les lectures
+  enregistrées et les 90 routes de mutation doivent être classées.
+
+### AUD-06 — Timeouts HTTP
+
+`http.Server` avec `ReadHeaderTimeout: 10s`, `IdleTimeout: 120s`,
+`MaxHeaderBytes: 1 Mio`. Aucun `WriteTimeout` global : les opérations longues
+sont déjà détachées dans des jobs.
+
+### AUD-07 — Limitation de débit
+
+Compteurs à jetons en mémoire, par identité :
+
+| Endpoint | Clé | Limite |
+|---|---|---|
+| `/auth/login`, `/auth/callback` | IP | 30/min, burst 10 |
+| `/ws/agent` | IP | 60/min, burst 20 |
+| `/api/ai/generate-compose`, `/api/ai/chat` | utilisateur | 12/min, burst 6 |
+| `/api/docker/images/check-update` | utilisateur | 60/min, burst 15 |
+
+Réponse `429` avec `Retry-After`. `GUARD_RATE_LIMIT=off` désactive le
+middleware (utile en test).
+
+### AUD-08 — Origine et type de contenu
+
+Pour toute mutation `/api/*` : `Origin` doit être une origine autorisée
+(`GUARD_PUBLIC_URL`, `GUARD_ALLOWED_ORIGINS` ou origine reconstruite),
+`Sec-Fetch-Site` doit valoir `same-origin`/`none`, et un corps non vide doit
+être `application/json`, sinon `403`/`415`.
+
+### AUD-09 — Erreurs génériques
+
+Les 110 réponses `500`/`502` qui renvoyaient `err.Error()` répondent désormais
+`{"error":"internal error"|"upstream request failed","request_id":"..."}`. Le
+détail complet reste dans le journal serveur avec l’identifiant de corrélation.
+Les messages `400`/`404` de validation sont conservés.
+
+### AUD-10 — Journal d’audit
+
+Une ligne structurée par mutation API :
+
+```text
+audit: role=admin user="…" method=POST path="/api/docker/containers/abc/start" status=202 duration=12ms ip=…
+```
+
+### AUD-11 — Origine des pages publiques
+
+`requestOrigin` préfère `GUARD_PUBLIC_URL` et valide l’hôte (`scheme://host[:port]`
+canonique, labels DNS/IP uniquement). Une valeur `Host`/`X-Forwarded-Host`
+injectée est ignorée.
+
+### AUD-12 — `RandomToken`
+
+La fonction retourne `(string, error)`. Un échec de `crypto/rand` interrompt la
+connexion avec une erreur 500 ; plus de repli sur l’horloge.
+
+### AUD-13 — En-têtes de sécurité
+
+Middleware global : `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, CSP stricte, HSTS si HTTPS. La coquille SPA
+reçoit une CSP à nonce pour son unique script inline (thème) ; les pages
+publiques gardent `style-src 'unsafe-inline'` pour leur feuille intégrée.
+
+### AUD-16 — Journalisation
+
+`sanitizeLogValue` supprime les caractères de contrôle et borne les valeurs
+issues de la requête (chemins, emails, noms d’agents/hôtes). Les rares
+signalements gosec restants sont annotés lorsqu’ils ne portent que des
+compteurs ou des valeurs déjà assainies.
+
+### Constats acceptés
+
+- **AUD-01** : l’instance est privée, les comptes sont créés et vérifiés
+  manuellement dans authentik, sans inscription ni fédération partagée. Le
+  comportement fail-open du code reste inchangé ; il devra être fermé si l’IdP
+  devient partagé ou public.
+- **AUD-02** : `email_verified` n’est pas utilisé par Guard ; la vérification
+  humaine des adresses rend le constat sans impact pratique ici. À revoir si
+  l’accès repose un jour sur une allowlist d’emails alimentée automatiquement.
+
+### Vérifications
+
+```bash
+cd backend
+go vet ./...
+go test -count=1 ./...
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+go run github.com/securego/gosec/v2/cmd/gosec@latest -fmt=json ./...
+```
+
+## 8. Annexes
 
 ### Reproductibilité
 
@@ -465,8 +588,10 @@ et Swarm. Suivre les mises à jour et patcher les hôtes.
 
 ---
 
-**Conclusion.** La posture de l’API est globalement saine pour un outil
-d’administration auto-hébergé : pas de faille critique non authentifiée
-identifiée, secrets correctement traités et contrôles d’accès structurés. Les
-priorités sont la fermeture du défaut OIDC, les limites de corps/timeouts, la
-couverture RBAC exhaustive et la limitation de débit.
+**Conclusion.** La posture de l’API est saine pour un outil d’administration
+auto-hébergé : pas de faille critique non authentifiée identifiée, secrets
+correctement traités et contrôles d’accès structurés. Les constats faibles et
+moyens sont corrigés en 0.9.79 (limites de corps, timeouts, RBAC fail-closed,
+limitation de débit, CSRF/origine, erreurs génériques, audit, en-têtes de
+sécurité). Les deux constats OIDC restants sont acceptés pour ce déploiement
+privé et documentés comme tels.

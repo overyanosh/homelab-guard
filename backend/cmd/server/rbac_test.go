@@ -189,7 +189,12 @@ func TestRequiredPermission(t *testing.T) {
 		{"agent capabilities", http.MethodPatch, "/api/nodes/7/capabilities", PermissionAgentsManage},
 		{"ssh create", http.MethodPost, "/api/ssh/hosts", PermissionSSHCreate},
 		{"ssh manage", http.MethodDelete, "/api/ssh/hosts/1", PermissionSSHManage},
-		{"ssh public key", http.MethodGet, "/api/ssh/hosts/1/public-key", PermissionSSHManage},
+		{"ssh public key", http.MethodGet, "/api/ssh/hosts/1/public-key", PermissionAdmin},
+		{"cloudflare config", http.MethodGet, "/api/cloudflare/config", PermissionAdmin},
+		{"tailscale acl", http.MethodGet, "/api/tailscale/acl", PermissionAdmin},
+		{"config export", http.MethodGet, "/api/docker/config/export", PermissionAdmin},
+		{"job result", http.MethodGet, "/api/jobs/abc", PermissionAdmin},
+		{"unknown read denied", http.MethodGet, "/api/unknown", PermissionDeny},
 		{"exec websocket", http.MethodGet, "/ws/exec/local/abc", PermissionExec},
 		{"ssh websocket", http.MethodGet, "/ws/ssh/1", PermissionSSHConnect},
 		{"unknown mutation denied", http.MethodPost, "/api/unknown", PermissionDeny},
@@ -213,7 +218,211 @@ func TestAuthorizeReturnsPermission(t *testing.T) {
 		t.Fatalf("authorize(viewer, validate) = %v, %q", ok, permission)
 	}
 	ok, permission = authorize(RoleAdmin, http.MethodPost, "/api/unknown")
-	if !ok || permission != PermissionDeny {
-		t.Fatalf("admin should remain authoritative: %v, %q", ok, permission)
+	if ok || permission != PermissionDeny {
+		t.Fatalf("admin must be denied on unclassified routes: %v, %q", ok, permission)
+	}
+	ok, permission = authorize(RoleAdmin, http.MethodGet, "/api/docker/config/export")
+	if !ok || permission != PermissionAdmin {
+		t.Fatalf("admin export = %v, %q", ok, permission)
+	}
+	ok, permission = authorize(RoleUser, http.MethodGet, "/api/docker/config/export")
+	if ok || permission != PermissionAdmin {
+		t.Fatalf("user export must be denied: %v, %q", ok, permission)
+	}
+}
+
+// TestReadRouteInventory is a fail-closed guard: every read route Guard
+// registers must be classified explicitly. A new GET endpoint that forgets to
+// appear here is denied at runtime, but this test makes the gap visible before
+// it ships.
+func TestReadRouteInventory(t *testing.T) {
+	composeRead := map[string]bool{
+		"/api/docker/containers/abc/compose":  true,
+		"/api/docker/stacks/web":              true,
+		"/api/nodes/1/containers/abc/compose": true,
+		"/api/nodes/1/stacks/web":             true,
+	}
+	adminOnly := map[string]bool{
+		"/api/cloudflare/config":      true,
+		"/api/cloudflare/warp":        true,
+		"/api/docker/config/export":   true,
+		"/api/jobs/abc":               true,
+		"/api/ssh/hosts/1/public-key": true,
+		"/api/tailscale/acl":          true,
+		"/api/tailscale/config":       true,
+		"/api/tailscale/dns":          true,
+		"/api/tailscale/keys":         true,
+	}
+	reads := []string{
+		"/api/adguard/rewrites",
+		"/api/ai/config",
+		"/api/cloudflare/publications",
+		"/api/docker/containers",
+		"/api/docker/containers/abc/logs",
+		"/api/docker/disk-usage",
+		"/api/docker/images",
+		"/api/docker/networks",
+		"/api/docker/stacks",
+		"/api/docker/volumes",
+		"/api/nodes",
+		"/api/nodes/1/containers",
+		"/api/nodes/1/containers/abc/logs",
+		"/api/nodes/1/disk-usage",
+		"/api/nodes/1/images",
+		"/api/nodes/1/networks",
+		"/api/nodes/1/stacks",
+		"/api/nodes/1/volumes",
+		"/api/proxmox/clusters",
+		"/api/proxmox/clusters/1/history",
+		"/api/proxmox/clusters/1/ips",
+		"/api/proxmox/clusters/1/resources",
+		"/api/settings/critical-types",
+		"/api/settings/update-window",
+		"/api/ssh/hosts",
+		"/api/tailscale/status",
+	}
+	for path := range composeRead {
+		if got := requiredPermission(http.MethodGet, path); got != PermissionComposeRead {
+			t.Errorf("requiredPermission(GET, %s) = %q, want %q", path, got, PermissionComposeRead)
+		}
+	}
+	for path := range adminOnly {
+		if got := requiredPermission(http.MethodGet, path); got != PermissionAdmin {
+			t.Errorf("requiredPermission(GET, %s) = %q, want %q", path, got, PermissionAdmin)
+		}
+	}
+	for _, path := range reads {
+		if got := requiredPermission(http.MethodGet, path); got != PermissionRead {
+			t.Errorf("requiredPermission(GET, %s) = %q, want %q", path, got, PermissionRead)
+		}
+	}
+	for _, role := range []Role{RoleViewer, RoleUser} {
+		for path := range adminOnly {
+			if allowed(role, http.MethodGet, path) {
+				t.Errorf("%s must not read admin-only %s", role, path)
+			}
+		}
+	}
+}
+
+// TestMutationRouteInventory ensures every mutation route is classified. An
+// unclassified route stays denied for every role, including administrators, so
+// a forgotten route would fail closed (and be caught here).
+func TestMutationRouteInventory(t *testing.T) {
+	routes := [][2]string{
+		{"DELETE", "/api/adguard/rewrites"},
+		{"DELETE", "/api/ai/endpoints/1"},
+		{"DELETE", "/api/docker/containers/1"},
+		{"DELETE", "/api/docker/images/1"},
+		{"DELETE", "/api/docker/networks/1"},
+		{"DELETE", "/api/docker/stacks/web"},
+		{"DELETE", "/api/docker/volumes/web"},
+		{"DELETE", "/api/nodes/1"},
+		{"DELETE", "/api/nodes/1/containers/abc"},
+		{"DELETE", "/api/nodes/1/images/img"},
+		{"DELETE", "/api/nodes/1/networks/net"},
+		{"DELETE", "/api/nodes/1/stacks/web"},
+		{"DELETE", "/api/nodes/1/volumes/web"},
+		{"DELETE", "/api/proxmox/clusters/1"},
+		{"DELETE", "/api/ssh/hosts/1"},
+		{"DELETE", "/api/ssh/hosts/1/host-key"},
+		{"DELETE", "/api/tailscale/devices/1"},
+		{"DELETE", "/api/tailscale/keys/1"},
+		{"PATCH", "/api/nodes/1"},
+		{"PATCH", "/api/nodes/1/capabilities"},
+		{"PATCH", "/api/ssh/hosts/1"},
+		{"POST", "/api/adguard/rewrites"},
+		{"POST", "/api/adguard/test"},
+		{"POST", "/api/ai/chat"},
+		{"POST", "/api/ai/endpoints"},
+		{"POST", "/api/ai/generate-compose"},
+		{"POST", "/api/ai/models"},
+		{"POST", "/api/cloudflare/npm/access-lists/1/warp"},
+		{"POST", "/api/cloudflare/npm/hosts"},
+		{"POST", "/api/cloudflare/publish"},
+		{"POST", "/api/cloudflare/test"},
+		{"POST", "/api/cloudflare/unpublish"},
+		{"POST", "/api/docker/build-cache/prune"},
+		{"POST", "/api/docker/compose/validate"},
+		{"POST", "/api/docker/containers/1/compose/apply"},
+		{"POST", "/api/docker/containers/1/pause"},
+		{"POST", "/api/docker/containers/1/start"},
+		{"POST", "/api/docker/containers/1/stop"},
+		{"POST", "/api/docker/containers/1/unpause"},
+		{"POST", "/api/docker/containers/1/upgrade"},
+		{"POST", "/api/docker/containers/compose"},
+		{"POST", "/api/docker/fleet/reconcile"},
+		{"POST", "/api/docker/images/check-update"},
+		{"POST", "/api/docker/images/prune"},
+		{"POST", "/api/docker/networks"},
+		{"POST", "/api/docker/networks/prune"},
+		{"POST", "/api/docker/stacks"},
+		{"POST", "/api/docker/stacks/web/down"},
+		{"POST", "/api/docker/volumes"},
+		{"POST", "/api/docker/volumes/prune"},
+		{"POST", "/api/nodes"},
+		{"POST", "/api/nodes/1/build-cache/prune"},
+		{"POST", "/api/nodes/1/containers/abc/action"},
+		{"POST", "/api/nodes/1/containers/abc/compose/apply"},
+		{"POST", "/api/nodes/1/containers/abc/upgrade"},
+		{"POST", "/api/nodes/1/containers/compose"},
+		{"POST", "/api/nodes/1/images/prune"},
+		{"POST", "/api/nodes/1/networks"},
+		{"POST", "/api/nodes/1/networks/prune"},
+		{"POST", "/api/nodes/1/reset-key"},
+		{"POST", "/api/nodes/1/stacks"},
+		{"POST", "/api/nodes/1/volumes"},
+		{"POST", "/api/nodes/1/volumes/prune"},
+		{"POST", "/api/proxmox/clusters"},
+		{"POST", "/api/proxmox/clusters/1/nodes/pve/qemu/100/power/start"},
+		{"POST", "/api/proxmox/clusters/1/nodes/pve/qemu/100/snapshot"},
+		{"POST", "/api/settings/critical-types/reset"},
+		{"POST", "/api/ssh/hosts"},
+		{"POST", "/api/tailscale/container/start"},
+		{"POST", "/api/tailscale/devices/1/authorized"},
+		{"POST", "/api/tailscale/devices/1/key"},
+		{"POST", "/api/tailscale/devices/1/name"},
+		{"POST", "/api/tailscale/devices/1/routes"},
+		{"POST", "/api/tailscale/dns/split"},
+		{"POST", "/api/tailscale/keys"},
+		{"POST", "/api/tailscale/test"},
+		{"PUT", "/api/ai/config"},
+		{"PUT", "/api/ai/endpoints/1"},
+		{"PUT", "/api/cloudflare/config"},
+		{"PUT", "/api/cloudflare/npm/hosts/1/access"},
+		{"PUT", "/api/cloudflare/warp/1"},
+		{"PUT", "/api/docker/containers/1/compose"},
+		{"PUT", "/api/docker/stacks/web"},
+		{"PUT", "/api/nodes/1/containers/abc/compose"},
+		{"PUT", "/api/nodes/1/stacks/web"},
+		{"PUT", "/api/settings/critical-types"},
+		{"PUT", "/api/settings/update-window"},
+		{"PUT", "/api/tailscale/acl"},
+		{"PUT", "/api/tailscale/config"},
+		{"PUT", "/api/tailscale/dns"},
+	}
+	allowedForUser := map[string]bool{
+		"POST /api/ai/generate-compose":        true,
+		"POST /api/docker/compose/validate":    true,
+		"POST /api/docker/images/check-update": true,
+	}
+	for _, route := range routes {
+		method, path := route[0], route[1]
+		permission := requiredPermission(method, path)
+		if permission == PermissionDeny {
+			t.Errorf("%s %s is not classified", method, path)
+			continue
+		}
+		if !allowed(RoleAdmin, method, path) {
+			t.Errorf("admin must be allowed on %s %s (permission %q)", method, path, permission)
+		}
+		if allowedForUser[method+" "+path] {
+			continue
+		}
+		for _, role := range []Role{RoleViewer, RoleUser} {
+			if allowed(role, method, path) {
+				t.Errorf("%s must not be allowed on %s %s", role, method, path)
+			}
+		}
 	}
 }

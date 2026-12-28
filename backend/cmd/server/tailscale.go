@@ -343,7 +343,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			return
 		}
 		if err := saveTailscaleConfig(db, cfg, req.APIKey); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		saved, key := loadTailscaleConfig(db)
@@ -442,7 +442,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		defer cancel()
 		enabled, err := tailscaleClient(cfg, key).SetDeviceRoutes(ctx, r.PathValue("id"), req.Routes)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"enabled_routes": enabled})
@@ -467,7 +467,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := tailscaleClient(cfg, key).SetDeviceAuthorized(ctx, r.PathValue("id"), req.Authorized); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"authorized": req.Authorized})
@@ -492,7 +492,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := tailscaleClient(cfg, key).SetDeviceKeyExpiry(ctx, r.PathValue("id"), req.KeyExpiryDisabled); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"key_expiry_disabled": req.KeyExpiryDisabled})
@@ -517,7 +517,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := tailscaleClient(cfg, key).RenameDevice(ctx, r.PathValue("id"), strings.TrimSpace(req.Name)); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"name": strings.TrimSpace(req.Name)})
@@ -535,7 +535,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := tailscaleClient(cfg, key).DeleteDevice(ctx, r.PathValue("id")); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -554,7 +554,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		defer cancel()
 		keys, err := tailscaleClient(cfg, key).ListKeys(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, keys)
@@ -592,7 +592,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 			Preauthorized: req.Preauthorized, Tags: req.Tags,
 		})
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, created)
@@ -610,7 +610,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := tailscaleClient(cfg, key).RevokeKey(ctx, r.PathValue("id")); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -629,7 +629,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		defer cancel()
 		acl, etag, err := tailscaleClient(cfg, key).GetACL(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if etag != "" {
@@ -662,7 +662,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		defer cancel()
 		etag, err := tailscaleClient(cfg, key).SetACL(ctx, req.ACL, req.ETag)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"etag": etag})
@@ -681,7 +681,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		defer cancel()
 		dns, err := tailscaleClient(cfg, key).GetDNS(ctx)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, dns)
@@ -710,15 +710,15 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		defer cancel()
 		client := tailscaleClient(cfg, key)
 		if err := client.SetDNSNameservers(ctx, req.Nameservers); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if err := client.SetDNSSearchPaths(ctx, req.SearchPaths); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if err := client.SetDNSPreferences(ctx, req.MagicDNS, req.OverrideLocalDNS); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		dns, _ := client.GetDNS(ctx)
@@ -745,7 +745,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := tailscaleClient(cfg, key).SetSplitDNS(ctx, strings.TrimSpace(req.Domain), req.Nameservers); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		dns, _ := tailscaleClient(cfg, key).GetDNS(ctx)
@@ -805,7 +805,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 				err = dockerCli.ContainerRestart(ctx, target.ContainerName, container.StopOptions{})
 			}
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 		} else {
@@ -815,7 +815,7 @@ func registerTailscaleRoutes(mux *http.ServeMux, db *store.Store, dockerCli *cli
 				"confirm_critical": true,
 			}, 45*time.Second)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 			if msg := commandError(raw); msg != "" {

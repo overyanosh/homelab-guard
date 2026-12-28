@@ -106,7 +106,7 @@ func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, hu
 			items, warnings, err = collectLocalExportItems(r, dockerCli, dbStore, criticalCfg, authProvider, all, stackFilter, containerFilter)
 		}
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if len(items) == 0 {
@@ -132,13 +132,13 @@ func registerConfigExportRoutes(mux *http.ServeMux, dockerCli *client.Client, hu
 			dir := path.Join(kindDir, safeExportName(item.Name))
 			entry := exportManifestItem{Kind: item.Kind, Name: item.Name, Source: item.Definition.Source}
 			if err := addZipFile(zw, path.Join(dir, "docker-compose.yml"), item.Definition.YAML); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				writeServerError(w, r, err)
 				return
 			}
 			entry.Files = append(entry.Files, path.Join(dir, "docker-compose.yml"))
 			if strings.TrimSpace(item.Definition.Env) != "" {
 				if err := addZipFile(zw, path.Join(dir, ".env"), item.Definition.Env); err != nil {
-					http.Error(w, err.Error(), http.StatusInternalServerError)
+					writeServerError(w, r, err)
 					return
 				}
 				entry.EnvIncluded = true
@@ -174,15 +174,15 @@ Restauration indicative :
 Sans fichier .env, utiliser les variables d'environnement du fichier Compose.
 `
 		if err := addZipFile(zw, "manifest.json", string(manifestJSON)); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := addZipFile(zw, "README.txt", readme); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := zw.Close(); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 

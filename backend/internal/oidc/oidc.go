@@ -436,12 +436,14 @@ func pkceChallenge(verifier string) string {
 }
 
 // RandomToken returns a URL-safe random string of n bytes of entropy.
-func RandomToken(n int) string {
+// RandomToken returns a URL-safe token of n random bytes. Entropy failures are
+// reported instead of falling back to a predictable clock-based value.
+func RandomToken(n int) (string, error) {
 	buf := make([]byte, n)
 	if _, err := rand.Read(buf); err != nil {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
+		return "", err
 	}
-	return base64.RawURLEncoding.EncodeToString(buf)
+	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
 // AdminGroupName returns the configured admin group (for messages/UI).

@@ -392,6 +392,7 @@ func (s *updateWindowScheduler) execute(occurrence string) {
 	if raw, err := json.Marshal(run); err == nil {
 		_ = s.db.SaveSetting(updateWindowLastRunKey, string(raw))
 	}
+	// #nosec G706 -- only integer counters, no request-derived string
 	log.Printf("update window: finished (updated=%d failed=%d results=%d)", run.Updated, run.Failed, len(run.Results))
 }
 

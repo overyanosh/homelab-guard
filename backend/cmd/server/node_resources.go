@@ -41,7 +41,7 @@ func registerNodeResourceRoutes(mux *http.ServeMux, hub *agenthub.Hub) {
 
 			raw, err := hub.SendCommand(nodeID, action, payload, timeout)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
+				writeUpstreamError(w, r, err)
 				return
 			}
 			if msg := commandError(raw); msg != "" {

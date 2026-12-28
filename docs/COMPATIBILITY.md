@@ -12,14 +12,15 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** `0.9.75` (serveur et agents)
-**Version en préparation (main) :** `0.9.78`
+**Version en préparation (main) :** `0.9.79`
 **Version publiée sur Test/latest :** `0.9.70`
-**Dernière mise à jour :** `2026-12-27`
+**Dernière mise à jour :** `2026-12-28`
 
 ## Matrice
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.9.79` | **Non déployé** | Durcissement HTTP issu de l’audit : limites de corps, timeouts, RBAC fail-closed, limitation de débit, contrôle d’origine/CSRF, erreurs génériques, audit des mutations, en-têtes de sécurité. |
 | **Homelab Guard** | `0.9.78` | **Non déployé** | Audit API : inventaire des 149 routes, revue RBAC, constats et plan de remédiation. Aucun changement d’exécution. |
 | **Homelab Guard** | `0.9.77` | **Non déployé** | Gouvernance communautaire : rôles, code de conduite, DCO, modèles d’issue/PR, support et processus de publication. Aucun changement d’exécution. |
 | **Homelab Guard** | `0.9.76` | **Testé (CI)** | Tests d’intégration : protocole WebSocket réel, tests agent dans la CI, rollback de pile vérifié sur un moteur Docker/Podman réel. Aucun changement d’exécution. |

@@ -76,7 +76,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 		// Live containers labelled with their stack.
 		list, err := dockerCli.ContainerList(r.Context(), container.ListOptions{All: true})
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		for _, c := range list {
@@ -176,7 +176,7 @@ func registerStackRoutes(mux *http.ServeMux, dockerCli *client.Client, dbStore *
 		}
 		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveStack(name, req.YAML, req.Env); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

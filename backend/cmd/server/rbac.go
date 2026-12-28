@@ -30,7 +30,11 @@ const (
 type Permission string
 
 const (
-	PermissionDeny            Permission = ""
+	PermissionDeny Permission = ""
+	// PermissionAdmin marks routes reserved to administrators (secrets export,
+	// private keys, integration credentials). It is explicit so a route is never
+	// silently authorized merely because the caller is an administrator.
+	PermissionAdmin           Permission = "admin"
 	PermissionRead            Permission = "read"
 	PermissionComposeRead     Permission = "compose_read"
 	PermissionComposeValidate Permission = "compose_validate"
@@ -154,6 +158,34 @@ func isAdminOnlyRead(method, path string) bool {
 	return method == http.MethodGet && sshPublicKeyPath.MatchString(path)
 }
 
+// isKnownReadPath is the fail-closed allowlist for read-only API routes. Any
+// GET/HEAD route that is not listed here is denied instead of being implicitly
+// readable, so a new endpoint cannot leak data by omission.
+func isKnownReadPath(path string) bool {
+	switch {
+	case path == "/api/health", path == "/api/version":
+		return true
+	case strings.HasPrefix(path, "/api/docker/"):
+		return true
+	case path == "/api/nodes" || strings.HasPrefix(path, "/api/nodes/"):
+		return true
+	case strings.HasPrefix(path, "/api/proxmox/clusters"):
+		return true
+	case strings.HasPrefix(path, "/api/ssh/hosts"):
+		return true
+	case path == "/api/tailscale/status":
+		return true
+	case path == "/api/cloudflare/publications":
+		return true
+	case path == "/api/adguard/rewrites":
+		return true
+	case path == "/api/settings/critical-types", path == "/api/settings/update-window":
+		return true
+	default:
+		return false
+	}
+}
+
 // hasPermission is the handler-level entry point for defense-in-depth checks.
 // The middleware remains authoritative, but handlers can refuse a narrower
 // permission when an endpoint shares a path with another capability.
@@ -205,20 +237,32 @@ func requiredPermission(method, path string) Permission {
 	case isComposeRead(method, path):
 		return PermissionComposeRead
 	case isAdminOnlyRead(method, path):
-		return PermissionSSHManage
+		return PermissionAdmin
 	}
 
 	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
 		switch {
+		case path == "/api/docker/config/export":
+			return PermissionAdmin
 		case path == "/api/cloudflare/config", path == "/api/cloudflare/warp":
-			return PermissionCloudflareWrite
+			return PermissionAdmin
 		case strings.HasPrefix(path, "/api/tailscale/config"),
 			strings.HasPrefix(path, "/api/tailscale/keys"),
 			strings.HasPrefix(path, "/api/tailscale/acl"),
 			strings.HasPrefix(path, "/api/tailscale/dns"):
-			return PermissionTailscaleWrite
+			return PermissionAdmin
+		case strings.HasPrefix(path, "/api/jobs/"):
+			// Job results can embed compose files, agent payloads and errors.
+			return PermissionAdmin
+		case path == "/api/ai/config":
+			// Public model list (no secrets): the AI compose generator needs it
+			// for every role, including the no-OIDC viewer.
+			return PermissionRead
+		case isKnownReadPath(path):
+			return PermissionRead
+		default:
+			return PermissionDeny
 		}
-		return PermissionRead
 	}
 
 	switch {
@@ -254,6 +298,9 @@ func requiredPermission(method, path string) Permission {
 func permissionAllowed(role Role, permission Permission) bool {
 	if permission == PermissionDeny {
 		return false
+	}
+	if permission == PermissionAdmin {
+		return role == RoleAdmin
 	}
 	if role == RoleAdmin {
 		return true
@@ -300,9 +347,13 @@ func permissionAllowed(role Role, permission Permission) bool {
 }
 
 // authorize returns the decision and the permission that was evaluated. Keeping
-// both values makes denial logs and tests unambiguous.
+// both values makes denial logs and tests unambiguous. PermissionDeny always
+// wins, including for administrators: an unclassified route is closed.
 func authorize(role Role, method, path string) (bool, Permission) {
 	permission := requiredPermission(method, path)
+	if permission == PermissionDeny {
+		return false, permission
+	}
 	return role == RoleAdmin || permissionAllowed(role, permission), permission
 }
 
@@ -331,7 +382,9 @@ func rbacMiddleware(next http.Handler, provider *oidc.Provider) http.Handler {
 		role := roleForRequest(provider, r)
 		ok, permission := authorize(role, r.Method, r.URL.Path)
 		if !ok {
-			log.Printf("rbac: denied %s %s for role=%s permission=%s", r.Method, r.URL.Path, role, permission)
+			// #nosec G706 -- structured denial log; path is sanitized
+			log.Printf("rbac: denied method=%s path=%q role=%s permission=%s",
+				r.Method, sanitizeLogValue(r.URL.Path), role, permission)
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeJSON(w, http.StatusForbidden, map[string]any{
 					"error":      "forbidden",

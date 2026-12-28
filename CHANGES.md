@@ -2,6 +2,31 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.9.79 (2026-12-28) — Durcissement HTTP issu de l’audit
+
+- Limites de corps par famille (1/2/4/8 Mio) avec réponse `413`, y compris
+  pour les corps chunked (`http.MaxBytesError` converti en 413).
+- RBAC fail-closed : `PermissionDeny` refusé pour tous les rôles, permission
+  `PermissionAdmin` explicite (export, clés publiques, configurations
+  Cloudflare/Tailscale, jobs), allowlist des lectures et deux tests
+  d’inventaire (lectures + 90 mutations).
+- `http.Server` avec `ReadHeaderTimeout` 10 s, `IdleTimeout` 120 s et
+  `MaxHeaderBytes` 1 Mio.
+- Limitation de débit en mémoire (auth/agent par IP, IA et registre par
+  utilisateur) avec `429`/`Retry-After` ; `GUARD_RATE_LIMIT=off` pour désactiver.
+- Contrôle `Origin` + `Sec-Fetch-Site` + `Content-Type: application/json` sur
+  les mutations `/api/*`.
+- Réponses 5xx génériques avec `request_id` ; détail conservé dans les journaux
+  (110 emplacements).
+- Journal d’audit structuré des mutations (rôle, utilisateur, route, statut,
+  durée, IP).
+- `requestOrigin` : `GUARD_PUBLIC_URL` prioritaire, hôte canonique validé.
+- `RandomToken` retourne une erreur ; plus de repli sur l’horloge.
+- En-têtes de sécurité (CSP, `frame-ancestors`, HSTS, `Referrer-Policy`) et CSP
+  à nonce pour la coquille SPA.
+- Assainissement des valeurs de journal et annotations gosec justifiées.
+- Constats AUD-01/AUD-02 acceptés pour ce déploiement privé et documentés.
+
 ## Version 0.9.78 (2026-12-27) — Audit API
 
 - Inventaire des 149 enregistrements de routes (HTTP, WebSockets, public,

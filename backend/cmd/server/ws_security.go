@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -123,7 +124,7 @@ func canonicalOrigin(u *url.URL) string {
 		return ""
 	}
 	host := strings.ToLower(u.Hostname())
-	if host == "" {
+	if !validHostname(host) {
 		return ""
 	}
 	port := u.Port()
@@ -137,6 +138,33 @@ func canonicalOrigin(u *url.URL) string {
 		return scheme + "://" + host + ":" + port
 	}
 	return scheme + "://" + host
+}
+
+// validHostname accepts DNS labels and IP literals. Origin and Host headers are
+// attacker-controlled, so anything with separators or control characters is
+// rejected before being compared or printed.
+func validHostname(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+				continue
+			}
+			return false
+		}
+	}
+	return true
 }
 
 // wsConn serializes writes and applies a write deadline to every frame. Gorilla

@@ -5,6 +5,7 @@ import (
 	"html"
 	"html/template"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -112,20 +113,25 @@ func servePublicPage(w http.ResponseWriter, status int, title string, content te
 
 // requestOrigin rebuilds the public origin from the reverse-proxy headers so
 // robots.txt and sitemap.xml point at the right host without hardcoding it.
+// GUARD_PUBLIC_URL wins when set; otherwise the headers are validated as a real
+// scheme://host[:port] before being embedded in plain-text responses.
 func requestOrigin(r *http.Request) string {
-	scheme := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
-	if scheme == "" {
-		if r.TLS != nil {
-			scheme = "https"
-		} else {
-			scheme = "http"
-		}
+	if configured := originFromURL(os.Getenv("GUARD_PUBLIC_URL")); configured != "" {
+		return configured
+	}
+	scheme := "http"
+	forwardedProto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
+	if strings.EqualFold(forwardedProto, "https") || (forwardedProto == "" && r.TLS != nil) {
+		scheme = "https"
 	}
 	host := r.Host
 	if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); forwarded != "" {
 		host = forwarded
 	}
-	return scheme + "://" + host
+	if origin := canonicalOrigin(&url.URL{Scheme: scheme, Host: host}); origin != "" {
+		return origin
+	}
+	return scheme + "://localhost"
 }
 
 func publicContactEmail() string {
@@ -140,6 +146,7 @@ func renderPublicContent(content template.HTML, r *http.Request) template.HTML {
 	out := string(content)
 	out = strings.ReplaceAll(out, "{{ORIGIN}}", html.EscapeString(requestOrigin(r)))
 	out = strings.ReplaceAll(out, "{{CONTACT}}", html.EscapeString(publicContactEmail()))
+	// #nosec G203 -- placeholders are escaped with html.EscapeString
 	return template.HTML(out)
 }
 
@@ -156,6 +163,7 @@ func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider) {
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
+		// #nosec G705 -- requestOrigin returns a canonicalized scheme://host[:port]
 		fmt.Fprintf(w, "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", requestOrigin(r))
 	})
 	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +171,7 @@ func registerPublicPages(mux *http.ServeMux, provider *oidc.Provider) {
 		lastmod := time.Now().UTC().Format("2006-01-02")
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
+		// #nosec G705 -- requestOrigin returns a canonicalized scheme://host[:port]
 		fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>%s/</loc><lastmod>%s</lastmod><changefreq>monthly</changefreq><priority>1.0</priority></url>

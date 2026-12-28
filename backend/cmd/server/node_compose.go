@@ -57,7 +57,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			"allow_files":  filesAllowed,
 		}, 20*time.Second)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if msg := commandError(raw); msg != "" {
@@ -128,11 +128,11 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		}
 		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveCompose(key(nodeID, service), req.YAML); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := dbStore.SaveComposeEnv(key(nodeID, service), req.Env); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -256,7 +256,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		}
 		raw, err := hub.SendCommand(nodeID, "stacks_list", nil, 20*time.Second)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		if msg := commandError(raw); msg != "" {
@@ -339,11 +339,11 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 		}
 		req.YAML, _ = criticalCfg.Augment(req.YAML)
 		if err := dbStore.SaveCompose(key(nodeID, "stack/"+name), req.YAML); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		if err := dbStore.SaveComposeEnv(key(nodeID, "stack/"+name), req.Env); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -374,7 +374,7 @@ func registerNodeComposeRoutes(mux *http.ServeMux, hub *agenthub.Hub, dbStore *s
 			"allow_files": isAdminRequest(authProvider, r),
 		}, 30*time.Second)
 		if cerr != nil {
-			http.Error(w, cerr.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, cerr)
 			return
 		}
 		if msg := commandError(raw); msg != "" {

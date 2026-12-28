@@ -230,7 +230,7 @@ func registerCriticalSettingsRoutes(mux *http.ServeMux, s *criticalSettings, pro
 		}
 		cfg, err := s.Reset()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			writeServerError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"config": cfg})

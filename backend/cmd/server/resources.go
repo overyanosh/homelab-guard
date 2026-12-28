@@ -16,7 +16,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 	mux.HandleFunc("GET /api/docker/networks", func(w http.ResponseWriter, r *http.Request) {
 		out, err := dockerops.Networks(r.Context(), dockerCli)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -30,7 +30,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 		}
 		id, err := dockerops.CreateNetwork(r.Context(), dockerCli, req)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]string{"id": id, "name": req.Name})
@@ -38,7 +38,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 
 	mux.HandleFunc("DELETE /api/docker/networks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if err := dockerops.RemoveNetwork(r.Context(), dockerCli, r.PathValue("id")); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -47,7 +47,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 	mux.HandleFunc("POST /api/docker/networks/prune", func(w http.ResponseWriter, r *http.Request) {
 		deleted, err := dockerops.PruneNetworks(r.Context(), dockerCli)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted})
@@ -89,7 +89,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 			return
 		}
 		if err := dockerops.CreateVolume(r.Context(), dockerCli, req.Name, req.Driver); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]string{"name": req.Name})
@@ -98,7 +98,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 	mux.HandleFunc("DELETE /api/docker/volumes/{name}", func(w http.ResponseWriter, r *http.Request) {
 		force := r.URL.Query().Get("force") == "true"
 		if err := dockerops.RemoveVolume(r.Context(), dockerCli, r.PathValue("name"), force); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -124,7 +124,7 @@ func registerResourceRoutes(mux *http.ServeMux, dockerCli *client.Client) {
 				})
 				return
 			}
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			writeUpstreamError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{

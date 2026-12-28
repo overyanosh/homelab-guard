@@ -89,6 +89,7 @@ hors d'un réseau de confiance.
 | `OIDC_ADMIN_GROUP` | ⬜ | _(vide)_ | Groupe admin → **accès complet** |
 | `OIDC_USER_GROUP` | ⬜ | _(vide)_ | Groupe utilisateur → accès limité (agents, SSH, compose lecture seule) |
 | `OIDC_ALLOWED_EMAILS` / `OIDC_ALLOWED_DOMAINS` | ⬜ | — | Allowlist supplémentaire |
+| `GUARD_RATE_LIMIT` | ⬜ | _(actif)_ | `off` pour désactiver la limitation de débit |
 | `OIDC_SESSION_SECRET` | ⬜ | `MASTER_KEY` | Signature du cookie de session |
 
 Si **aucun** groupe n'est configuré, aucune restriction de groupe n'est appliquée :

@@ -273,6 +273,29 @@ Voir [`SSH-BASTION.md`](SSH-BASTION.md).
 > mais ne remplacent pas la protection contre un XSS same-origin dans
 > l'interface.
 
+### 4.9 Durcissement HTTP
+
+- **Corps bornés** : 1 Mio pour le JSON standard, 2 Mio pour l'IA, 4 Mio pour
+  Compose/stacks, 8 Mio pour l'import/export. Au-delà, la réponse est `413`.
+- **Timeouts serveur** : `ReadHeaderTimeout` 10 s, `IdleTimeout` 120 s,
+  `MaxHeaderBytes` 1 Mio. Les opérations longues restent détachées en jobs.
+- **Limitation de débit** : 30/min par IP pour `/auth/*`, 60/min par IP pour
+  `/ws/agent`, 12/min par utilisateur pour l'IA et 60/min pour les vérifications
+  d'images. Réponse `429` avec `Retry-After` ; `GUARD_RATE_LIMIT=off` désactive
+  le limiteur.
+- **Mutations same-origin** : `Origin` et `Sec-Fetch-Site` sont vérifiés, et un
+  corps non vide doit être `application/json` (`403`/`415` sinon).
+- **En-têtes** : CSP stricte (nonce pour la coquille SPA), `frame-ancestors
+  'none'`, `X-Content-Type-Options`, `Referrer-Policy` et HSTS lorsque la
+  requête est HTTPS.
+- **Audit** : chaque mutation API produit une ligne `audit:` avec rôle,
+  utilisateur, route, statut, durée et IP. Les erreurs 5xx renvoient un
+  `request_id` et gardent le détail dans le journal serveur.
+
+> Derrière un reverse proxy, celui-ci doit **écraser** `X-Forwarded-For` et
+> transmettre `X-Forwarded-Proto` ; sinon la limitation par IP et HSTS voient la
+> mauvaise valeur. Renseigner `GUARD_PUBLIC_URL` pour l'origine canonique.
+
 ### 4.9 mTLS interne NPM ↔ Guard — durcissement recommandé
 
 **Statut : durcissement recommandé, non bloquant.** Ce n’est pas une correction
