@@ -249,7 +249,7 @@ func TestHardenedChainOrder(t *testing.T) {
 	handler := rbacMiddleware(mux, nil)
 	handler = bodyLimitMiddleware(handler)
 	handler = mutationGuardMiddleware(handler)
-	handler = auditLogMiddleware(handler, nil)
+	handler = auditLogMiddleware(handler, nil, nil)
 	handler = authMiddleware(handler, nil)
 	handler = rateLimitMiddleware(handler, nil)
 	handler = securityHeadersMiddleware(handler)

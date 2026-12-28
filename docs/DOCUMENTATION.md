@@ -88,6 +88,7 @@ produit utilise des variables explicites :
 | `GUARD_BIND_ADDR` | Adresse d'écoute du port Compose (défaut `127.0.0.1`) | `127.0.0.1` |
 | `GUARD_CONTACT_EMAIL` | Contact affiché dans les pages légales | `contact@example.com` |
 | `GUARD_RATE_LIMIT` | `off` désactive la limitation de débit en mémoire | `off` |
+| `GUARD_EVENT_RETENTION_DAYS` | Rétention du journal d’événements (`0` = illimitée) | `30` |
 | `EXAMPLE_DOMAIN` | Domaine d'exemple | `example.com` |
 | `LAN_SUBNET` | Sous-réseau d'exemple (RFC 5737) | `192.0.2.0/24` |
 | `GUARD_NODE` | Hôte principal | `node-a` |

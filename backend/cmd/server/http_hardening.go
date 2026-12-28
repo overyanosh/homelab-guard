@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
+	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"golang.org/x/time/rate"
 )
 
@@ -327,7 +329,7 @@ func (w *statusWriter) Write(p []byte) (int, error) {
 
 // auditLogMiddleware emits one structured line per successful or failed API
 // mutation: who acted, on what, and the outcome. Read-only traffic is excluded.
-func auditLogMiddleware(next http.Handler, provider *oidc.Provider) http.Handler {
+func auditLogMiddleware(next http.Handler, provider *oidc.Provider, db *store.Store) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isMutation(r.Method) || !strings.HasPrefix(r.URL.Path, "/api/") {
 			next.ServeHTTP(w, r)
@@ -341,15 +343,35 @@ func auditLogMiddleware(next http.Handler, provider *oidc.Provider) http.Handler
 			status = http.StatusOK
 		}
 		// #nosec G706 -- structured audit line; user and path are sanitized
+		role := roleForRequest(provider, r)
+		actor := identityEmail(provider, r)
+		if actor == "" {
+			actor = string(role)
+		}
+		// #nosec G706 -- structured audit line; user and path are sanitized
 		log.Printf("audit: role=%s user=%q method=%s path=%q status=%d duration=%s ip=%s",
-			roleForRequest(provider, r),
-			sanitizeLogValue(identityEmail(provider, r)),
+			role,
+			sanitizeLogValue(actor),
 			r.Method,
 			sanitizeLogValue(r.URL.Path),
 			status,
 			time.Since(start).Round(time.Millisecond),
 			clientIP(r),
 		)
+		if db != nil {
+			event := store.Event{
+				Kind:    eventAPIMutation,
+				Status:  strconv.Itoa(status),
+				Actor:   actor,
+				Source:  "api",
+				Message: r.Method + " " + sanitizeLogValue(r.URL.Path),
+			}
+			eventCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			if err := db.AddEvent(eventCtx, event); err != nil {
+				log.Printf("events: store api mutation: %v", err)
+			}
+			cancel()
+		}
 	})
 }
 

@@ -2,6 +2,25 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.10.0 (2026-12-28) — Journal d’événements (Phase 2)
+
+- ADR-005 : décision d’un journal append-only dans SQLite, sources, rétention et
+  limites (agents distants non inclus).
+- Table `events` et index (date, nœud, type, conteneur), purge configurable
+  (`GUARD_EVENT_RETENTION_DAYS`, 30 jours par défaut, `0` = illimité).
+- Collecte des événements Docker du moteur local : création, démarrage, arrêt,
+  sortie, suppression, pause, OOM, santé, mise à jour, renommage.
+- Ingestion des mutations API (`api.mutation`) et des résultats de la fenêtre de
+  mise à jour (`container.update`).
+- `GET /api/events` (permission `read`) avec filtres nœud/type/conteneur,
+  recherche et pagination par curseur.
+- Onglet **Historique** FR/EN : filtres, recherche, actualisation automatique,
+  pagination et badges de statut.
+- Documentation `docs/EVENTS.md` et mise à jour ADR/architecture/roadmap.
+- Limites assumées : événements Docker des agents distants, jobs asynchrones
+  (effets visibles via `docker events`) et séries temporelles (Prometheus) hors
+  périmètre de ce lot.
+
 ## Version 0.9.79 (2026-12-28) — Durcissement HTTP issu de l’audit
 
 - Limites de corps par famille (1/2/4/8 Mio) avec réponse `413`, y compris

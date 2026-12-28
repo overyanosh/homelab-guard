@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.9.79"
+const appVersion = "0.10.0"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -112,6 +112,7 @@ func main() {
 	mux := http.NewServeMux()
 	jobs := newJobStore()
 	registerJobRoutes(mux, jobs)
+	registerEventRoutes(mux, dbStore)
 	spa := web.SPAHandler()
 
 	agentBinaryDir := os.Getenv("AGENT_BINARY_DIR")
@@ -221,12 +222,16 @@ func main() {
 
 	// --- Auto-register Local Agent (stable row, renameable) ---
 	localAgentNode, err := dbStore.EnsureLocalAgent("Local Host")
+	localNodeName := "local"
 	if err != nil {
 		log.Printf("Warning: could not register local agent: %v", err)
 	} else {
+		localNodeName = localAgentNode.Name
 		// #nosec G706 -- name is sanitized before logging
 		log.Printf("✅ Local agent ready (ID: %d, Name: %s)", localAgentNode.ID, sanitizeLogValue(localAgentNode.Name))
 	}
+	startDockerEventWatcher(context.Background(), dockerCli, dbStore, localNodeName)
+	runEventRetention(context.Background(), dbStore)
 
 	// --- Remote Agent Hub ---
 	mux.HandleFunc("GET /ws/agent", func(w http.ResponseWriter, r *http.Request) {
@@ -1597,7 +1602,7 @@ func main() {
 	handler = rbacMiddleware(handler, authProvider)
 	handler = bodyLimitMiddleware(handler)
 	handler = mutationGuardMiddleware(handler)
-	handler = auditLogMiddleware(handler, authProvider)
+	handler = auditLogMiddleware(handler, authProvider, dbStore)
 	handler = authMiddleware(handler, authProvider)
 	handler = rateLimitMiddleware(handler, authProvider)
 	handler = securityHeadersMiddleware(handler)

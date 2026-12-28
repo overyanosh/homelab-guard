@@ -392,8 +392,34 @@ func (s *updateWindowScheduler) execute(occurrence string) {
 	if raw, err := json.Marshal(run); err == nil {
 		_ = s.db.SaveSetting(updateWindowLastRunKey, string(raw))
 	}
+	s.recordUpdateEvents(run.Results)
 	// #nosec G706 -- only integer counters, no request-derived string
 	log.Printf("update window: finished (updated=%d failed=%d results=%d)", run.Updated, run.Failed, len(run.Results))
+}
+
+// recordUpdateEvents turns each container outcome into a journal event so the
+// UI shows what the automatic window changed, including rollbacks.
+func (s *updateWindowScheduler) recordUpdateEvents(results []updateWindowResult) {
+	if s.db == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, result := range results {
+		event := store.Event{
+			Node:      result.Node,
+			Kind:      eventContainerUpdate,
+			Container: result.Container,
+			Status:    result.Status,
+			Actor:     "scheduler",
+			Source:    "auto",
+			Message:   result.Message,
+		}
+		if err := s.db.AddEvent(ctx, event); err != nil {
+			log.Printf("events: store update window result: %v", err)
+			return
+		}
+	}
 }
 
 func (s *updateWindowScheduler) runLocal(ctx context.Context, cfg updateWindowConfig) []updateWindowResult {

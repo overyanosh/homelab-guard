@@ -134,7 +134,25 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-	);`
+	);
+	CREATE TABLE IF NOT EXISTS events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at INTEGER NOT NULL,
+		node TEXT NOT NULL DEFAULT '',
+		kind TEXT NOT NULL,
+		container TEXT NOT NULL DEFAULT '',
+		image TEXT NOT NULL DEFAULT '',
+		image_to TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT '',
+		actor TEXT NOT NULL DEFAULT '',
+		source TEXT NOT NULL DEFAULT '',
+		message TEXT NOT NULL DEFAULT '',
+		request_id TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+	CREATE INDEX IF NOT EXISTS idx_events_node ON events(node);
+	CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind);
+	CREATE INDEX IF NOT EXISTS idx_events_container ON events(container);`
 
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("schema migration failed: %w", err)

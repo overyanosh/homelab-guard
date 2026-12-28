@@ -173,6 +173,8 @@ func isKnownReadPath(path string) bool {
 		return true
 	case strings.HasPrefix(path, "/api/ssh/hosts"):
 		return true
+	case path == "/api/events":
+		return true
 	case path == "/api/tailscale/status":
 		return true
 	case path == "/api/cloudflare/publications":

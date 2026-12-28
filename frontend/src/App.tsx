@@ -40,11 +40,13 @@ import {
   Search,
   ExternalLink,
   LayoutGrid,
+  History,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SshTerminal } from './components/SshTerminal';
 import { AgentsPanel } from './components/AgentsPanel';
+import { EventsPanel } from './components/EventsPanel';
 import { ContainerTerminal } from './components/ContainerTerminal';
 import { CloudflarePanel } from './components/CloudflarePanel';
 import { TailscalePanel } from './components/TailscalePanel';
@@ -70,7 +72,7 @@ import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { useI18n } from './i18n';
 import { isJobAccepted, waitForJob, withAsync } from './jobs';
 
-type Tab = 'docker' | 'agents' | 'proxmox' | 'cloudflare' | 'tailscale' | 'ssh' | 'ai';
+type Tab = 'docker' | 'events' | 'agents' | 'proxmox' | 'cloudflare' | 'tailscale' | 'ssh' | 'ai';
 type DockerTab = 'containers' | 'stacks' | 'networks' | 'images' | 'volumes';
 type ContainerSortKey =
   | 'node'
@@ -378,6 +380,7 @@ type NavItem = { id: Tab; fr: string; en: string; icon: LucideIcon };
 const NAV_ITEMS: NavItem[] = [
   { id: 'agents', fr: 'Agents', en: 'Agents', icon: Server },
   { id: 'docker', fr: 'Containers', en: 'Containers', icon: Box },
+  { id: 'events', fr: 'Historique', en: 'History', icon: History },
   { id: 'proxmox', fr: 'Proxmox VE', en: 'Proxmox VE', icon: Server },
   { id: 'cloudflare', fr: 'Cloudflare', en: 'Cloudflare', icon: Cloud },
   { id: 'tailscale', fr: 'Tailscale', en: 'Tailscale', icon: Network },
@@ -426,6 +429,7 @@ function loadDefaultTab(): Tab {
 
 const SETTINGS_LABEL: Record<Tab, { fr: string; en: string }> = {
   docker: { fr: 'Containers', en: 'Containers' },
+  events: { fr: 'Historique', en: 'History' },
   agents: { fr: 'Agents', en: 'Agents' },
   proxmox: { fr: 'Proxmox VE', en: 'Proxmox VE' },
   cloudflare: { fr: 'Cloudflare & WARP', en: 'Cloudflare & WARP' },
@@ -1980,7 +1984,7 @@ export default function App() {
               >
                 <Icon className="w-4 h-4" /> {label}
               </button>
-              {id !== 'agents' && (
+              {id !== 'agents' && id !== 'events' && (
                 <button
                   onClick={() => openSettings(id)}
                   title={t(`Réglages — ${label}`, `Settings — ${label}`)}
@@ -2133,6 +2137,8 @@ export default function App() {
             {tab === 'agents' && (
               <AgentsPanel canManage={canAgentsManage} onNodesChanged={loadNodes} />
             )}
+
+            {tab === 'events' && <EventsPanel />}
 
             {tab === 'docker' && (
               <section>
