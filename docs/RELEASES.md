@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.12.1** (main, non déployée) | 2026-12-28 | Corrige la recréation des conteneurs sur Podman en cgroup v2 : les mises à jour et retours arrière n’échouent plus sur `memory swappiness`. | Mettre à jour le serveur et les agents, en priorité ceux qui utilisent Podman. |
 | **0.12.0** (main, non déployée) | 2026-12-28 | Les mises à jour deviennent transactionnelles : validation prolongée, reprise automatique après un crash et conservation de la version précédente. Un bouton **retour arrière** permet de restaurer la version précédente depuis l’interface. | Mettre à jour le serveur **et les agents** (le rollback et la reprise sont exécutés côté agent). |
 | **0.11.0** (déployée) | 2026-12-28 | Nouvel onglet **Catalogue** : tous les services de tous les nœuds, leurs stacks, groupes, réseaux, ports et URLs publiées via NPM, avec les dépendances déduites. Les agents hors ligne sont signalés sans bloquer la vue. | Déployé sur le serveur de référence ; agents `0.10.2` inchangés. |
 | **0.10.2** (déployée) | 2026-12-28 | L’historique couvre désormais les conteneurs de **tous les agents**, ainsi que les déploiements Compose et de stacks. Les échecs de déploiement sont visibles avec les logs et le diagnostic, et la console IA peut les analyser. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.10.2`. Agent Proxmox encore en `0.9.79` : exécuter `install-proxmox-agent.sh --upgrade` pour activer ses événements. |

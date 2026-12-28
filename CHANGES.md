@@ -2,6 +2,15 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.12.1 (2026-12-28) — Compatibilité Podman cgroup v2
+
+- `sanitizeHostConfigForRecreate` retire un `MemorySwappiness=0` explicite avant
+  de recréer un conteneur ; Podman/crun refuse cette valeur en cgroup v2, Docker
+  l’accepte.
+- Repli supplémentaire si la création échoue sur `memory swappiness`.
+- Validé par un cycle réel promotion → `__guard_prev` → rollback sur Podman.
+- Aucun changement d’API ni de protocole.
+
 ## Version 0.12.0 (2026-12-28) — Mises à jour transactionnelles et rollback
 
 - ADR-008 : cycle transactionnel conservant l’ancien conteneur jusqu’à la

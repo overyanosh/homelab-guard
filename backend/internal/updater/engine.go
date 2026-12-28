@@ -223,7 +223,7 @@ func (e *Engine) startSandbox(ctx context.Context, inspect dockerTypes.Container
 		hostCfg.NetworkMode = container.NetworkMode(names[0])
 	}
 
-	resp, err := e.docker.ContainerCreate(ctx, &sandboxCfg, &hostCfg, &network.NetworkingConfig{}, nil, sandboxName)
+	resp, err := e.createContainerCompat(ctx, &sandboxCfg, &hostCfg, &network.NetworkingConfig{}, sandboxName)
 	if err != nil {
 		return "", err
 	}
@@ -465,6 +465,36 @@ func originalNameFromBackup(name string) string {
 	return name[:idx]
 }
 
+// sanitizeHostConfigForRecreate removes an explicit MemorySwappiness=0, which
+// Podman+crun rejects on cgroup v2 at start time. Docker accepts it, but an
+// explicit zero is not portable and clearing it keeps the default kernel value.
+func sanitizeHostConfigForRecreate(host *container.HostConfig) *container.HostConfig {
+	if host == nil || host.MemorySwappiness == nil || *host.MemorySwappiness != 0 {
+		return host
+	}
+	clone := *host
+	clone.MemorySwappiness = nil
+	return &clone
+}
+
+// createContainerCompat works around a Podman cgroup v2 incompatibility: when
+// the inspected HostConfig carries an explicit MemorySwappiness (Podman tends to
+// set 0), crun refuses to start the recreated container. Docker accepts it, so
+// the retry only happens on that precise error and only when the field is set.
+func (e *Engine) createContainerCompat(ctx context.Context, cfg *container.Config, host *container.HostConfig, netCfg *network.NetworkingConfig, name string) (container.CreateResponse, error) {
+	resp, err := e.docker.ContainerCreate(ctx, cfg, host, netCfg, nil, name)
+	if err == nil {
+		return resp, nil
+	}
+	if host == nil || host.MemorySwappiness == nil || !strings.Contains(strings.ToLower(err.Error()), "memory swappiness") {
+		return resp, err
+	}
+	clone := *host
+	clone.MemorySwappiness = nil
+	log.Printf("updater: retrying container %s without MemorySwappiness (Podman cgroup v2)", name)
+	return e.docker.ContainerCreate(ctx, cfg, &clone, netCfg, nil, name)
+}
+
 func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome {
 	timeout := spec.StopTimeout
 	if timeout <= 0 {
@@ -494,7 +524,7 @@ func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome 
 	if netCfg == nil {
 		netCfg = &network.NetworkingConfig{}
 	}
-	created, err := e.docker.ContainerCreate(ctx, spec.Config, spec.HostConfig, netCfg, nil, spec.Name)
+	created, err := e.createContainerCompat(ctx, spec.Config, sanitizeHostConfigForRecreate(spec.HostConfig), netCfg, spec.Name)
 	if err != nil {
 		restoreErr := e.restoreBackupState(spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
 		if restoreErr != nil {
