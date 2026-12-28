@@ -2,6 +2,19 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.11.0 (2026-12-28) — Catalogue de services (Phase 2)
+
+- ADR-007 : catalogue calculé à la demande, sans table d’inventaire.
+- `GET /api/catalog` (permission `read`) : agrégation du moteur local et des
+  agents Docker, labels `guard.*`/Compose, réseaux, ports, URLs NPM, cache 10 s.
+- Liens inférés : stacks, réseaux Docker non standard (par nœud) et upstreams
+  NPM ; déduplication et plafond de 2 000 liens.
+- Onglet **Catalogue** : compteurs, filtres nœud/recherche, tableau des services
+  et tableau des dépendances, avertissements agents/NPM.
+- Tests unitaires d’agrégation (URLs NPM par nœud, réseaux cross-node, doublons).
+- Documentation `CATALOG.md`, ADR-007 et mise à jour roadmap/architecture.
+- Aucun changement de protocole agent.
+
 ## Version 0.10.2 (2026-12-28) — Événements des agents et déploiements
 
 - ADR-006 : trame `event` non sollicitée sur le WebSocket agent, compatible

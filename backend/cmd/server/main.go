@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.10.2"
+const appVersion = "0.11.0"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -232,6 +232,7 @@ func main() {
 	startAgentEventIngest(hub, dbStore, localAgentNode.ID)
 	runEventRetention(context.Background(), dbStore)
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs, localNodeName)
+	registerCatalogRoutes(mux, dockerCli, hub, dbStore, criticalCfg, localNodeName)
 	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub, updateEngine, jobs, criticalCfg, localNodeName), authProvider)
 
 	// --- Remote Agent Hub ---

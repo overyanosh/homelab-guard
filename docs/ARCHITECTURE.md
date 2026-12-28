@@ -1,6 +1,6 @@
 # Architecture de Homelab Guard
 
-> Version de référence : **0.10.2** · Dernière mise à jour : **2026-12-28**
+> Version de référence : **0.11.0** · Dernière mise à jour : **2026-12-28**
 
 Ce document décrit l'**architecture réellement implémentée** dans la version
 courante, la compare à l'**architecture cible** de [`STRATEGY.md`](STRATEGY.md)
@@ -329,7 +329,7 @@ une procédure de restauration testée. Voir
 
 ## 6. Architecture actuelle et architecture cible
 
-| Domaine | Architecture actuelle (0.10.2) | Architecture cible (`STRATEGY.md`) |
+| Domaine | Architecture actuelle (0.11.0) | Architecture cible (`STRATEGY.md`) |
 |---|---|---|
 | **Cœur** | Serveur Go monolithique, packages `internal/*` par domaine | Cœur métier séparé des technologies (`core/`, `adapters/`, `modules/`, `api/`) |
 | **Interface** | SPA React embarquée via `go:embed` | Conservée |
@@ -338,7 +338,7 @@ une procédure de restauration testée. Voir
 | **Agents** | WebSocket JSON, protocole versionné `1.0` avec handshake, `request_id`, heartbeat, jeton Bearer, mTLS optionnel | Contrat versionné, capacités négociées, auth individuelle, rotation de certificats, mise à jour contrôlée |
 | **Bastion SSH** | Relais via agent enrôlé (`ssh_open`/`ssh_output`), TOFU vérifié par l'agent ; Guard ne joint jamais la cible | Conservé, avec audit de session et contrôle de commande |
 | **Politiques** | OIDC + rôles administrateur/utilisateur/spectateur, services critiques, approbations IA | Moteur de politiques commun pour toutes les opérations sensibles |
-| **Supervision** | Conteneurs, métriques Proxmox, journaux, vérification d'images, journal d'événements (local et agents) | Dépendances, seuils, alertes, Prometheus/Grafana |
+| **Supervision** | Conteneurs, métriques Proxmox, journaux, vérification d'images, journal d'événements, catalogue de services | Seuils, alertes, Prometheus/Grafana |
 | **Sécurité** | Durcissement documenté, audit manuel | Centre de sécurité : configuration, vulnérabilités, conformité, résilience |
 | **Sauvegardes** | Procédure documentée, manuelle | Vérification de l'état des sauvegardes et de la capacité de restauration |
 | **Mises à jour** | Pipeline 4 phases, labels `guard.*`, retour arrière conteneur | Fiabilisation, retour arrière données, tests de scénarios de panne |
@@ -414,7 +414,7 @@ de chaque décision sont dans [`ADR.md`](ADR.md).
 
 ## 9. Références
 
-- Décisions : [`ADR.md`](ADR.md) — ADR-001 à ADR-006.
+- Décisions : [`ADR.md`](ADR.md) — ADR-001 à ADR-007.
 - Code : [`backend/cmd/server/main.go`](../backend/cmd/server/main.go),
   [`backend/internal/agenthub/hub.go`](../backend/internal/agenthub/hub.go),
   [`backend/internal/updater/engine.go`](../backend/internal/updater/engine.go),

@@ -259,6 +259,7 @@ func TestReadRouteInventory(t *testing.T) {
 		"/api/cloudflare/publications",
 		"/api/docker/containers",
 		"/api/events",
+		"/api/catalog",
 		"/api/docker/containers/abc/logs",
 		"/api/docker/disk-usage",
 		"/api/docker/images",
