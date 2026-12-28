@@ -111,6 +111,26 @@ et activer les **WebSockets** avec un timeout long pour les sessions SSH
 interactives. Guard doit être attaché au réseau Docker `proxy` de NPM, sans
 publication du port `9015` sur l'hôte.
 
+Depuis 0.9.79, Guard borne lui-même les corps de requête (jusqu'à 8 Mio pour
+l'import/export). Le proxy doit donc autoriser au moins cette taille et laisser
+passer les en-têtes d'origine :
+
+```nginx
+client_max_body_size 10m;
+proxy_connect_timeout 60s;
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Host $host;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Sans `client_max_body_size`, nginx refuse à 1 Mio les composes un peu gros.
+Conserver `X-Forwarded-Proto` correct : Guard s'en sert pour marquer les cookies
+`Secure` et émettre HSTS. Le proxy doit également **écraser**
+`X-Forwarded-For` (ou transmettre une chaîne de confiance) pour que la
+limitation de débit par IP ne soit pas contournable.
+
 Les agents utilisent l'URL publique `https://guard.example.com` : Guard la convertit
 en `wss://guard.example.com`, et NPM relaie vers le réseau Docker privé. Ne jamais
 configurer un agent avec `http://<ip-lan>:9015`.
