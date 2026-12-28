@@ -13,7 +13,7 @@ func TestEventJournalLifecycle(t *testing.T) {
 
 	events := []Event{
 		{Node: "NAS", Kind: "container.start", Container: "sonarr", Image: "lscr.io/linuxserver/sonarr", Source: "docker", At: base},
-		{Node: "NAS", Kind: "container.die", Container: "sonarr", Status: "137", Source: "docker", At: base.Add(time.Minute)},
+		{Node: "NAS", Kind: "container.die", Container: "sonarr", Status: "137", Source: "docker", Details: "exit logs", At: base.Add(time.Minute)},
 		{Node: "Dockerbay", Kind: "container.create", Container: "immich", Source: "docker", At: base.Add(2 * time.Minute)},
 	}
 	for _, event := range events {
@@ -34,6 +34,9 @@ func TestEventJournalLifecycle(t *testing.T) {
 	}
 	if all[0].CreatedAt == "" {
 		t.Fatal("created_at must be filled")
+	}
+	if all[1].Details != "exit logs" {
+		t.Fatalf("details = %q", all[1].Details)
 	}
 
 	byNode, err := st.ListEvents(ctx, EventFilter{Node: "NAS"})

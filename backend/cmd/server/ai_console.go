@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	dockerTypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
@@ -19,6 +20,7 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
 	"github.com/overyanosh/homelab-guard/backend/internal/tailscale"
+	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 )
 
 type aiChatToolCall struct {
@@ -50,13 +52,20 @@ type aiConsole struct {
 	db        *store.Store
 	dockerCli *client.Client
 	hub       *agenthub.Hub
+	engine    *updater.Engine
+	jobs      *jobStore
+	critical  *criticalSettings
+	localNode string
 
 	mu      sync.Mutex
 	pending map[string]aiPendingAction
 }
 
-func newAIConsole(db *store.Store, dockerCli *client.Client, hub *agenthub.Hub) *aiConsole {
-	return &aiConsole{db: db, dockerCli: dockerCli, hub: hub, pending: map[string]aiPendingAction{}}
+func newAIConsole(db *store.Store, dockerCli *client.Client, hub *agenthub.Hub, engine *updater.Engine, jobs *jobStore, critical *criticalSettings, localNode string) *aiConsole {
+	return &aiConsole{
+		db: db, dockerCli: dockerCli, hub: hub, engine: engine, jobs: jobs,
+		critical: critical, localNode: localNode, pending: map[string]aiPendingAction{},
+	}
 }
 
 func (c *aiConsole) putPending(action aiPendingAction) {
@@ -800,6 +809,39 @@ func (c *aiConsole) tools() []aiConsoleTool {
 			Run: func(_ context.Context, args map[string]any) (any, error) { return c.deleteAIEndpoint(args) },
 		},
 		{
+			Name:        "list_update_events",
+			Description: "List recent container update events (failures by default) with status, error message, container logs and AI diagnosis. Use it before retrying a failed update.",
+			Parameters: aiObject(map[string]any{
+				"node":          map[string]any{"type": "string"},
+				"container":     map[string]any{"type": "string"},
+				"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 50},
+				"failures_only": map[string]any{"type": "boolean"},
+			}),
+			Run: c.listUpdateEvents,
+		},
+		{
+			Name:        "get_job",
+			Description: "Read the status, result or error of an asynchronous job started by upgrade_container.",
+			Parameters:  aiObject(map[string]any{"job_id": map[string]any{"type": "string"}}, "job_id"),
+			Run:         c.getJob,
+		},
+		{
+			Name:        "upgrade_container",
+			Description: "Start an asynchronous container update (pull, sandbox test, promote, automatic rollback). Returns a job_id to poll with get_job. Critical services require confirm_critical=true.",
+			Parameters: aiObject(map[string]any{
+				"node":             map[string]any{"type": "string"},
+				"container":        map[string]any{"type": "string"},
+				"target_image":     map[string]any{"type": "string"},
+				"force":            map[string]any{"type": "boolean"},
+				"confirm_critical": map[string]any{"type": "boolean"},
+			}, "container"),
+			Write: true,
+			Summary: func(args map[string]any) string {
+				return fmt.Sprintf("Mettre à jour le conteneur %s sur %s", argString(args, "container"), argString(args, "node"))
+			},
+			Run: c.upgradeContainer,
+		},
+		{
 			Name: "set_default_ai_endpoint", Description: "Set the default AI endpoint and optionally its model.",
 			Parameters: aiObject(map[string]any{"endpoint_id": map[string]any{"type": "string"}, "model": map[string]any{"type": "string"}}, "endpoint_id"),
 			Write:      true,
@@ -809,6 +851,165 @@ func (c *aiConsole) tools() []aiConsoleTool {
 			Run: func(_ context.Context, args map[string]any) (any, error) { return c.setDefaultAIEndpoint(args) },
 		},
 	}
+}
+
+func argInt(args map[string]any, key string) int {
+	switch value := args[key].(type) {
+	case float64:
+		return int(value)
+	case int:
+		return value
+	case string:
+		if parsed, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
+			return parsed
+		}
+	}
+	return 0
+}
+
+func isUpdateFailureStatus(status string) bool {
+	switch status {
+	case "error", "failed", "test-failed", "rolled-back", "critical-hold":
+		return true
+	}
+	return false
+}
+
+func (c *aiConsole) listUpdateEvents(ctx context.Context, args map[string]any) (any, error) {
+	if c.db == nil {
+		return nil, fmt.Errorf("event journal unavailable")
+	}
+	limit := argInt(args, "limit")
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+	node := strings.TrimSpace(argString(args, "node"))
+	if strings.EqualFold(node, "local") || node == "0" {
+		node = c.localNode
+	}
+	eventsList, err := c.db.ListEvents(ctx, store.EventFilter{
+		Kind:      eventContainerUpdate,
+		Node:      node,
+		Container: strings.TrimSpace(argString(args, "container")),
+		Limit:     limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	failuresOnly := true
+	if _, ok := args["failures_only"]; ok {
+		failuresOnly = argBool(args["failures_only"])
+	}
+	out := make([]map[string]any, 0, len(eventsList))
+	for _, event := range eventsList {
+		if failuresOnly && !isUpdateFailureStatus(event.Status) {
+			continue
+		}
+		out = append(out, map[string]any{
+			"id": event.ID, "created_at": event.CreatedAt, "node": event.Node,
+			"container": event.Container, "image": event.Image, "image_to": event.ImageTo,
+			"status":  event.Status,
+			"message": truncateEventText(event.Message, 2<<10),
+			"details": truncateEventText(event.Details, 12<<10),
+			"actor":   event.Actor, "source": event.Source,
+		})
+	}
+	return out, nil
+}
+
+func (c *aiConsole) getJob(_ context.Context, args map[string]any) (any, error) {
+	if c.jobs == nil {
+		return nil, fmt.Errorf("job store unavailable")
+	}
+	id := strings.TrimSpace(argString(args, "job_id"))
+	if id == "" {
+		return nil, fmt.Errorf("job_id is required")
+	}
+	record, ok := c.jobs.get(id)
+	if !ok {
+		return nil, fmt.Errorf("job %q not found (jobs are kept for one hour)", id)
+	}
+	return record, nil
+}
+
+func (c *aiConsole) inspectLocalContainer(ctx context.Context, ref string) (dockerTypes.ContainerJSON, error) {
+	if c.dockerCli == nil {
+		return dockerTypes.ContainerJSON{}, fmt.Errorf("docker client unavailable")
+	}
+	list, err := c.dockerCli.ContainerList(ctx, container.ListOptions{All: true})
+	if err != nil {
+		return dockerTypes.ContainerJSON{}, err
+	}
+	for _, item := range list {
+		match := strings.HasPrefix(item.ID, ref)
+		if !match {
+			for _, name := range item.Names {
+				if strings.TrimPrefix(name, "/") == ref {
+					match = true
+					break
+				}
+			}
+		}
+		if match {
+			return c.dockerCli.ContainerInspect(ctx, item.ID)
+		}
+	}
+	return dockerTypes.ContainerJSON{}, fmt.Errorf("container %q not found", ref)
+}
+
+func (c *aiConsole) upgradeContainer(ctx context.Context, args map[string]any) (any, error) {
+	if c.engine == nil && c.hub == nil {
+		return nil, fmt.Errorf("update engine unavailable")
+	}
+	if c.jobs == nil {
+		return nil, fmt.Errorf("job store unavailable")
+	}
+	nodeID, _, err := c.resolveNode(argString(args, "node"))
+	if err != nil {
+		return nil, err
+	}
+	containerRef := strings.TrimSpace(argString(args, "container"))
+	if containerRef == "" {
+		return nil, fmt.Errorf("container is required")
+	}
+	targetImage := strings.TrimSpace(argString(args, "target_image"))
+	force := argBool(args["force"])
+	confirmCritical := argBool(args["confirm_critical"])
+	// Confirming a critical service is the operator's explicit go-ahead, which
+	// is what `force` encodes for the update engine (critical hold / notify).
+	if confirmCritical && !force {
+		force = true
+	}
+
+	if nodeID == 0 {
+		inspect, err := c.inspectLocalContainer(ctx, containerRef)
+		if err != nil {
+			return nil, err
+		}
+		containerRef = inspect.ID
+		if c.critical != nil && c.critical.IsCritical(inspect) && !confirmCritical {
+			return nil, fmt.Errorf("container %s is critical; set confirm_critical=true after operator review", strings.TrimPrefix(inspect.Name, "/"))
+		}
+	} else if c.critical != nil && !confirmCritical {
+		if name, ok := c.critical.RemoteCriticalName(c.hub, nodeID, containerRef); ok {
+			return nil, fmt.Errorf("container %s is critical; set confirm_critical=true after operator review", name)
+		}
+	}
+
+	nodeName := nodeNameFor(c.db, nodeID, c.localNode)
+	actor := "ai-console"
+	record := c.jobs.start(func(jobCtx context.Context) (any, error) {
+		result, runErr := runContainerUpgrade(jobCtx, c.engine, c.hub, nodeID, containerRef, targetImage, force, confirmCritical)
+		recordUpdateOutcome(c.db, nodeName, actor, "ai", containerRef, targetImage, result, runErr)
+		if runErr != nil {
+			return nil, runErr
+		}
+		return result, nil
+	})
+	return map[string]any{
+		"job_id": record.ID, "status": record.Status,
+		"node": nodeName, "container": containerRef,
+	}, nil
 }
 
 func (c *aiConsole) findTool(name string) (aiConsoleTool, bool) {

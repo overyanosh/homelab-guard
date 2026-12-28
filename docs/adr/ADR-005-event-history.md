@@ -42,8 +42,10 @@ Sources de la première version :
    conteneurs de l’hôte qui exécute Guard, y compris les actions hors Guard ;
 2. **Mutations API** : une ligne par requête `POST/PUT/PATCH/DELETE` avec rôle,
    utilisateur, route et statut ;
-3. **Fenêtre de mise à jour** : un événement par conteneur traité
-   (`promoted`, `updated`, `rolled-back`, `failed`).
+3. **Résultats de mise à jour** (manuelle, flotte, fenêtre automatique, console
+   IA) : un événement par conteneur traité, avec le statut (`promoted`,
+   `test-failed`, `rolled-back`, `error`) et, en cas d’échec, les journaux du
+   conteneur et le diagnostic IA dans un champ `details`.
 
 Les événements sont exposés par `GET /api/events` (permission `read`) avec
 filtres `node`, `kind`, `container`, `q`, pagination `before`/`limit`, et affichés
@@ -79,9 +81,11 @@ puis toutes les 6 heures.
   agent devra exposer un flux d’événements dans un lot ultérieur.
 - Les événements Docker ne portent pas l’acteur : l’identité provient de la
   mutation API correspondante, pas du démon.
-- Les jobs asynchrones ne sont pas dupliqués dans le journal : leurs effets
-  apparaissent via `docker events` ; seules les erreurs d’API restent dans les
-  logs avec `request_id`.
+- Les **résultats** de mise à jour sont journalisés, mais pas le détail d’un job
+  asynchrone réussi au-delà de son effet Docker. Les erreurs de mise à jour sont
+  conservées avec logs et diagnostic pour être reprises par la console IA.
+- Les erreurs de déploiement Compose ne sont pas encore journalisées ; elles
+  restent dans les jobs et les logs HTTP.
 
 ## Références
 

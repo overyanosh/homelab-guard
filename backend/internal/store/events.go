@@ -23,6 +23,7 @@ type Event struct {
 	Source    string    `json:"source,omitempty"`
 	Message   string    `json:"message,omitempty"`
 	RequestID string    `json:"request_id,omitempty"`
+	Details   string    `json:"details,omitempty"`
 	At        time.Time `json:"-"`
 }
 
@@ -52,11 +53,11 @@ func (s *Store) AddEvent(ctx context.Context, e Event) error {
 		return fmt.Errorf("event kind is required")
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO events
-		(created_at, node, kind, container, image, image_to, status, actor, source, message, request_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(created_at, node, kind, container, image, image_to, status, actor, source, message, request_id, details)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		eventTime(e).UnixMilli(),
 		e.Node, e.Kind, e.Container, e.Image, e.ImageTo,
-		e.Status, e.Actor, e.Source, e.Message, e.RequestID,
+		e.Status, e.Actor, e.Source, e.Message, e.RequestID, e.Details,
 	)
 	if err != nil {
 		return fmt.Errorf("insert event: %w", err)
@@ -99,7 +100,7 @@ func (s *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event, er
 		args = append(args, filter.BeforeID)
 	}
 
-	query := `SELECT id, created_at, node, kind, container, image, image_to, status, actor, source, message, request_id
+	query := `SELECT id, created_at, node, kind, container, image, image_to, status, actor, source, message, request_id, details
 		FROM events`
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
@@ -118,7 +119,7 @@ func (s *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event, er
 		var e Event
 		var createdMs int64
 		if err := rows.Scan(&e.ID, &createdMs, &e.Node, &e.Kind, &e.Container,
-			&e.Image, &e.ImageTo, &e.Status, &e.Actor, &e.Source, &e.Message, &e.RequestID); err != nil {
+			&e.Image, &e.ImageTo, &e.Status, &e.Actor, &e.Source, &e.Message, &e.RequestID, &e.Details); err != nil {
 			return nil, fmt.Errorf("scan event: %w", err)
 		}
 		e.CreatedAt = time.UnixMilli(createdMs).UTC().Format(time.RFC3339)

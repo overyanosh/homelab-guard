@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.10.0"
+const appVersion = "0.10.1"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -195,7 +195,6 @@ func main() {
 	registerCloudflareRoutes(mux, dbStore, dockerCli, authProvider)
 	registerTailscaleRoutes(mux, dbStore, dockerCli, hub, authProvider)
 	registerAIRoutes(mux, dbStore, authProvider)
-	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub), authProvider)
 
 	// Multi-service compose stacks (local) and everything remote-agent related.
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs)
@@ -232,6 +231,7 @@ func main() {
 	}
 	startDockerEventWatcher(context.Background(), dockerCli, dbStore, localNodeName)
 	runEventRetention(context.Background(), dbStore)
+	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub, updateEngine, jobs, criticalCfg, localNodeName), authProvider)
 
 	// --- Remote Agent Hub ---
 	mux.HandleFunc("GET /ws/agent", func(w http.ResponseWriter, r *http.Request) {
@@ -577,19 +577,26 @@ func main() {
 			"force":            r.URL.Query().Get("force") == "true",
 			"confirm_critical": criticalConfirmed(r),
 		}
+		actor := requestActor(authProvider, r)
+		nodeName := nodeNameFor(dbStore, nodeID, "")
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
 			raw, err := hub.SendCommand(nodeID, "upgrade_container", payload, 2*time.Minute)
 			if err != nil {
+				recordUpdateOutcome(dbStore, nodeName, actor, "api", r.PathValue("cid"), strings.TrimSpace(req.TargetImage), nil, err)
 				return nil, err
 			}
 			var result updater.UpdateResult
-			if json.Unmarshal(raw, &result) == nil {
-				// The registry check may have been a stale digest false positive:
-				// always drop the cache entry so the next check reflects the image
-				// that is actually running now.
-				imageUpdateChecker.Forget(result.Image)
-				imageUpdateChecker.Forget(req.TargetImage)
+			if unmarshalErr := json.Unmarshal(raw, &result); unmarshalErr != nil {
+				recordUpdateOutcome(dbStore, nodeName, actor, "api", r.PathValue("cid"), strings.TrimSpace(req.TargetImage), nil,
+					fmt.Errorf("invalid agent upgrade response: %w", unmarshalErr))
+				return rawJSON(raw), nil
 			}
+			// The registry check may have been a stale digest false positive:
+			// always drop the cache entry so the next check reflects the image
+			// that is actually running now.
+			imageUpdateChecker.Forget(result.Image)
+			imageUpdateChecker.Forget(req.TargetImage)
+			recordUpdateOutcome(dbStore, nodeName, actor, "api", r.PathValue("cid"), strings.TrimSpace(req.TargetImage), &result, nil)
 			return rawJSON(raw), nil
 		})
 	})
@@ -948,8 +955,10 @@ func main() {
 			}
 		}
 		force := r.URL.Query().Get("force") == "true"
+		actor := requestActor(authProvider, r)
 		runLongOperation(w, r, jobs, http.StatusInternalServerError, func(ctx context.Context) (any, error) {
 			result, err := updateEngine.EvaluateAndUpgradeTo(ctx, id, targetImage, force)
+			recordUpdateOutcome(dbStore, localNodeName, actor, "api", id, targetImage, result, err)
 			if err != nil {
 				return nil, err
 			}
@@ -983,14 +992,15 @@ func main() {
 			}
 			res, err := updateEngine.EvaluateAndUpgrade(r.Context(), c.ID, false)
 			if err != nil {
-				results = append(results, &updater.UpdateResult{
-					ContainerName: c.Names[0],
+				res = &updater.UpdateResult{
+					ContainerName: strings.TrimPrefix(c.Names[0], "/"),
 					Image:         c.Image,
-					Status:        "error: " + err.Error(),
-				})
-				continue
+					Status:        "error",
+					Message:       err.Error(),
+				}
 			}
 			results = append(results, res)
+			recordUpdateOutcome(dbStore, localNodeName, requestActor(authProvider, r), "api", res.ContainerName, "", res, nil)
 		}
 		writeJSON(w, http.StatusOK, results)
 	})

@@ -289,8 +289,10 @@ Voir [`SSH-BASTION.md`](SSH-BASTION.md).
   'none'`, `X-Content-Type-Options`, `Referrer-Policy` et HSTS lorsque la
   requête est HTTPS.
 - **Journal d’événements** : table locale `events` (30 jours par défaut,
-  `GUARD_EVENT_RETENTION_DAYS`), sans secrets ; elle contient l’email de
-  l’acteur et les métadonnées des conteneurs.
+  `GUARD_EVENT_RETENTION_DAYS`), accessible en lecture aux rôles authentifiés.
+  Elle contient l’email de l’acteur, les métadonnées des conteneurs et, pour un
+  échec de mise à jour, les journaux capturés et le diagnostic IA — comme
+  l’endpoint de logs existant. Guard n’y ajoute aucun secret.
 - **Audit** : chaque mutation API produit une ligne `audit:` avec rôle,
   utilisateur, route, statut, durée et IP. Les erreurs 5xx renvoient un
   `request_id` et gardent le détail dans le journal serveur.

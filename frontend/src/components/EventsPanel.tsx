@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, History, RefreshCw, Search } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -15,6 +15,7 @@ interface EventItem {
   source?: string;
   message?: string;
   request_id?: string;
+  details?: string;
 }
 
 const inputCls =
@@ -79,6 +80,7 @@ export function EventsPanel() {
   const [error, setError] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const fetchEvents = useCallback(
     async (mode: 'reset' | 'more', beforeId?: number) => {
@@ -257,7 +259,8 @@ export function EventsPanel() {
             </thead>
             <tbody>
               {displayed.map((event) => (
-                <tr key={event.id} className="border-t border-line/60 hover:bg-control/30">
+                <Fragment key={event.id}>
+                <tr className="border-t border-line/60 hover:bg-control/30">
                   <td className="px-4 py-2.5 whitespace-nowrap text-muted">{formatDate(event.created_at)}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{event.node || '—'}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">
@@ -295,8 +298,27 @@ export function EventsPanel() {
                     {event.request_id && (
                       <span className="ml-2 text-[10px] text-faint">#{event.request_id}</span>
                     )}
+                    {event.details && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(expandedId === event.id ? null : event.id)}
+                        className="ml-2 text-[11px] text-orange-400 hover:underline"
+                      >
+                        {expandedId === event.id ? t('Masquer', 'Hide') : t('Détails', 'Details')}
+                      </button>
+                    )}
                   </td>
                 </tr>
+                {expandedId === event.id && event.details && (
+                  <tr className="border-t border-line/40 bg-app/40">
+                    <td colSpan={8} className="px-4 py-3">
+                      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted">
+                        {event.details}
+                      </pre>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
               {!loading && displayed.length === 0 && (
                 <tr>

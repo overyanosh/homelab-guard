@@ -10,7 +10,7 @@ base aux alertes de la Phase 2. Décision : [`ADR-005`](adr/ADR-005-event-histor
 |---|---|---|
 | Docker local (`docker events`) | `container.create`, `start`, `stop`, `die`, `destroy`, `pause`, `unpause`, `oom`, `health`, `update`, `rename` | nœud, conteneur, image, code de sortie ou santé |
 | API Guard | `api.mutation` | rôle, utilisateur, méthode + route, statut HTTP |
-| Fenêtre de mise à jour | `container.update` | nœud, conteneur, statut (`updated`, `promoted`, `rolled-back`, `failed`), message |
+| Mises à jour (manuelle, flotte, fenêtre, IA) | `container.update` | nœud, conteneur, image, statut (`promoted`, `test-failed`, `rolled-back`, `error`), message et `details` (journaux + diagnostic IA en cas d’échec) |
 
 Le nœud `docker` est le **moteur local** de l’hôte qui exécute Guard. Les
 événements Docker des agents distants ne sont pas encore collectés : ils
@@ -18,12 +18,14 @@ arriveront avec l’extension du protocole agent.
 
 ## Ce qui n’est pas enregistré
 
-- les **jobs asynchrones** eux-mêmes : leurs effets apparaissent via
-  `docker events` ; seule une erreur 5xx reste dans les logs avec un
-  `request_id` ;
+- les **jobs asynchrones** eux-mêmes : le résultat de mise à jour est journalisé,
+  mais pas chaque étape interne du job ;
+- les erreurs de **déploiement Compose** (apply/deploy) : elles restent dans les
+  jobs et les logs HTTP ;
 - les événements des agents distants (Dockerbay, PC-IA, etc.) ;
-- les secrets, variables d’environnement et contenus de fichiers : le journal
-  ne stocke que des métadonnées.
+- les secrets ajoutés par Guard : le journal ne stocke pas de variables
+  d’environnement ni de fichiers, mais `details` peut contenir un extrait des
+  journaux du conteneur (déjà accessible par l’endpoint de logs).
 
 ## API
 
@@ -74,6 +76,20 @@ L’onglet **Historique** affiche les événements les plus récents, avec filtr
 nœud/type, recherche libre, actualisation automatique toutes les 30 secondes et
 pagination « Charger plus ». Les couleurs distinguent les cycles de vie
 (démarrage, arrêt, suppression, santé, mise à jour).
+
+## Console IA
+
+La console IA dispose de trois outils pour reprendre un échec :
+
+| Outil | Rôle |
+|---|---|
+| `list_update_events` | lister les échecs récents (`error`, `test-failed`, `rolled-back`, `critical-hold`) avec logs et diagnostic |
+| `upgrade_container` | relancer une mise à jour (locale ou distante), avec test en bac à sable et rollback automatique ; action soumise à approbation |
+| `get_job` | suivre le job asynchrone (`running`, `done`, `error`) et récupérer son résultat |
+
+Le flux typique : lire les échecs, corriger la cause (configuration, image,
+volume), relancer `upgrade_container`, puis suivre `get_job`. Les services
+`guard.critical` exigent `confirm_critical=true` après revue de l’opérateur.
 
 ## Corrélation
 

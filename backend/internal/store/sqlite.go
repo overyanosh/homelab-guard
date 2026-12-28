@@ -147,7 +147,8 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		actor TEXT NOT NULL DEFAULT '',
 		source TEXT NOT NULL DEFAULT '',
 		message TEXT NOT NULL DEFAULT '',
-		request_id TEXT NOT NULL DEFAULT ''
+		request_id TEXT NOT NULL DEFAULT '',
+		details TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
 	CREATE INDEX IF NOT EXISTS idx_events_node ON events(node);
@@ -179,6 +180,10 @@ func NewStore(dbPath string, vault *crypto.Vault) (*Store, error) {
 		if _, err := db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 			return nil, fmt.Errorf("agent capabilities migration failed: %w", err)
 		}
+	}
+	if _, err := db.Exec(`ALTER TABLE events ADD COLUMN details TEXT NOT NULL DEFAULT ''`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return nil, fmt.Errorf("events details migration failed: %w", err)
 	}
 	if _, err := db.Exec(`UPDATE agent_nodes SET install_mode = CASE WHEN kind = 'docker' THEN 'container' ELSE 'native' END WHERE install_mode = ''`); err != nil {
 		return nil, fmt.Errorf("agent install mode backfill failed: %w", err)

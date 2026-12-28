@@ -2,6 +2,19 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.10.1 (2026-12-28) — Reprise des échecs de mise à jour par l’IA
+
+- Colonne `details` dans `events` (migration douce) : journaux du conteneur et
+  diagnostic IA pour les échecs de mise à jour.
+- Journalisation des résultats d’upgrade locaux, distants, de flotte et de la
+  console IA, avec statut `promoted`, `test-failed`, `rolled-back` ou `error`.
+- Console IA : `list_update_events` (lecture des échecs), `upgrade_container`
+  (relance asynchrone, test en bac à sable, rollback, confirmation des services
+  critiques) et `get_job` (suivi).
+- UI Historique : dépliage des détails (logs + diagnostic) sur un échec.
+- Tests : migration `details`, contenu des échecs, filtre des outils IA.
+- Limite : les erreurs de déploiement Compose ne sont pas encore journalisées.
+
 ## Version 0.10.0 (2026-12-28) — Journal d’événements (Phase 2)
 
 - ADR-005 : décision d’un journal append-only dans SQLite, sources, rétention et

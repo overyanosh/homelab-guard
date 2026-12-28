@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/docker/docker/api/types/events"
 	"github.com/overyanosh/homelab-guard/backend/internal/crypto"
 	"github.com/overyanosh/homelab-guard/backend/internal/store"
+	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 )
 
 func newEventTestStore(t *testing.T) *store.Store {
@@ -135,5 +137,74 @@ func TestAuditMiddlewareRecordsAPIMutation(t *testing.T) {
 	}
 	if !strings.Contains(event.Message, "/api/docker/containers/abc/start") {
 		t.Fatalf("message = %q", event.Message)
+	}
+}
+
+func TestRecordUpdateOutcomeKeepsDiagnostics(t *testing.T) {
+	st := newEventTestStore(t)
+	result := &updater.UpdateResult{
+		ContainerName: "sonarr",
+		Image:         "lscr.io/linuxserver/sonarr:latest",
+		Status:        "test-failed",
+		Message:       "healthcheck did not pass",
+		Logs:          "starting sonarr\nmissing /config",
+		AIDiagnosis:   "mount /config and retry",
+	}
+	recordUpdateOutcome(st, "NAS", "admin@example.com", "api", "abc123", "", result, nil)
+	recordUpdateOutcome(st, "NAS", "admin@example.com", "api", "immich", "", nil, errors.New("image pull failed: denied"))
+
+	eventsList, err := st.ListEvents(context.Background(), store.EventFilter{Kind: eventContainerUpdate, Limit: 10})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(eventsList) != 2 {
+		t.Fatalf("events = %d, want 2", len(eventsList))
+	}
+	hard := eventsList[0]
+	if hard.Container != "immich" || hard.Status != "error" || !strings.Contains(hard.Message, "pull failed") {
+		t.Fatalf("hard error event = %+v", hard)
+	}
+	soft := eventsList[1]
+	if soft.Container != "sonarr" || soft.Status != "test-failed" {
+		t.Fatalf("soft failure event = %+v", soft)
+	}
+	if !strings.Contains(soft.Details, "missing /config") || !strings.Contains(soft.Details, "mount /config") {
+		t.Fatalf("details lost logs or diagnosis: %q", soft.Details)
+	}
+}
+
+func TestAIListUpdateEventsFiltersFailures(t *testing.T) {
+	st := newEventTestStore(t)
+	ctx := context.Background()
+	for _, event := range []store.Event{
+		{Node: "NAS", Kind: eventContainerUpdate, Container: "sonarr", Status: "promoted", Source: "api"},
+		{Node: "NAS", Kind: eventContainerUpdate, Container: "immich", Status: "rolled-back", Message: "unhealthy", Details: "logs", Source: "api"},
+	} {
+		if err := st.AddEvent(ctx, event); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+	}
+	console := &aiConsole{db: st, localNode: "NAS"}
+	tool, ok := console.findTool("list_update_events")
+	if !ok {
+		t.Fatal("list_update_events tool missing")
+	}
+	raw, err := tool.Run(ctx, map[string]any{"node": "local", "limit": float64(10)})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	items, ok := raw.([]map[string]any)
+	if !ok {
+		t.Fatalf("unexpected result type %T", raw)
+	}
+	if len(items) != 1 || items[0]["container"] != "immich" {
+		t.Fatalf("failures = %+v", items)
+	}
+	withSuccess, err := tool.Run(ctx, map[string]any{"node": "local", "failures_only": false})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if all := withSuccess.([]map[string]any); len(all) != 2 {
+		t.Fatalf("all events = %d, want 2", len(all))
 	}
 }

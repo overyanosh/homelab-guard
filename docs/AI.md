@@ -81,6 +81,8 @@ l'identité OIDC. Voir le [README — Mode sans OIDC](../README.md) et
 | `list_tailscale_keys` | Lister les clés d'authentification Tailscale, sans secret | — |
 | `list_ssh_hosts` | Lister les hôtes SSH, sans clé privée | — |
 | `list_ai_endpoints` | Lister les points de terminaison IA, modèles en cache, point de terminaison par défaut et présence d'une clé | — |
+| `list_update_events` | Lister les échecs de mise à jour récents avec message, journaux et diagnostic IA | `node`, `container`, `limit`, `failures_only` optionnels |
+| `get_job` | Suivre un job asynchrone de mise à jour | `job_id` |
 
 ### Écriture, avec approbation
 
@@ -93,6 +95,7 @@ l'identité OIDC. Voir le [README — Mode sans OIDC](../README.md) et
 | `save_ai_endpoint` | Créer ou modifier un point de terminaison IA | `id` optionnel, `name`, `base_url`, `models_path`, `default_model`, `api_key`, `clear_api_key`, `enabled` |
 | `delete_ai_endpoint` | Supprimer un point de terminaison IA | `id` |
 | `set_default_ai_endpoint` | Définir le point de terminaison IA par défaut | `endpoint_id`, `model` optionnel |
+| `upgrade_container` | Lancer une mise à jour de conteneur (pull, test, promotion, rollback) | `container`, `node`, `target_image`, `force`, `confirm_critical` |
 
 #### Conteneurs
 
@@ -100,10 +103,12 @@ L'agent peut :
 
 - lister les conteneurs de tous les nœuds ou d'un nœud précis ;
 - démarrer, arrêter, redémarrer, suspendre et reprendre un conteneur ;
-- cibler le nœud local ou un agent Docker.
+- cibler le nœud local ou un agent Docker ;
+- lire les échecs de mise à jour avec les journaux et le diagnostic IA capturés ;
+- relancer une mise à jour (`upgrade_container`) et suivre son job (`get_job`).
 
-Il **ne peut pas** ouvrir de terminal, lire les journaux, éditer un compose ou
-déployer une stack.
+Il **ne peut pas** ouvrir de terminal, lire les journaux en dehors d'un échec de
+mise à jour, éditer un compose ou déployer une stack.
 
 #### WARP
 

@@ -1,0 +1,143 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/overyanosh/homelab-guard/backend/internal/agenthub"
+	"github.com/overyanosh/homelab-guard/backend/internal/oidc"
+	"github.com/overyanosh/homelab-guard/backend/internal/store"
+	"github.com/overyanosh/homelab-guard/backend/internal/updater"
+)
+
+const (
+	maxEventMessage = 8 << 10  // 8 KiB
+	maxEventDetails = 64 << 10 // 64 KiB
+)
+
+// requestActor is the journal identity for an API request: the OIDC email when
+// available, otherwise the effective role (viewer in no-OIDC mode).
+func requestActor(provider *oidc.Provider, r *http.Request) string {
+	if email := identityEmail(provider, r); email != "" {
+		return email
+	}
+	return string(roleForRequest(provider, r))
+}
+
+func nodeNameFor(db *store.Store, nodeID int64, fallback string) string {
+	if nodeID == 0 {
+		return fallback
+	}
+	if db != nil {
+		if node, err := db.GetAgentNode(nodeID); err == nil && strings.TrimSpace(node.Name) != "" {
+			return node.Name
+		}
+	}
+	return fmt.Sprintf("node-%d", nodeID)
+}
+
+func truncateEventText(value string, max int) string {
+	value = strings.TrimSpace(value)
+	if len(value) <= max {
+		return value
+	}
+	return value[:max] + "\n… (tronqué)"
+}
+
+// updateEventDetails keeps the diagnostic material the AI console needs to
+// understand and fix a failed update. Logs are already visible through the
+// container logs endpoint, so this adds no new class of data.
+func updateEventDetails(result *updater.UpdateResult) string {
+	if result == nil {
+		return ""
+	}
+	parts := make([]string, 0, 2)
+	if strings.TrimSpace(result.Logs) != "" {
+		parts = append(parts, "logs:\n"+truncateEventText(result.Logs, maxEventDetails/2))
+	}
+	if strings.TrimSpace(result.AIDiagnosis) != "" {
+		parts = append(parts, "diagnostic IA:\n"+truncateEventText(result.AIDiagnosis, maxEventDetails/2))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// recordUpdateOutcome writes one container.update event for a manual, fleet or
+// AI-triggered upgrade. Hard errors (nil result) and validation failures
+// (test-failed, rolled-back) both land here with enough detail for diagnosis.
+func recordUpdateOutcome(db *store.Store, node, actor, source, containerRef, targetImage string, result *updater.UpdateResult, err error) {
+	if db == nil {
+		return
+	}
+	event := store.Event{
+		Node:    node,
+		Kind:    eventContainerUpdate,
+		Actor:   actor,
+		Source:  source,
+		Image:   strings.TrimSpace(targetImage),
+		Details: updateEventDetails(result),
+	}
+	if result != nil {
+		if strings.TrimSpace(result.ContainerName) != "" {
+			event.Container = result.ContainerName
+		} else {
+			event.Container = containerRef
+		}
+		if strings.TrimSpace(result.Image) != "" {
+			event.Image = result.Image
+		}
+		event.Status = result.Status
+		event.Message = truncateEventText(result.Message, maxEventMessage)
+	} else {
+		event.Container = containerRef
+	}
+	if err != nil {
+		event.Status = "error"
+		event.Message = truncateEventText(err.Error(), maxEventMessage)
+	}
+	if event.Status == "" {
+		event.Status = "error"
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if addErr := db.AddEvent(ctx, event); addErr != nil {
+		log.Printf("events: store update outcome: %v", addErr)
+	}
+}
+
+// runContainerUpgrade performs the actual upgrade on the local engine or through
+// a remote agent. Callers are responsible for critical-service confirmation.
+func runContainerUpgrade(ctx context.Context, engine *updater.Engine, hub *agenthub.Hub, nodeID int64, containerID, targetImage string, force, confirmCritical bool) (*updater.UpdateResult, error) {
+	if nodeID == 0 {
+		if engine == nil {
+			return nil, fmt.Errorf("local update engine unavailable")
+		}
+		return engine.EvaluateAndUpgradeTo(ctx, containerID, targetImage, force)
+	}
+	if hub == nil {
+		return nil, fmt.Errorf("agent hub unavailable")
+	}
+	payload := map[string]any{
+		"container_id":     containerID,
+		"target_image":     strings.TrimSpace(targetImage),
+		"force":            force,
+		"confirm_critical": confirmCritical,
+	}
+	raw, err := hub.SendCommand(nodeID, "upgrade_container", payload, 2*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	if msg := commandError(raw); msg != "" {
+		return nil, fmt.Errorf("%s", msg)
+	}
+	var result updater.UpdateResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("invalid agent upgrade response: %w", err)
+	}
+	return &result, nil
+}
