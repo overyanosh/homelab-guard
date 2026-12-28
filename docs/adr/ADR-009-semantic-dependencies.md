@@ -30,6 +30,7 @@ qualifiées** :
 | `label` | haute | `guard.depends_on=postgres,redis` |
 | `compose` | haute | `depends_on`, `links`, `network_mode: service:…` des composes stockés |
 | `ingress` | haute | service publié → NPM (disponibilité externe) |
+| `ingress-path` | haute | proxy → cloudflared (chaîne d’exposition détectée) |
 | `env` | moyenne | hôtes extraits de `DATABASE_URL`, `REDIS_HOST`, `*_URL`, etc. |
 
 Règles :
@@ -38,10 +39,13 @@ Règles :
 2. l’appartenance à une stack est un regroupement, pas une arête ;
 3. les indices d’environnement sont résolus **sur le même nœud** uniquement ;
 4. une déclaration manuelle ou un label prime sur une inférence ;
-5. la priorité est `manual > label > compose > ingress > env` ;
+5. la priorité est `manual > label > compose > ingress > ingress-path > env` ;
 6. les dépendances manuelles sont stockées (`service_dependencies`) et
    modifiables via l’API/UI ; les inférences sont recalculées à chaque snapshot ;
-7. l’interface expose le graphe orienté, les dépendances directes/transitives,
+7. le proxy (NPM, Traefik, Caddy, HAProxy, Envoy) et le tunnel (cloudflared)
+   sont détectés **par image/nom**, sans label : les services publiés dépendent
+   du proxy, le proxy dépend du tunnel.
+8. l’interface expose le graphe orienté, les dépendances directes/transitives,
    les services impactés par une panne, l’ordre de redémarrage et les cycles.
 
 Les agents exposent deux champs supplémentaires dans `list_containers` :
@@ -64,6 +68,8 @@ valeurs d’environnement).
 - Le réseau `proxy` ne pollue plus les dépendances.
 - Impact de panne, dépendances transitives, ordre de redémarrage et cycles
   deviennent calculables.
+- La chaîne NPM → cloudflared est détectée sans label : une panne du tunnel
+  impacte tous les services publiés.
 - Les erreurs d’inférence sont corrigeables manuellement, sans redéploiement.
 - Les agents n’exposent pas les valeurs d’environnement, seulement les hôtes.
 

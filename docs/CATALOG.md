@@ -70,6 +70,7 @@ une origine et une confiance :
 | `label` | haute | `guard.depends_on=postgres,redis` |
 | `compose` | haute | `depends_on`, `links`, `network_mode: service:…` des composes stockés |
 | `ingress` | haute | service publié → NPM (disponibilité externe) |
+| `ingress-path` | haute | proxy → cloudflared (chaîne d’exposition détectée) |
 | `env` | moyenne | hôte extrait de `DATABASE_URL`, `REDIS_HOST`, `*_URL`, etc. |
 
 Règles :
@@ -78,7 +79,10 @@ Règles :
   dépendance ;
 - une stack est un regroupement, pas une arête ;
 - les indices d’environnement sont résolus **sur le même nœud** ;
-- priorité : `manual > label > compose > ingress > env` ;
+- priorité : `manual > label > compose > ingress > ingress-path > env` ;
+- le proxy d’entrée (NPM, Traefik, Caddy, HAProxy, Envoy) et `cloudflared`
+  sont détectés **par image/nom**, sans label ; les services publiés dépendent
+  du proxy, le proxy dépend du tunnel ;
 - une dépendance manuelle peut corriger toute inférence ;
 - les proxy hosts désactivés sont ignorés.
 
@@ -115,6 +119,8 @@ Onglet **Catalogue** :
 - seuls les composes stockés par Guard sont analysés ;
 - pas d’historique du graphe : voir [`EVENTS.md`](EVENTS.md) ;
 - un upstream NPM hors Docker (IP, service externe) n’est pas rattaché ;
+- plusieurs tunnels détectés sur des nœuds différents sont tous reliés au proxy
+  (impact conservateur, faute de connaître le routage exact) ;
 - les cycles sont signalés, pas corrigés.
 
 ## Documents liés

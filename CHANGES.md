@@ -2,6 +2,20 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.1 (2026-12-29) — Chaîne d’exposition automatique
+
+- Détection sans label des composants d’entrée : NPM, Traefik, Caddy, HAProxy,
+  Envoy (rôle `proxy`) et cloudflared (rôle `tunnel`).
+- Arête automatique `proxy → cloudflared` (`ingress-path`) : une panne du tunnel
+  impacte le proxy et tous les services publiés.
+- Les services publiés dépendent du proxy via les upstreams NPM ; aucun label
+  n’est requis.
+- Rôles exposés dans l’API et l’UI (badges proxy/tunnel), impact et ordre de
+  redémarrage calculés sur la chaîne complète.
+- Tests de détection par image/nom et de la chaîne ingress.
+- Limite : routage exact du tunnel inconnu ; plusieurs tunnels sont reliés de
+  façon conservatrice.
+
 ## Version 0.13.0 (2026-12-29) — Dépendances sémantiques dirigées
 
 - ADR-009 : abandon des liens par réseau/stack, introduction d’arêtes dirigées

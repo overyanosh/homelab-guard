@@ -32,6 +32,7 @@ type CatalogService struct {
 	Group    string   `json:"group,omitempty"`
 	Image    string   `json:"image"`
 	State    string   `json:"state"`
+	Role     string   `json:"role,omitempty"` // app | proxy | tunnel
 	Status   string   `json:"status,omitempty"`
 	Runtime  string   `json:"runtime,omitempty"`
 	Networks []string `json:"networks,omitempty"`
@@ -58,6 +59,33 @@ type CatalogResponse struct {
 	Services     []CatalogService    `json:"services"`
 	Dependencies []CatalogDependency `json:"dependencies"`
 	Warnings     []string            `json:"warnings,omitempty"`
+}
+
+const (
+	catalogRoleApp    = "app"
+	catalogRoleProxy  = "proxy"
+	catalogRoleTunnel = "tunnel"
+)
+
+// detectCatalogRole recognizes the ingress path without labels: reverse proxies
+// and tunnels are infrastructure services whose failure breaks public
+// availability for every published service.
+func detectCatalogRole(name, image, service string) string {
+	lowerName := strings.ToLower(name)
+	lowerImage := strings.ToLower(image)
+	lowerService := strings.ToLower(service)
+	if strings.Contains(lowerImage, "cloudflared") || strings.Contains(lowerName, "cloudflared") || strings.Contains(lowerService, "cloudflared") {
+		return catalogRoleTunnel
+	}
+	for _, token := range []string{"nginx-proxy-manager", "traefik", "caddy", "haproxy", "envoy"} {
+		if strings.Contains(lowerImage, token) || strings.Contains(lowerName, token) || strings.Contains(lowerService, token) {
+			return catalogRoleProxy
+		}
+	}
+	if lowerName == "npm" || strings.HasPrefix(lowerName, "npm-") || strings.Contains(lowerName, "proxy") {
+		return catalogRoleProxy
+	}
+	return catalogRoleApp
 }
 
 type catalogContainer struct {
@@ -387,7 +415,9 @@ func originPriority(origin string) int {
 	case "compose":
 		return 3
 	case "ingress":
-		return 2
+		return 3
+	case "ingress-path":
+		return 3
 	case "env":
 		return 1
 	}
@@ -421,6 +451,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		services = append(services, CatalogService{
 			ID: id, Node: item.Node, Name: name, Service: item.Service,
 			Stack: item.Stack, Group: guard.Group, Image: item.Image,
+			Role:  detectCatalogRole(name, item.Image, item.Service),
 			State: item.State, Status: item.Status, Runtime: item.Runtime,
 			Networks: uniqueSorted(item.Networks), Ports: uniqueSorted(item.Ports),
 			Critical: guard.Critical, Stateful: guard.Stateful, Managed: guard.Enabled,
@@ -558,24 +589,27 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		}
 	}
 
-	// 4. NPM ingress: a published service depends on NPM for its public URL.
-	npmID := ""
+	// 4. Ingress path detected without labels: published services depend on the
+	// reverse proxy, and the proxy depends on the tunnel (cloudflared) for
+	// external availability.
+	proxyID := ""
 	for _, service := range services {
-		lower := strings.ToLower(service.Name)
-		if strings.Contains(lower, "nginx-proxy-manager") || lower == "npm" {
-			npmID = service.ID
-			break
+		if service.Role != catalogRoleProxy {
+			continue
+		}
+		if proxyID == "" || strings.Contains(strings.ToLower(service.Name), "npm") {
+			proxyID = service.ID
 		}
 	}
+	proxyNode := ""
+	if idx, ok := byID[proxyID]; ok {
+		proxyNode = services[idx].Node
+	}
 	for _, proxy := range proxies {
-		if !proxy.Enabled || proxy.ForwardHost == "" {
+		if !proxy.Enabled || proxy.ForwardHost == "" || proxyID == "" {
 			continue
 		}
 		targetID := ""
-		proxyNode := ""
-		if idx, ok := byID[npmID]; ok {
-			proxyNode = services[idx].Node
-		}
 		for _, service := range services {
 			if proxyNode != "" && service.Node != proxyNode {
 				continue
@@ -607,9 +641,30 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 			}
 			idx := byID[targetID]
 			services[idx].URLs = uniqueSorted(append(services[idx].URLs, scheme+"://"+domain))
-			if npmID != "" {
-				add(targetID, npmID, "ingress", domain, 0)
+			add(targetID, proxyID, "ingress", domain, 0)
+		}
+	}
+
+	// Tunnel chain: a proxy cannot publish anything if the tunnel it uses is
+	// down. Prefer a tunnel on the proxy node; fall back to all detected tunnels.
+	if proxyID != "" {
+		tunnels := []string{}
+		for _, service := range services {
+			if service.Role == catalogRoleTunnel {
+				if proxyNode == "" || service.Node == proxyNode {
+					tunnels = append(tunnels, service.ID)
+				}
 			}
+		}
+		if len(tunnels) == 0 {
+			for _, service := range services {
+				if service.Role == catalogRoleTunnel {
+					tunnels = append(tunnels, service.ID)
+				}
+			}
+		}
+		for _, tunnelID := range tunnels {
+			add(proxyID, tunnelID, "ingress-path", "cloudflared", 0)
 		}
 	}
 

@@ -12,6 +12,7 @@ interface CatalogService {
   group?: string;
   image: string;
   state: string;
+  role?: string;
   status?: string;
   runtime?: string;
   networks?: string[];
@@ -49,6 +50,7 @@ const ORIGIN_LABELS: Record<string, { fr: string; en: string }> = {
   compose: { fr: 'Compose', en: 'Compose' },
   env: { fr: 'Environnement', en: 'Environment' },
   ingress: { fr: 'Proxy NPM', en: 'NPM proxy' },
+  'ingress-path': { fr: 'Chaîne d’exposition', en: 'Ingress path' },
 };
 
 const ORIGIN_STYLES: Record<string, string> = {
@@ -57,6 +59,7 @@ const ORIGIN_STYLES: Record<string, string> = {
   compose: 'bg-sky-500/10 text-sky-300',
   env: 'bg-violet-500/10 text-violet-300',
   ingress: 'bg-cyan-500/10 text-cyan-300',
+  'ingress-path': 'bg-cyan-500/10 text-cyan-300',
 };
 
 function shortName(id: string) {
@@ -211,8 +214,8 @@ function GraphView({
       </div>
       <p className="text-[11px] text-faint">
         {t(
-          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances.',
-          'The arrow goes from a service to what it depends on. Docker networks are not dependencies.'
+          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement : les services publiés dépendent du proxy, qui dépend du tunnel.',
+          'The arrow goes from a service to what it depends on. Docker networks are not dependencies. The proxy and cloudflared are detected automatically: published services depend on the proxy, which depends on the tunnel.'
         )}
       </p>
       <div className="rounded-xl border border-line bg-panel/20 overflow-auto max-h-[520px]">
@@ -535,6 +538,16 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                                 {t('critique', 'critical')}
                               </span>
                             )}
+                            {service.role === 'proxy' && (
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 text-[10px]">
+                                {t('proxy', 'proxy')}
+                              </span>
+                            )}
+                            {service.role === 'tunnel' && (
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 text-[10px]">
+                                {t('tunnel', 'tunnel')}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-faint">{service.image}</div>
                         </td>
@@ -668,6 +681,11 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                   <span className={`px-2 py-0.5 rounded-md text-[11px] ${stateStyle(current.state)}`}>{current.state}</span>
                   {current.critical && <span className="px-2 py-0.5 rounded-md bg-red-500/10 text-red-300 text-[11px]">{t('critique', 'critical')}</span>}
                   {current.stateful && <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 text-[11px]">{t('avec état', 'stateful')}</span>}
+                  {(current.role === 'proxy' || current.role === 'tunnel') && (
+                    <span className="px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-300 text-[11px]">
+                      {current.role === 'proxy' ? t('proxy d’entrée', 'ingress proxy') : t('tunnel', 'tunnel')}
+                    </span>
+                  )}
                   {orderIndex.has(current.id) ? (
                     <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-300 text-[11px]">
                       {t('redémarrage', 'restart')} #{(orderIndex.get(current.id) ?? 0) + 1}/{services.length}

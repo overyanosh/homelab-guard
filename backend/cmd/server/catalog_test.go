@@ -33,6 +33,7 @@ func catalogDependency(t *testing.T, response CatalogResponse, source, target st
 func TestCatalogSemanticDependencies(t *testing.T) {
 	containers := []catalogContainer{
 		{Node: "NAS", Name: "npm", Service: "npm", Image: "nginx-proxy-manager", State: "running", Networks: []string{"proxy"}, Guard: labels.GuardConfig{Group: "edge"}},
+		{Node: "NAS", Name: "cloudflared", Service: "tunnel", Image: "cloudflare/cloudflared", State: "running", Networks: []string{"proxy"}},
 		{Node: "NAS", Name: "nextcloud", Service: "app", Image: "nextcloud", State: "running", Stack: "cloud",
 			Networks: []string{"proxy", "cloud"}, EnvHosts: []string{"redis", "missing-host"},
 			Guard: labels.GuardConfig{Group: "cloud", DependsOn: []string{"postgres", "unknown"}}},
@@ -58,7 +59,7 @@ func TestCatalogSemanticDependencies(t *testing.T) {
 	// but there must be no edge between them.
 	for _, dependency := range response.Dependencies {
 		if dependency.Source == "NAS/npm" || dependency.Target == "NAS/npm" {
-			if dependency.Origin != "ingress" {
+			if dependency.Origin != "ingress" && dependency.Origin != "ingress-path" {
 				t.Fatalf("proxy network must not create a dependency: %+v", dependency)
 			}
 		}
@@ -78,6 +79,9 @@ func TestCatalogSemanticDependencies(t *testing.T) {
 	}
 	if dependency := catalogDependency(t, response, "NAS/web", "NAS/postgres"); dependency.Origin != "manual" || dependency.ID != 42 {
 		t.Fatalf("manual dependency = %+v", dependency)
+	}
+	if dependency := catalogDependency(t, response, "NAS/npm", "NAS/cloudflared"); dependency.Origin != "ingress-path" {
+		t.Fatalf("ingress path dependency = %+v", dependency)
 	}
 
 	if urls := catalogServiceByID(t, response, "NAS/nextcloud").URLs; len(urls) != 1 || urls[0] != "https://cloud.example.com" {
@@ -119,5 +123,23 @@ func TestCatalogManualOverridesEnv(t *testing.T) {
 	dependency := catalogDependency(t, response, "NAS/app", "NAS/db")
 	if dependency.Origin != "manual" || dependency.ID != 7 {
 		t.Fatalf("manual must override env: %+v", dependency)
+	}
+}
+
+func TestDetectCatalogRoleWithoutLabels(t *testing.T) {
+	cases := []struct {
+		name, image, service, want string
+	}{
+		{"npm", "jc21/nginx-proxy-manager:latest", "", catalogRoleProxy},
+		{"ingress", "traefik:v3", "", catalogRoleProxy},
+		{"cloudflared", "cloudflare/cloudflared:latest", "", catalogRoleTunnel},
+		{"tunnel", "alpine", "cloudflared", catalogRoleTunnel},
+		{"web", "nginx:1.27", "", catalogRoleApp},
+		{"nextcloud", "nextcloud:apache", "app", catalogRoleApp},
+	}
+	for _, tc := range cases {
+		if got := detectCatalogRole(tc.name, tc.image, tc.service); got != tc.want {
+			t.Fatalf("detectCatalogRole(%q, %q, %q) = %q, want %q", tc.name, tc.image, tc.service, got, tc.want)
+		}
 	}
 }
