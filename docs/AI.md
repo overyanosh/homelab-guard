@@ -81,7 +81,7 @@ l'identité OIDC. Voir le [README — Mode sans OIDC](../README.md) et
 | `list_tailscale_keys` | Lister les clés d'authentification Tailscale, sans secret | — |
 | `list_ssh_hosts` | Lister les hôtes SSH, sans clé privée | — |
 | `list_ai_endpoints` | Lister les points de terminaison IA, modèles en cache, point de terminaison par défaut et présence d'une clé | — |
-| `list_update_events` | Lister les échecs récents de mise à jour et de déploiement Compose avec message, journaux et diagnostic IA | `node`, `container`, `limit`, `failures_only` optionnels |
+| `list_update_events` | Lister les échecs récents de mise à jour, de retour arrière et de déploiement Compose avec message, journaux et diagnostic IA | `node`, `container`, `limit`, `failures_only` optionnels |
 | `get_job` | Suivre un job asynchrone de mise à jour | `job_id` |
 
 ### Écriture, avec approbation

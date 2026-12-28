@@ -19,20 +19,21 @@ import (
 // Event kinds stored in the journal. Sources keep their own namespace so the UI
 // and future alert rules can filter without guessing.
 const (
-	eventAPIMutation     = "api.mutation"
-	eventContainerCreate = "container.create"
-	eventContainerStart  = "container.start"
-	eventContainerStop   = "container.stop"
-	eventContainerDie    = "container.die"
-	eventContainerGone   = "container.destroy"
-	eventContainerPause  = "container.pause"
-	eventContainerResume = "container.unpause"
-	eventContainerOOM    = "container.oom"
-	eventContainerUpdate = "container.update"
-	eventContainerHealth = "container.health"
-	eventContainerRename = "container.rename"
-	eventComposeApply    = "compose.apply"
-	eventStackDeploy     = "stack.deploy"
+	eventAPIMutation       = "api.mutation"
+	eventContainerCreate   = "container.create"
+	eventContainerStart    = "container.start"
+	eventContainerStop     = "container.stop"
+	eventContainerDie      = "container.die"
+	eventContainerGone     = "container.destroy"
+	eventContainerPause    = "container.pause"
+	eventContainerResume   = "container.unpause"
+	eventContainerOOM      = "container.oom"
+	eventContainerUpdate   = "container.update"
+	eventContainerRollback = "container.rollback"
+	eventContainerHealth   = "container.health"
+	eventContainerRename   = "container.rename"
+	eventComposeApply      = "compose.apply"
+	eventStackDeploy       = "stack.deploy"
 )
 
 const defaultEventRetentionDays = 30

@@ -86,6 +86,32 @@ La détection est **informative uniquement** :
 - le badge permet de repérer les mises à jour disponibles avant une fenêtre de
   maintenance.
 
+## Cycle transactionnel et retour arrière
+
+Une mise à jour conserve l'ancien conteneur jusqu'à la validation complète :
+
+1. renommage `<nom>__guard_backup_<timestamp>` et arrêt de l'ancien ;
+2. création, démarrage et validation du nouveau ;
+3. validation : healthcheck `healthy` (jusqu'à `GUARD_DEPLOY_VALIDATE_GRACE`,
+   60 s par défaut) puis observation `GUARD_DEPLOY_SETTLE` (5 s par défaut) ;
+4. **commit** : l'ancien devient `<nom>__guard_prev`, stoppé, et reste
+   disponible pour un retour arrière ;
+5. **échec** : le nouveau est supprimé, l'ancien est redémarré et toute erreur
+   de restauration est journalisée.
+
+Au démarrage, Guard et chaque agent réparent les conteneurs
+`__guard_backup_*` laissés par un crash : restauration si le remplacement a
+disparu, conversion en version précédente s'il tourne.
+
+Le bouton **retour arrière** (icône ↺, à côté de « Test & Update ») recrée le
+conteneur depuis la configuration et l'image de `__guard_prev`, via le même
+swap transactionnel. Le conteneur courant devient alors la nouvelle version
+précédente.
+
+> Une migration de schéma déjà appliquée par la version fautive n'est pas
+> annulée par le rollback. Les services avec état restent à sauvegarder avant
+> toute mise à jour.
+
 ## Limitations
 
 - Le calcul de version est heuristique : il compare les composants numériques
@@ -96,6 +122,10 @@ La détection est **informative uniquement** :
 - Les listes d'étiquettes sont paginées et limitées pour éviter les abus.
 - Les limites de taux des registres publics peuvent retarder une vérification.
 - Les registres nécessitant une authentification ne sont pas encore gérés.
+- Le rollback conserve une seule version précédente et ne annule pas les
+  migrations de schéma.
+- Un conteneur qui devient `unhealthy` après la fenêtre de validation doit être
+  rollbacké manuellement.
 
 ## Dépannage
 

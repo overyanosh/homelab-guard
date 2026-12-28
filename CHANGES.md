@@ -2,6 +2,26 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.12.0 (2026-12-28) — Mises à jour transactionnelles et rollback
+
+- ADR-008 : cycle transactionnel conservant l’ancien conteneur jusqu’à la
+  validation complète.
+- Après succès, l’ancien conteneur devient `<nom>__guard_prev` (stoppé) au lieu
+  d’être supprimé ; une seule version précédente est conservée.
+- Reprise au démarrage des `__guard_backup_*` laissés par un crash : restauration
+  si le remplacement a disparu, conversion en version précédente s’il tourne.
+- Restauration d’échec avec erreurs vérifiées et journalisées.
+- Validation : healthcheck jusqu’à `GUARD_DEPLOY_VALIDATE_GRACE` (60 s par
+  défaut), observation `GUARD_DEPLOY_SETTLE` (5 s par défaut), rollback si arrêt,
+  code non nul ou `unhealthy`.
+- API et UI de retour arrière local et distant : recréation depuis la
+  configuration/image de `__guard_prev` via le même swap transactionnel.
+- Événements `container.rollback` (statuts `rolled-back`/`rollback-failed`).
+- Commandes agent `container_previous` et `container_rollback`.
+- Tests de nommage, de validation et de durée d’observation.
+- Limites : une seule version précédente, migrations de schéma non annulées,
+  pas de surveillance post-commit prolongée.
+
 ## Version 0.11.0 (2026-12-28) — Catalogue de services (Phase 2)
 
 - ADR-007 : catalogue calculé à la demande, sans table d’inventaire.

@@ -236,6 +236,8 @@ propre RBAC et ses confirmations de services critiques.
 |---|---|---|---|
 | `list_containers` | `docker` | — | tableau de conteneurs (`id`, `names`, `image`, `state`, `status`, `runtime`, `networks`, `ports`, `stack`, `guard`). |
 | `upgrade_container` | `docker` | `container_id`, `target_image`, `force`, `confirm_critical` | résultat de mise à jour (`status`, `updated`, `container_id`, `message`, `logs`, `ai_diagnosis`). |
+| `container_previous` | `docker` | `container_id` | version précédente (`container_id`, `name`, `image`, `created`) ou erreur. |
+| `container_rollback` | `docker` | `container_id` | résultat de retour arrière (`status` `rolled-back`/`rollback-failed`, `image`, `message`, `logs`). |
 | `container_action` | `docker` | `container_id`, `action` (`start`/`stop`/`restart`/`pause`/`unpause`), `confirm_critical` | `{status, action}`. |
 | `container_logs` | `docker` | `container_id`, `tail` | `{logs}`. |
 | `container_remove` | `docker` | `container_id`, `force`, `confirm_critical` | `{status}`. |

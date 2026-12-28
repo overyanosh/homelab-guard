@@ -1336,9 +1336,16 @@ func (e *Engine) waitUntilReady(ctx context.Context, id string) (failure string,
 	}
 }
 
+// deployHealthGrace bounds how long a replacement with a healthcheck may stay
+// in the "starting" state before Guard accepts it with a warning. The previous
+// container is kept for manual rollback, so a slow healthcheck no longer costs
+// the rollback path.
 func deployHealthGrace() time.Duration {
-	const defaultGrace = 10 * time.Second
-	raw := strings.TrimSpace(os.Getenv("GUARD_DEPLOY_HEALTH_GRACE"))
+	const defaultGrace = 60 * time.Second
+	raw := strings.TrimSpace(os.Getenv("GUARD_DEPLOY_VALIDATE_GRACE"))
+	if raw == "" {
+		raw = strings.TrimSpace(os.Getenv("GUARD_DEPLOY_HEALTH_GRACE"))
+	}
 	if raw == "" {
 		return defaultGrace
 	}

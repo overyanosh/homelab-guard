@@ -11,6 +11,7 @@ base aux alertes de la Phase 2. Décision : [`ADR-005`](adr/ADR-005-event-histor
 | Docker local et agents (`docker events`) | `container.create`, `start`, `stop`, `die`, `destroy`, `pause`, `unpause`, `oom`, `health`, `update`, `rename` | nœud, conteneur, image, code de sortie ou santé |
 | Compose | `compose.apply`, `stack.deploy` | conteneur ou stack, statut, message, logs et diagnostic en cas d’échec |
 | API Guard | `api.mutation` | rôle, utilisateur, méthode + route, statut HTTP |
+| Retours arrière | `container.rollback` | nœud, conteneur, image restaurée, statut `rolled-back`/`rollback-failed`, message |
 | Mises à jour (manuelle, flotte, fenêtre, IA) | `container.update` | nœud, conteneur, image, statut (`promoted`, `test-failed`, `rolled-back`, `error`), message et `details` (journaux + diagnostic IA en cas d’échec) |
 
 Les événements Docker proviennent du moteur local de l’hôte Guard **et** des

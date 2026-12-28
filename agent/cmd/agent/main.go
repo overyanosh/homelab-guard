@@ -42,7 +42,7 @@ import (
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.10.2"
+const agentVersion = "0.12.0"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.
@@ -99,6 +99,9 @@ func main() {
 	pingCancel()
 
 	engine := updater.NewEngine(dockerCli, serverURL)
+	recoveryCtx, cancelRecovery := context.WithTimeout(context.Background(), 30*time.Second)
+	engine.RecoverInterruptedUpdates(recoveryCtx)
+	cancelRecovery()
 
 	pmxCfg, err := loadProxmoxAgentConfig()
 	if err != nil {
@@ -847,6 +850,30 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			out = append(out, item)
 		}
 		respPayload = out
+
+	case "container_previous":
+		var req struct {
+			ContainerID string `json:"container_id"`
+		}
+		_ = json.Unmarshal(msg.Payload, &req)
+		previous, err := engine.PreviousVersion(ctx, req.ContainerID)
+		if err != nil {
+			respPayload = map[string]string{"error": err.Error()}
+		} else {
+			respPayload = previous
+		}
+
+	case "container_rollback":
+		var req struct {
+			ContainerID string `json:"container_id"`
+		}
+		_ = json.Unmarshal(msg.Payload, &req)
+		res, err := engine.RollbackToPrevious(ctx, req.ContainerID)
+		if err != nil {
+			respPayload = map[string]string{"error": err.Error()}
+		} else {
+			respPayload = res
+		}
 
 	case "upgrade_container":
 		var req struct {

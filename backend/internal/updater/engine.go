@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -421,11 +423,46 @@ func (e *Engine) swapContainer(ctx context.Context, inspect dockerTypes.Containe
 // settleDuration is the short observation period applied after a stateful
 // service reports ready. It gives the process time to finish its startup
 // sequence (journal replay, migrations) and exit if it is going to.
+// settleDuration is the post-readiness observation window. A short period for
+// every service catches containers that start and immediately exit; stateful
+// services keep at least five seconds.
 func settleDuration(stateful bool) time.Duration {
-	if stateful {
-		return 5 * time.Second
+	const defaultSettle = 5 * time.Second
+	settle := defaultSettle
+	if raw := strings.TrimSpace(os.Getenv("GUARD_DEPLOY_SETTLE")); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d >= 0 {
+			settle = d
+		}
 	}
-	return 0
+	if stateful && settle < defaultSettle {
+		settle = defaultSettle
+	}
+	return settle
+}
+
+const (
+	backupInfix    = "__guard_backup_"
+	previousSuffix = "__guard_prev"
+)
+
+func previousContainerName(name string) string {
+	return name + previousSuffix
+}
+
+func backupContainerName(name string, now time.Time) string {
+	return fmt.Sprintf("%s%s%d", name, backupInfix, now.UnixNano())
+}
+
+func isInterruptedBackup(name string) bool {
+	return strings.Contains(name, backupInfix)
+}
+
+func originalNameFromBackup(name string) string {
+	idx := strings.Index(name, backupInfix)
+	if idx <= 0 {
+		return ""
+	}
+	return name[:idx]
 }
 
 func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome {
@@ -433,13 +470,25 @@ func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome 
 	if timeout <= 0 {
 		timeout = 15
 	}
-	backupName := fmt.Sprintf("%s__guard_backup_%d", spec.Name, time.Now().UnixNano())
+	backupName := backupContainerName(spec.Name, time.Now())
 	gracefulStop := container.StopOptions{Timeout: &timeout}
 
 	if err := e.docker.ContainerRename(ctx, spec.ContainerID, backupName); err != nil {
 		return swapOutcome{Err: fmt.Errorf("rename current container: %w", err)}
 	}
-	_ = e.docker.ContainerStop(ctx, spec.ContainerID, gracefulStop)
+	running := true
+	if insp, err := e.docker.ContainerInspect(ctx, spec.ContainerID); err == nil && insp.State != nil {
+		running = insp.State.Running
+	}
+	if running {
+		if err := e.docker.ContainerStop(ctx, spec.ContainerID, gracefulStop); err != nil {
+			restoreErr := e.restoreBackupState(spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+			if restoreErr != nil {
+				return swapOutcome{Err: fmt.Errorf("stop current container: %v (restore failed: %v)", err, restoreErr)}
+			}
+			return swapOutcome{Err: fmt.Errorf("stop current container: %w", err)}
+		}
+	}
 
 	netCfg := spec.Networking
 	if netCfg == nil {
@@ -447,14 +496,17 @@ func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome 
 	}
 	created, err := e.docker.ContainerCreate(ctx, spec.Config, spec.HostConfig, netCfg, nil, spec.Name)
 	if err != nil {
-		e.restoreBackupState(spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		restoreErr := e.restoreBackupState(spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		if restoreErr != nil {
+			return swapOutcome{Err: fmt.Errorf("create new container: %v (restore failed: %v)", err, restoreErr)}
+		}
 		return swapOutcome{Err: fmt.Errorf("create new container (previous container restored): %w", err)}
 	}
 	if err := e.docker.ContainerStart(ctx, created.ID, container.StartOptions{}); err != nil {
 		logs := e.collectContainerLogs(ctx, created.ID)
-		e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		restoreErr := e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
 		return swapOutcome{
-			Failure: fmt.Sprintf("new container failed to start: %v", err),
+			Failure: fmt.Sprintf("new container failed to start: %v%s", err, restoreSuffix(restoreErr)),
 			Logs:    logs,
 		}
 	}
@@ -462,16 +514,16 @@ func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome 
 	reason, healthPending := e.waitUntilReady(ctx, created.ID)
 	if reason != "" {
 		logs := e.collectContainerLogs(ctx, created.ID)
-		e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
-		return swapOutcome{Failure: reason, Logs: logs}
+		restoreErr := e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+		return swapOutcome{Failure: reason + restoreSuffix(restoreErr), Logs: logs}
 	}
 
 	if spec.Settle > 0 {
 		select {
 		case <-ctx.Done():
 			logs := e.collectContainerLogs(ctx, created.ID)
-			e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
-			return swapOutcome{Failure: "context cancelled during the post-start observation", Logs: logs}
+			restoreErr := e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+			return swapOutcome{Failure: "context cancelled during the post-start observation" + restoreSuffix(restoreErr), Logs: logs}
 		case <-time.After(spec.Settle):
 		}
 		insp, err := e.docker.ContainerInspect(ctx, created.ID)
@@ -481,33 +533,124 @@ func (e *Engine) swapWithBackup(ctx context.Context, spec swapSpec) swapOutcome 
 				reason = fmt.Sprintf("container exited during the post-start observation (code %d)", insp.State.ExitCode)
 			}
 			logs := e.collectContainerLogs(ctx, created.ID)
-			e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
-			return swapOutcome{Failure: reason, Logs: logs}
+			restoreErr := e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+			return swapOutcome{Failure: reason + restoreSuffix(restoreErr), Logs: logs}
+		}
+		if insp.State.Health != nil && insp.State.Health.Status == "unhealthy" {
+			reason := "container became unhealthy during the post-start observation"
+			logs := e.collectContainerLogs(ctx, created.ID)
+			restoreErr := e.rollbackContainer(ctx, created.ID, spec.ContainerID, backupName, spec.Name, spec.RestoreStart)
+			return swapOutcome{Failure: reason + restoreSuffix(restoreErr), Logs: logs}
 		}
 	}
 
-	// The replacement is running: the previous container can be discarded.
-	force := true
-	_ = e.docker.ContainerRemove(context.Background(), spec.ContainerID, container.RemoveOptions{Force: force})
+	// Commit: keep the previous container stopped under a stable name so an
+	// operator can roll back from the UI without recreating it.
+	e.keepPrevious(backupName, spec.Name)
 	return swapOutcome{NewID: created.ID, HealthPending: healthPending}
+}
+
+// keepPrevious replaces any older stopped version with the container that just
+// left production. A failed rename leaves the timestamped backup in place; the
+// startup recovery pass will promote or restore it.
+func (e *Engine) keepPrevious(backupName, originalName string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	previous := previousContainerName(originalName)
+	_ = e.docker.ContainerRemove(ctx, previous, container.RemoveOptions{Force: true})
+	if err := e.docker.ContainerRename(ctx, backupName, previous); err != nil {
+		log.Printf("updater: keep previous container %s: %v", backupName, err)
+	}
+}
+
+func restoreSuffix(err error) string {
+	if err == nil {
+		return ""
+	}
+	return "; previous container restore failed: " + err.Error()
 }
 
 // rollbackContainer removes the failed replacement and restores the previous
 // container under its original name.
-func (e *Engine) rollbackContainer(ctx context.Context, failedID, backupID, backupName, originalName string, start bool) {
+func (e *Engine) rollbackContainer(ctx context.Context, failedID, backupID, backupName, originalName string, start bool) error {
 	force := true
 	stopTimeout := 10
 	_ = e.docker.ContainerStop(ctx, failedID, container.StopOptions{Timeout: &stopTimeout})
 	_ = e.docker.ContainerRemove(ctx, failedID, container.RemoveOptions{Force: force})
-	e.restoreBackupState(backupID, backupName, originalName, start)
+	return e.restoreBackupState(backupID, backupName, originalName, start)
 }
 
 // restoreBackupState renames the backup container back and optionally starts it.
-func (e *Engine) restoreBackupState(backupID, backupName, originalName string, start bool) {
+func (e *Engine) restoreBackupState(backupID, backupName, originalName string, start bool) error {
 	bg := context.Background()
-	_ = e.docker.ContainerRename(bg, backupID, originalName)
+	if err := e.docker.ContainerRename(bg, backupID, originalName); err != nil {
+		log.Printf("updater: restore rename %s -> %s: %v", backupName, originalName, err)
+		return err
+	}
 	if start {
-		_ = e.docker.ContainerStart(bg, backupID, container.StartOptions{})
+		if err := e.docker.ContainerStart(bg, backupID, container.StartOptions{}); err != nil {
+			log.Printf("updater: restore start %s: %v", originalName, err)
+			return err
+		}
+	}
+	return nil
+}
+
+// RecoverInterruptedUpdates repairs containers left behind by a crash between
+// the rename and the commit/rollback of an update. It is safe to call at startup.
+//   - replacement running: the timestamped backup becomes the previous version;
+//   - replacement missing: the backup is restored under its original name;
+//   - replacement stopped: left untouched and logged for manual review.
+func (e *Engine) RecoverInterruptedUpdates(ctx context.Context) {
+	list, err := e.docker.ContainerList(ctx, container.ListOptions{All: true})
+	if err != nil {
+		log.Printf("updater: recovery list: %v", err)
+		return
+	}
+	byName := map[string]dockerTypes.Container{}
+	for _, item := range list {
+		if len(item.Names) == 0 {
+			continue
+		}
+		name := strings.TrimPrefix(item.Names[0], "/")
+		byName[name] = item
+	}
+	backups := make([]dockerTypes.Container, 0)
+	for _, item := range list {
+		if len(item.Names) == 0 {
+			continue
+		}
+		name := strings.TrimPrefix(item.Names[0], "/")
+		if isInterruptedBackup(name) {
+			backups = append(backups, item)
+		}
+	}
+	sort.Slice(backups, func(i, j int) bool { return backups[i].Created < backups[j].Created })
+	for _, backup := range backups {
+		name := strings.TrimPrefix(backup.Names[0], "/")
+		original := originalNameFromBackup(name)
+		if original == "" {
+			continue
+		}
+		originalContainer, exists := byName[original]
+		switch {
+		case !exists:
+			if err := e.docker.ContainerRename(ctx, backup.ID, original); err != nil {
+				log.Printf("updater: recovery rename %s -> %s: %v", name, original, err)
+				continue
+			}
+			if err := e.docker.ContainerStart(ctx, backup.ID, container.StartOptions{}); err != nil {
+				log.Printf("updater: recovery start %s: %v", original, err)
+			} else {
+				log.Printf("updater: restored %s after an interrupted update", original)
+			}
+		case originalContainer.State == "running":
+			e.keepPrevious(name, original)
+			log.Printf("updater: kept %s as previous version of %s", name, original)
+		default:
+			log.Printf("updater: WARNING interrupted update for %s: replacement is %s, backup %s left in place",
+				original, originalContainer.State, name)
+		}
 	}
 }
 
@@ -521,6 +664,94 @@ func stopTimeoutFor(inspect dockerTypes.ContainerJSON, cfg labels.GuardConfig) i
 		return 60
 	}
 	return 15
+}
+
+// PreviousVersion describes the stopped container kept from the last successful
+// update, if any. It is what the UI offers as "roll back".
+type PreviousVersion struct {
+	ContainerID string `json:"container_id"`
+	Name        string `json:"name"`
+	Image       string `json:"image"`
+	Created     string `json:"created,omitempty"`
+}
+
+func (e *Engine) PreviousVersion(ctx context.Context, ref string) (*PreviousVersion, error) {
+	current, err := e.docker.ContainerInspect(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("inspect current container: %w", err)
+	}
+	name := strings.TrimPrefix(current.Name, "/")
+	previousName := previousContainerName(name)
+	previous, err := e.docker.ContainerInspect(ctx, previousName)
+	if err != nil {
+		return nil, fmt.Errorf("no previous version for %s", name)
+	}
+	image := ""
+	if previous.Config != nil {
+		image = previous.Config.Image
+	}
+	return &PreviousVersion{
+		ContainerID: previous.ID,
+		Name:        previousName,
+		Image:       image,
+		Created:     previous.Created,
+	}, nil
+}
+
+// RollbackToPrevious recreates the container from the configuration and image
+// kept in the stopped __guard_prev container. It uses the same transactional
+// swap as an update: the current container stays available until the restored
+// version is running and validated.
+func (e *Engine) RollbackToPrevious(ctx context.Context, ref string) (*UpdateResult, error) {
+	current, err := e.docker.ContainerInspect(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("inspect current container: %w", err)
+	}
+	name := strings.TrimPrefix(current.Name, "/")
+	previous, err := e.docker.ContainerInspect(ctx, previousContainerName(name))
+	if err != nil {
+		return nil, fmt.Errorf("no previous version for %s", name)
+	}
+	if previous.Config == nil || previous.HostConfig == nil {
+		return nil, fmt.Errorf("previous container %s has no usable configuration", name)
+	}
+	netCfg := &network.NetworkingConfig{}
+	if previous.NetworkSettings != nil && len(previous.NetworkSettings.Networks) > 0 {
+		netCfg.EndpointsConfig = previous.NetworkSettings.Networks
+	}
+	cfg := labels.ParseDockerLabels(previous.Config.Labels)
+	outcome := e.swapWithBackup(ctx, swapSpec{
+		ContainerID:  current.ID,
+		Name:         name,
+		Config:       previous.Config,
+		HostConfig:   previous.HostConfig,
+		Networking:   netCfg,
+		StopTimeout:  stopTimeoutFor(previous, cfg),
+		RestoreStart: true,
+		Settle:       settleDuration(cfg.IsStateful(previous.Config.Image)),
+	})
+	if outcome.Err != nil {
+		return nil, outcome.Err
+	}
+	if outcome.Failure != "" {
+		diagnosis := e.requestAIDiagnosis(name, cfg.AIContext, outcome.Failure+"\n"+outcome.Logs)
+		return &UpdateResult{
+			ContainerName: name,
+			Image:         previous.Config.Image,
+			Status:        "rollback-failed",
+			Message:       outcome.Failure,
+			Logs:          outcome.Logs,
+			AIDiagnosis:   diagnosis,
+		}, nil
+	}
+	return &UpdateResult{
+		ContainerName: name,
+		ContainerID:   outcome.NewID,
+		Image:         previous.Config.Image,
+		Updated:       true,
+		Status:        "rolled-back",
+		Message:       "restored the previous container version",
+	}, nil
 }
 
 func (e *Engine) collectContainerLogs(ctx context.Context, containerID string) string {

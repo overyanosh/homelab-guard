@@ -869,7 +869,7 @@ func argInt(args map[string]any, key string) int {
 
 func isUpdateFailureStatus(status string) bool {
 	switch status {
-	case "error", "failed", "test-failed", "rolled-back", "critical-hold":
+	case "error", "failed", "test-failed", "rolled-back", "rollback-failed", "critical-hold":
 		return true
 	}
 	return false
@@ -888,7 +888,7 @@ func (c *aiConsole) listUpdateEvents(ctx context.Context, args map[string]any) (
 		node = c.localNode
 	}
 	eventsList, err := c.db.ListEvents(ctx, store.EventFilter{
-		Kinds:     []string{eventContainerUpdate, eventComposeApply, eventStackDeploy},
+		Kinds:     []string{eventContainerUpdate, eventContainerRollback, eventComposeApply, eventStackDeploy},
 		Node:      node,
 		Container: strings.TrimSpace(argString(args, "container")),
 		Limit:     limit,

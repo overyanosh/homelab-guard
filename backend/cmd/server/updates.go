@@ -132,15 +132,23 @@ func recordStackOutcome(db *store.Store, node, actor, source, stack string, resu
 }
 
 // recordUpdateOutcome writes one container.update event for a manual, fleet or
-// AI-triggered upgrade. Hard errors (nil result) and validation failures
-// (test-failed, rolled-back) both land here with enough detail for diagnosis.
+// AI-triggered upgrade.
 func recordUpdateOutcome(db *store.Store, node, actor, source, containerRef, targetImage string, result *updater.UpdateResult, err error) {
+	recordContainerOutcome(db, eventContainerUpdate, node, actor, source, containerRef, targetImage, result, err)
+}
+
+// recordRollbackOutcome journals a manual rollback to the previous container.
+func recordRollbackOutcome(db *store.Store, node, actor, source, containerRef string, result *updater.UpdateResult, err error) {
+	recordContainerOutcome(db, eventContainerRollback, node, actor, source, containerRef, "", result, err)
+}
+
+func recordContainerOutcome(db *store.Store, kind, node, actor, source, containerRef, targetImage string, result *updater.UpdateResult, err error) {
 	if db == nil {
 		return
 	}
 	event := store.Event{
 		Node:    node,
-		Kind:    eventContainerUpdate,
+		Kind:    kind,
 		Actor:   actor,
 		Source:  source,
 		Image:   strings.TrimSpace(targetImage),

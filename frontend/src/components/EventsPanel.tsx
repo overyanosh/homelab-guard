@@ -33,6 +33,7 @@ const KIND_LABELS: Record<string, { fr: string; en: string }> = {
   'container.unpause': { fr: 'Reprise', en: 'Resumed' },
   'container.oom': { fr: 'Mémoire épuisée', en: 'Out of memory' },
   'container.update': { fr: 'Mise à jour', en: 'Updated' },
+  'container.rollback': { fr: 'Retour arrière', en: 'Rollback' },
   'container.health': { fr: 'Santé', en: 'Health' },
   'container.rename': { fr: 'Renommage', en: 'Renamed' },
   'api.mutation': { fr: 'Action API', en: 'API action' },
@@ -48,6 +49,7 @@ const KIND_STYLES: Record<string, string> = {
   'container.destroy': 'bg-red-500/10 text-red-300',
   'container.oom': 'bg-red-500/10 text-red-300',
   'container.update': 'bg-orange-500/10 text-orange-300',
+  'container.rollback': 'bg-amber-500/10 text-amber-300',
   'container.health': 'bg-violet-500/10 text-violet-300',
   'api.mutation': 'bg-control text-ink-soft',
   'compose.apply': 'bg-cyan-500/10 text-cyan-300',
@@ -62,6 +64,7 @@ const STATUS_STYLES: Record<string, string> = {
   failed: 'bg-red-500/10 text-red-300',
   error: 'bg-red-500/10 text-red-300',
   'rolled-back': 'bg-amber-500/10 text-amber-300',
+  'rollback-failed': 'bg-red-500/10 text-red-300',
   oom: 'bg-red-500/10 text-red-300',
 };
 

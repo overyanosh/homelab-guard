@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.11.0"
+const appVersion = "0.12.0"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -101,6 +101,9 @@ func main() {
 	criticalCfg := newCriticalSettings(dbStore)
 
 	updateEngine := updater.NewEngine(dockerCli, "http://127.0.0.1:8001")
+	recoveryCtx, cancelRecovery := context.WithTimeout(context.Background(), 30*time.Second)
+	updateEngine.RecoverInterruptedUpdates(recoveryCtx)
+	cancelRecovery()
 	updateEngine.SetAIConfigProvider(func() updater.AIRequestConfig {
 		return loadAIRequestConfig(dbStore)
 	})
@@ -603,6 +606,52 @@ func main() {
 		})
 	})
 
+	// Roll back a remote container to the stopped version kept by the last
+	// successful update. The agent performs the same transactional swap as an
+	// update and restores the current version if the target fails to start.
+	mux.HandleFunc("POST /api/nodes/{id}/containers/{cid}/rollback", func(w http.ResponseWriter, r *http.Request) {
+		nodeID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid node id", http.StatusBadRequest)
+			return
+		}
+		cid := r.PathValue("cid")
+		if !criticalConfirmed(r) {
+			if name, ok := criticalCfg.RemoteCriticalName(hub, nodeID, cid); ok {
+				if !requireCriticalConfirmation(w, r, []string{name}) {
+					return
+				}
+			}
+		}
+		rawPrevious, err := hub.SendCommand(nodeID, "container_previous", map[string]any{"container_id": cid}, 20*time.Second)
+		if err != nil || commandError(rawPrevious) != "" {
+			http.Error(w, "aucune version précédente disponible pour ce conteneur", http.StatusConflict)
+			return
+		}
+		actor := requestActor(authProvider, r)
+		nodeName := nodeNameFor(dbStore, nodeID, "")
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
+			raw, err := hub.SendCommand(nodeID, "container_rollback", map[string]any{"container_id": cid}, 10*time.Minute)
+			if err != nil {
+				recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, nil, err)
+				return nil, err
+			}
+			if msg := commandError(raw); msg != "" {
+				recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, nil, fmt.Errorf("%s", msg))
+				return nil, fmt.Errorf("%s", msg)
+			}
+			var result updater.UpdateResult
+			if unmarshalErr := json.Unmarshal(raw, &result); unmarshalErr != nil {
+				recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, nil,
+					fmt.Errorf("invalid agent rollback response: %w", unmarshalErr))
+				return rawJSON(raw), nil
+			}
+			imageUpdateChecker.Forget(result.Image)
+			recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, &result, nil)
+			return rawJSON(raw), nil
+		})
+	})
+
 	// --- Local Docker ---
 	mux.HandleFunc("GET /api/docker/containers", func(w http.ResponseWriter, r *http.Request) {
 		containers, err := dockerCli.ContainerList(context.Background(), container.ListOptions{All: true})
@@ -973,6 +1022,34 @@ func main() {
 			// resolve to the running image, and the UI must stop showing an update.
 			imageUpdateChecker.Forget(insp.Config.Image)
 			imageUpdateChecker.Forget(targetImage)
+			return result, nil
+		})
+	})
+
+	mux.HandleFunc("POST /api/docker/containers/{id}/rollback", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		insp, err := dockerCli.ContainerInspect(r.Context(), id)
+		if err != nil {
+			http.Error(w, "container not found", http.StatusNotFound)
+			return
+		}
+		if criticalCfg.IsCritical(insp) {
+			if !requireCriticalConfirmation(w, r, []string{containerName(insp)}) {
+				return
+			}
+		}
+		if _, err := updateEngine.PreviousVersion(r.Context(), id); err != nil {
+			http.Error(w, "aucune version précédente disponible pour ce conteneur", http.StatusConflict)
+			return
+		}
+		actor := requestActor(authProvider, r)
+		runLongOperation(w, r, jobs, http.StatusBadGateway, func(ctx context.Context) (any, error) {
+			result, err := updateEngine.RollbackToPrevious(ctx, id)
+			recordRollbackOutcome(dbStore, localNodeName, actor, "api", id, result, err)
+			if err != nil {
+				return nil, err
+			}
+			imageUpdateChecker.Forget(result.Image)
 			return result, nil
 		})
 	})

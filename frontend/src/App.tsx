@@ -42,6 +42,7 @@ import {
   LayoutGrid,
   History,
   Boxes,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -1616,6 +1617,116 @@ export default function App() {
     return data;
   };
 
+  const runRollback = async (
+    id: string,
+    node: string,
+    confirmCritical = false
+  ): Promise<{
+    container_name?: string;
+    container_id?: string;
+    image?: string;
+    status?: string;
+    updated?: boolean;
+    message?: string;
+    ai_diagnosis?: string;
+    error?: string;
+  }> => {
+    const url =
+      node === 'local'
+        ? `/api/docker/containers/${id}/rollback?async=true`
+        : `/api/nodes/${node}/containers/${id}/rollback?async=true`;
+    const send = (confirmed: boolean) =>
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(confirmed ? { 'X-Guard-Critical-Confirm': 'true' } : {}),
+        },
+        body: '{}',
+      });
+    let res = await send(confirmCritical);
+    if (res.status === 409) {
+      const payload = await res.json().catch(() => null);
+      const critical: string[] = Array.isArray(payload?.critical) ? payload.critical : [];
+      if (critical.length > 0) {
+        const ok = confirm(
+          t(
+            `⚠ SERVICE(S) CRITIQUE(S)\n\n${critical.join(', ')}\n\nLe retour arrière va recréer ces conteneurs.\n\nConfirmer ?`,
+            `⚠ CRITICAL SERVICE(S)\n\n${critical.join(', ')}\n\nRollback will recreate these containers.\n\nConfirm?`
+          )
+        );
+        if (!ok) return { error: t('retour arrière annulé', 'rollback cancelled') };
+        res = await send(true);
+      } else {
+        return { error: (await res.text()).trim() || t('aucune version précédente disponible', 'no previous version available') };
+      }
+    }
+    if (!res.ok) {
+      return { error: (await res.text()).trim() || `HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    if (isJobAccepted(data)) {
+      try {
+        return await waitForJob<{
+          container_name?: string;
+          container_id?: string;
+          image?: string;
+          status?: string;
+          updated?: boolean;
+          message?: string;
+          ai_diagnosis?: string;
+        }>(data.job_id);
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    return data;
+  };
+
+  const triggerRollback = async (id: string, node: string = selectedNode) => {
+    const item = findContainer(id, node);
+    const name = (item?.names[0] || id).replace(/^\//, '');
+    if (
+      !confirm(
+        t(
+          `Revenir à la version précédente de ${name} ?\n\nLe conteneur actuel sera conservé comme version précédente.\nUne migration de schéma déjà appliquée n'est pas annulée.`,
+          `Roll back ${name} to the previous version?\n\nThe current container will be kept as the new previous version.\nA schema migration already applied is not undone.`
+        )
+      )
+    ) {
+      return;
+    }
+    const critical = Boolean(item?.guard?.critical);
+    if (critical && !confirmCriticalAction(name, t('revenir à la version précédente', 'roll back'))) {
+      return;
+    }
+    setLoading(true);
+    setStatusBanner(t(`Retour arrière de ${name}...`, `Rolling back ${name}...`));
+    try {
+      const data = await runRollback(id, node, critical);
+      if (data.error) {
+        setStatusBanner(t(`Retour arrière impossible (${name}) : ${data.error}`, `Rollback failed (${name}): ${data.error}`));
+        return;
+      }
+      setStatusBanner(
+        data.status === 'rollback-failed'
+          ? t(
+              `Retour arrière échoué sur ${data.container_name} — ${data.message || data.ai_diagnosis || ''}`,
+              `Rollback failed on ${data.container_name} — ${data.message || data.ai_diagnosis || ''}`
+            )
+          : t(
+              `Retour arrière effectué sur ${data.container_name} (${data.image}).`,
+              `Rollback completed on ${data.container_name} (${data.image}).`
+            )
+      );
+      await refreshAfterUpgrade(node, id, item, data);
+    } catch (err) {
+      setStatusBanner(t(`Échec : ${String(err)}`, `Failed: ${String(err)}`));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // After a promotion the container is recreated with a new ID. Re-check the
   // freshly installed image so Guard compares the running version (not the
   // stale pre-update one) with the registry.
@@ -2599,6 +2710,14 @@ export default function App() {
                                 className="p-1.5 rounded bg-control text-red-400 hover:bg-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <Square className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                disabled={loading}
+                                onClick={() => triggerRollback(c.id, nodeOf(c))}
+                                title={t('Revenir à la version précédente', 'Roll back to the previous version')}
+                                className="p-1.5 rounded bg-control text-amber-400 hover:bg-amber-500/20 transition-colors disabled:opacity-40"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 disabled={loading}
