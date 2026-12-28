@@ -11,7 +11,7 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** serveur `0.10.2`, agents `0.10.2` (sauf agent Proxmox `0.9.79`)
+**Version de Guard déployée :** serveur `0.11.0`, agents `0.10.2`
 **Version en préparation (main) :** `0.11.0`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-28`
@@ -20,8 +20,8 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.11.0` | **Non déployé** | Catalogue de services (agrégation local/agents, URLs NPM) et dépendances stacks/réseaux/proxy. Aucun changement d’agent. |
-| **Homelab Guard** | `0.10.2` | **Déployé** | Événements Docker des agents distants (trame `event`), erreurs Compose/stack journalisées, outils IA élargis. Agents `0.10.2` requis pour les événements distants. |
+| **Homelab Guard** | `0.11.0` | **Déployé (serveur)** | Catalogue de services (agrégation local/agents, URLs NPM) et dépendances stacks/réseaux/proxy. Aucun changement d’agent. |
+| **Homelab Guard** | `0.10.2` | **Déployé (agents)** | Événements Docker des agents distants (trame `event`), erreurs Compose/stack journalisées, outils IA élargis. Agents `0.10.2` requis pour les événements distants. |
 | **Homelab Guard** | `0.10.1` | **Déployé (serveur, historique)** | Échecs de mise à jour journalisés avec logs et diagnostic IA ; outils `list_update_events`, `upgrade_container`, `get_job`. Agents encore en `0.9.79` (protocole `1.0`). |
 | **Homelab Guard** | `0.10.0` | **Non déployé** | Journal d’événements local (table `events`, `docker events`, API `/api/events`, onglet Historique). Événements des agents distants non inclus. |
 | **Homelab Guard** | `0.9.79` | **Déployé (agents, historique)** | Durcissement HTTP issu de l’audit : limites de corps, timeouts, RBAC fail-closed, limitation de débit, contrôle d’origine/CSRF, erreurs génériques, audit des mutations, en-têtes de sécurité. Agent Proxmox encore en `0.9.75` (protocole `1.0`). |
