@@ -20,6 +20,7 @@ import {
   Pencil,
   Search,
   Clock,
+  RotateCcw,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -245,6 +246,12 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
   const [updateWindowSaving, setUpdateWindowSaving] = useState(false);
   const [updateWindowMsg, setUpdateWindowMsg] = useState<string | null>(null);
   const [updateWindowError, setUpdateWindowError] = useState<string | null>(null);
+  const [rollbackDays, setRollbackDays] = useState<number | null>(null);
+  const [rollbackSaving, setRollbackSaving] = useState(false);
+  const [rollbackMsg, setRollbackMsg] = useState<string | null>(null);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
+  const [rollbackCleaning, setRollbackCleaning] = useState(false);
+  const [rollbackRemoved, setRollbackRemoved] = useState<string[]>([]);
   const [exportNode, setExportNode] = useState('0');
   const [exportStacks, setExportStacks] = useState<ExportStackItem[]>([]);
   const [exportContainers, setExportContainers] = useState<ExportContainerItem[]>([]);
@@ -271,6 +278,18 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
       if (res.ok) {
         const data = await res.json();
         setCritical(criticalDraft(data.config));
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const loadRollback = async () => {
+    try {
+      const res = await fetch('/api/settings/rollback', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setRollbackDays(Number(data.retention_days ?? 0));
       }
     } catch {
       /* ignore */
@@ -313,6 +332,7 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
     load();
     loadCritical();
     loadUpdateWindow();
+    loadRollback();
   }, []);
 
   useEffect(() => {
@@ -417,6 +437,60 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
       setUpdateWindowError(String(err));
     } finally {
       setUpdateWindowSaving(false);
+    }
+  };
+
+  const saveRollback = async () => {
+    if (rollbackDays === null) return;
+    setRollbackSaving(true);
+    setRollbackMsg(null);
+    setRollbackError(null);
+    try {
+      const res = await fetch('/api/settings/rollback', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ retention_days: rollbackDays }),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        setRollbackError(text);
+        return;
+      }
+      const data = JSON.parse(text);
+      setRollbackDays(Number(data.retention_days ?? rollbackDays));
+      setRollbackMsg(t('Durée de conservation enregistrée.', 'Retention saved.'));
+    } catch (err) {
+      setRollbackError(String(err));
+    } finally {
+      setRollbackSaving(false);
+    }
+  };
+
+  const cleanupRollbacks = async () => {
+    setRollbackCleaning(true);
+    setRollbackMsg(null);
+    setRollbackError(null);
+    setRollbackRemoved([]);
+    try {
+      const res = await fetch('/api/settings/rollback/cleanup', { method: 'POST' });
+      const text = await res.text();
+      if (!res.ok) {
+        setRollbackError(text);
+        return;
+      }
+      const data = JSON.parse(text);
+      const removed = Array.isArray(data.removed) ? (data.removed as string[]) : [];
+      setRollbackRemoved(removed);
+      setRollbackMsg(
+        t(
+          `${removed.length} rollback(s) supprimé(s).`,
+          `${removed.length} rollback(s) removed.`
+        )
+      );
+    } catch (err) {
+      setRollbackError(String(err));
+    } finally {
+      setRollbackCleaning(false);
     }
   };
 
@@ -1373,6 +1447,65 @@ export function DockerSettings({ onNodesChanged, canManageAgents = false, canSet
             {updateWindowError && <ErrorNote message={updateWindowError} />}
           </>
         )}
+      </div>
+
+      <div className={cardCls}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <SectionTitle
+            icon={RotateCcw}
+            title={t('Rollbacks et versions précédentes', 'Rollbacks and previous versions')}
+            subtitle={t(
+              "Guard conserve une seule version précédente par conteneur. Les rollbacks plus anciens sont supprimés automatiquement. La durée ci-dessous s'applique au rollback conservé, sur le serveur et les agents.",
+              'Guard keeps one previous version per container. Older rollbacks are removed automatically. The duration below applies to the kept rollback, on the server and agents.'
+            )}
+          />
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-muted">{t('Conservation (jours)', 'Retention (days)')}</span>
+            <input
+              type="number"
+              min={0}
+              max={3650}
+              className={`${inputCls} w-32`}
+              value={rollbackDays ?? 0}
+              onChange={(e) => setRollbackDays(Math.max(0, Math.min(3650, Number(e.target.value) || 0)))}
+              disabled={!canSettingsWrite}
+            />
+          </label>
+          <button
+            onClick={saveRollback}
+            disabled={!canSettingsWrite || rollbackSaving || rollbackDays === null}
+            className={primaryBtn}
+            type="button"
+          >
+            <Save className="w-4 h-4" />
+            {rollbackSaving ? t('Enregistrement...', 'Saving...') : t('Enregistrer', 'Save')}
+          </button>
+          <button
+            onClick={cleanupRollbacks}
+            disabled={!canSettingsWrite || rollbackCleaning}
+            className={ghostBtn}
+            type="button"
+          >
+            <Trash2 className="w-4 h-4" />
+            {rollbackCleaning ? t('Nettoyage...', 'Cleaning...') : t('Nettoyer maintenant', 'Clean now')}
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-faint">
+          {t(
+            '0 = conservation illimitée (un seul rollback par conteneur reste garanti). La purge s’exécute au démarrage puis toutes les 6 heures.',
+            '0 = unlimited retention (one rollback per container is still guaranteed). Cleanup runs at startup and every 6 hours.'
+          )}
+        </p>
+        {rollbackRemoved.length > 0 && (
+          <p className="mt-2 text-[11px] text-faint break-words">
+            {t('Supprimés : ', 'Removed: ')}
+            {rollbackRemoved.join(', ')}
+          </p>
+        )}
+        {rollbackMsg && <p className="mt-3 text-xs text-emerald-300">{rollbackMsg}</p>}
+        {rollbackError && <ErrorNote message={rollbackError} />}
       </div>
     </div>
   );

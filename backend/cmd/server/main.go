@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.13.2"
+const appVersion = "0.13.3"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -175,6 +175,10 @@ func main() {
 	updateWindowCfg := newUpdateWindowSettings(dbStore)
 	updateWindow := newUpdateWindowScheduler(dbStore, updateWindowCfg, updateEngine, criticalCfg, dockerCli, hub)
 	registerUpdateWindowRoutes(mux, updateWindowCfg, updateWindow, authProvider)
+	rollbackCfg := newRollbackSettings(dbStore)
+	registerRollbackRoutes(mux, rollbackCfg, func(ctx context.Context) []string {
+		return runRollbackCleanup(ctx, dockerCli, hub, dbStore, rollbackCfg)
+	})
 	if updateWindowCfg.Get().Enabled {
 		if authProvider.Enabled() {
 			log.Printf("Automatic update window enabled (%s, %d min)", updateWindowCfg.Get().Start, updateWindowCfg.Get().DurationMinutes)
@@ -234,6 +238,7 @@ func main() {
 	startDockerEventWatcher(context.Background(), dockerCli, dbStore, localNodeName)
 	startAgentEventIngest(hub, dbStore, localAgentNode.ID)
 	runEventRetention(context.Background(), dbStore)
+	startRollbackCleanup(context.Background(), dockerCli, hub, dbStore, rollbackCfg)
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs, localNodeName)
 	registerCatalogRoutes(mux, dockerCli, hub, dbStore, criticalCfg, localNodeName)
 	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub, updateEngine, jobs, criticalCfg, localNodeName), authProvider)

@@ -34,7 +34,9 @@ précédente exploitable :
    sortie non nul ou un état `unhealthy` déclenche le rollback.
 3. **Commit** : le backup devient `<nom>__guard_prev` (stoppé). Une seule
    version précédente est conservée par service ; l’ancienne précédente est
-   supprimée.
+   supprimée. Sa durée de conservation est configurable (7 jours par défaut,
+   `0` = illimitée) ; une purge périodique supprime aussi les anciens rollbacks
+   de déploiement `<base>-<chiffres>` en gardant le plus récent.
 4. **Rollback d’échec** : le nouveau conteneur est supprimé, le backup est
    renommé et redémarré ; toute erreur de restauration est remontée et
    journalisée.

@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.13.3** (main, non déployée) | 2026-12-29 | Les anciens rollbacks ne s’accumulent plus : Guard garde une seule version précédente par conteneur, supprime les autres, et permet de régler la durée de conservation (7 jours par défaut). Un bouton « Nettoyer maintenant » est disponible. | Mettre à jour le serveur et les agents. |
 | **0.13.2** (déployée) | 2026-12-29 | Les cartouches du graphe de dépendances peuvent être déplacés librement et la disposition est mémorisée, avec un bouton de réinitialisation. | Déployé sur le serveur de référence ; agents `0.13.1` inchangés. |
 | **0.13.1** (déployée) | 2026-12-29 | Le graphe détecte automatiquement le proxy et cloudflared : si le tunnel ou NPM tombe, tous les services publiés sont marqués impactés. Aucun label supplémentaire n’est nécessaire. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.13.1`. Agent Proxmox éteint : mise à jour à son redémarrage. |
 | **0.13.0** (main, non déployée) | 2026-12-29 | Le catalogue affiche un véritable graphe de dépendances : labels `guard.depends_on`, Compose, variables d’environnement, NPM et corrections manuelles. Les réseaux partagés ne créent plus de fausses dépendances. Impact d’une panne, ordre de redémarrage et cycles sont visibles. | Mettre à jour le serveur **et les agents** (nouveaux champs `service` et `env_hosts`). |

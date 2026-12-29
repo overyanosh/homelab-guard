@@ -282,6 +282,7 @@ func TestReadRouteInventory(t *testing.T) {
 		"/api/proxmox/clusters/1/resources",
 		"/api/settings/critical-types",
 		"/api/settings/update-window",
+		"/api/settings/rollback",
 		"/api/ssh/hosts",
 		"/api/tailscale/status",
 	}
@@ -401,6 +402,8 @@ func TestMutationRouteInventory(t *testing.T) {
 		{"PUT", "/api/nodes/1/stacks/web"},
 		{"PUT", "/api/settings/critical-types"},
 		{"PUT", "/api/settings/update-window"},
+		{"PUT", "/api/settings/rollback"},
+		{"POST", "/api/settings/rollback/cleanup"},
 		{"PUT", "/api/tailscale/acl"},
 		{"PUT", "/api/tailscale/config"},
 		{"PUT", "/api/tailscale/dns"},

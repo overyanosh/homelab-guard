@@ -2,6 +2,23 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.3 (2026-12-29) — Purge et rétention des rollbacks
+
+- Purge automatique des rollbacks de déploiement `<base>-<chiffres>` : un seul
+  est conservé par base (`homelab-guard`, `homelab-guard-agent`), les autres sont
+  supprimés immédiatement.
+- Purge des `<service>__guard_prev` après la durée de conservation configurée.
+- Réglage **Rollbacks et versions précédentes** dans les réglages Docker :
+  conservation en jours (0 = illimitée, défaut 7) et bouton **Nettoyer
+  maintenant**.
+- API : `GET/PUT /api/settings/rollback` et
+  `POST /api/settings/rollback/cleanup` (admin).
+- Purge au démarrage et toutes les 6 heures, sur le serveur et via la commande
+  agent `cleanup_rollbacks` pour les nœuds distants.
+- Agents `0.13.3` requis pour la purge distante ; les anciens agents ignorent la
+  commande et sont nettoyés à la prochaine mise à jour.
+- Tests de reconnaissance des suffixes de rollback.
+
 ## Version 0.13.2 (2026-12-29) — Graphe de dépendances déplaçable
 
 - Les cartouches du graphe peuvent être déplacés à la souris ou au doigt.

@@ -181,7 +181,7 @@ func isKnownReadPath(path string) bool {
 		return true
 	case path == "/api/adguard/rewrites":
 		return true
-	case path == "/api/settings/critical-types", path == "/api/settings/update-window":
+	case path == "/api/settings/critical-types", path == "/api/settings/update-window", path == "/api/settings/rollback":
 		return true
 	default:
 		return false

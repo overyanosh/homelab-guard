@@ -38,12 +38,13 @@ import (
 	"github.com/overyanosh/homelab-guard/backend/internal/dockerops"
 	"github.com/overyanosh/homelab-guard/backend/internal/imageupdate"
 	"github.com/overyanosh/homelab-guard/backend/internal/labels"
+	"github.com/overyanosh/homelab-guard/backend/internal/rollback"
 	"github.com/overyanosh/homelab-guard/backend/internal/updater"
 	"golang.org/x/crypto/ssh"
 )
 
 // agentVersion is logged at startup so the deployed build can be identified.
-const agentVersion = "0.13.1"
+const agentVersion = "0.13.3"
 
 const (
 	// The control plane may send large compose payloads but bounded frames.
@@ -861,6 +862,23 @@ func handleCommand(ctx context.Context, writeJSON func(any) error, dockerCli *cl
 			out = append(out, item)
 		}
 		respPayload = out
+
+	case "cleanup_rollbacks":
+		var req struct {
+			RetentionDays int `json:"retention_days"`
+		}
+		_ = json.Unmarshal(msg.Payload, &req)
+		days := req.RetentionDays
+		if days < 0 {
+			days = 0
+		}
+		retention := time.Duration(days) * 24 * time.Hour
+		removed, err := rollback.Cleanup(ctx, dockerCli, retention, []string{"homelab-guard-agent"})
+		if err != nil {
+			respPayload = map[string]string{"error": err.Error()}
+		} else {
+			respPayload = map[string]any{"removed": removed}
+		}
 
 	case "container_previous":
 		var req struct {
