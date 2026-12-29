@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,6 +39,21 @@ type aiChatMessage struct {
 	Name       string           `json:"name,omitempty"`
 	ToolCalls  []aiChatToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string           `json:"tool_call_id,omitempty"`
+}
+
+// MarshalJSON sends an explicit null content for assistant tool-call messages.
+// Several OpenAI-compatible providers reject a missing content field, while the
+// OpenAI tool-result format does not use the legacy "name" field.
+func (m aiChatMessage) MarshalJSON() ([]byte, error) {
+	if m.Role == "assistant" && len(m.ToolCalls) > 0 && strings.TrimSpace(m.Content) == "" {
+		return json.Marshal(struct {
+			Role      string           `json:"role"`
+			Content   any              `json:"content"`
+			ToolCalls []aiChatToolCall `json:"tool_calls"`
+		}{Role: m.Role, Content: nil, ToolCalls: m.ToolCalls})
+	}
+	type alias aiChatMessage
+	return json.Marshal(alias(m))
 }
 
 type aiPendingAction struct {
@@ -827,7 +843,7 @@ func (c *aiConsole) tools() []aiConsoleTool {
 		},
 		{
 			Name:        "upgrade_container",
-			Description: "Start an asynchronous container update (pull, sandbox test, promote, automatic rollback). Returns a job_id to poll with get_job. Critical services require confirm_critical=true.",
+			Description: "Start an asynchronous container update (pull, sandbox test, promote, automatic rollback). force defaults to true for an explicit update. Returns a job_id to poll with get_job. Critical services require confirm_critical=true.",
 			Parameters: aiObject(map[string]any{
 				"node":             map[string]any{"type": "string"},
 				"container":        map[string]any{"type": "string"},
@@ -973,7 +989,10 @@ func (c *aiConsole) upgradeContainer(ctx context.Context, args map[string]any) (
 		return nil, fmt.Errorf("container is required")
 	}
 	targetImage := strings.TrimSpace(argString(args, "target_image"))
-	force := argBool(args["force"])
+	force := true
+	if _, ok := args["force"]; ok {
+		force = argBool(args["force"])
+	}
 	confirmCritical := argBool(args["confirm_critical"])
 	// Confirming a critical service is the operator's explicit go-ahead, which
 	// is what `force` encodes for the update engine (critical hold / notify).
@@ -981,18 +1000,25 @@ func (c *aiConsole) upgradeContainer(ctx context.Context, args map[string]any) (
 		force = true
 	}
 
+	containerName := containerRef
 	if nodeID == 0 {
 		inspect, err := c.inspectLocalContainer(ctx, containerRef)
 		if err != nil {
 			return nil, err
 		}
+		containerName = strings.TrimPrefix(inspect.Name, "/")
 		containerRef = inspect.ID
 		if c.critical != nil && c.critical.IsCritical(inspect) && !confirmCritical {
 			return nil, fmt.Errorf("container %s is critical; set confirm_critical=true after operator review", strings.TrimPrefix(inspect.Name, "/"))
 		}
-	} else if c.critical != nil && !confirmCritical {
-		if name, ok := c.critical.RemoteCriticalName(c.hub, nodeID, containerRef); ok {
-			return nil, fmt.Errorf("container %s is critical; set confirm_critical=true after operator review", name)
+	} else {
+		if name := remoteContainerName(c.hub, nodeID, containerRef); name != "" {
+			containerName = name
+		}
+		if c.critical != nil && !confirmCritical {
+			if name, ok := c.critical.RemoteCriticalName(c.hub, nodeID, containerRef); ok {
+				return nil, fmt.Errorf("container %s is critical; set confirm_critical=true after operator review", name)
+			}
 		}
 	}
 
@@ -1000,7 +1026,7 @@ func (c *aiConsole) upgradeContainer(ctx context.Context, args map[string]any) (
 	actor := "ai-console"
 	record := c.jobs.start(func(jobCtx context.Context) (any, error) {
 		result, runErr := runContainerUpgrade(jobCtx, c.engine, c.hub, nodeID, containerRef, targetImage, force, confirmCritical)
-		recordUpdateOutcome(c.db, nodeName, actor, "ai", containerRef, targetImage, result, runErr)
+		recordUpdateOutcome(c.db, nodeName, actor, "ai", containerName, targetImage, result, runErr)
 		if runErr != nil {
 			return nil, runErr
 		}
@@ -1035,6 +1061,42 @@ func (c *aiConsole) toolSpecs() []map[string]any {
 	return out
 }
 
+// aiWorkerError turns the worker/provider JSON error into a concise message and
+// never forwards an HTML error page to the browser.
+func aiWorkerError(status int, body []byte) error {
+	var payload struct {
+		Detail any `json:"detail"`
+	}
+	if err := json.Unmarshal(body, &payload); err == nil && payload.Detail != nil {
+		switch detail := payload.Detail.(type) {
+		case string:
+			return fmt.Errorf("AI worker error (HTTP %d): %s", status, detail)
+		case map[string]any:
+			message, _ := detail["error"].(string)
+			provider, _ := detail["provider_response"].(string)
+			if message == "" {
+				message = "provider error"
+			}
+			if provider != "" {
+				provider = strings.TrimSpace(provider)
+				if len(provider) > 500 {
+					provider = provider[:500] + "…"
+				}
+				return fmt.Errorf("AI worker error (HTTP %d): %s — %s", status, message, provider)
+			}
+			return fmt.Errorf("AI worker error (HTTP %d): %s", status, message)
+		}
+	}
+	text := strings.TrimSpace(string(body))
+	if text == "" || strings.HasPrefix(text, "<") {
+		return fmt.Errorf("AI worker error (HTTP %d)", status)
+	}
+	if len(text) > 500 {
+		text = text[:500] + "…"
+	}
+	return fmt.Errorf("AI worker error (HTTP %d): %s", status, text)
+}
+
 func (c *aiConsole) complete(ctx context.Context, endpoint aiEndpoint, apiKey string, messages []aiChatMessage) (aiChatMessage, error) {
 	payload := map[string]any{
 		"base_url": endpoint.BaseURL, "api_key": apiKey, "model": endpoint.DefaultModel,
@@ -1049,7 +1111,7 @@ func (c *aiConsole) complete(ctx context.Context, endpoint aiEndpoint, apiKey st
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return aiChatMessage{}, fmt.Errorf("AI chat error (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return aiChatMessage{}, aiWorkerError(resp.StatusCode, body)
 	}
 	var result struct {
 		Message aiChatMessage `json:"message"`
@@ -1060,9 +1122,9 @@ func (c *aiConsole) complete(ctx context.Context, endpoint aiEndpoint, apiKey st
 	return result.Message, nil
 }
 
-func toolResultMessage(callID, name string, value any) aiChatMessage {
+func toolResultMessage(callID, _ string, value any) aiChatMessage {
 	raw, _ := json.Marshal(value)
-	return aiChatMessage{Role: "tool", Content: string(raw), Name: name, ToolCallID: callID}
+	return aiChatMessage{Role: "tool", Content: string(raw), ToolCallID: callID}
 }
 
 func (c *aiConsole) runChat(ctx context.Context, endpoint aiEndpoint, apiKey string, messages []aiChatMessage) ([]aiChatMessage, *aiPendingAction, error) {
@@ -1189,7 +1251,14 @@ func registerAIConsoleRoutes(mux *http.ServeMux, console *aiConsole, provider *o
 		}
 		next, pending, err := console.runChat(ctx, endpoint, apiKey, messages)
 		if err != nil {
-			writeUpstreamError(w, r, err)
+			requestID := newRequestID()
+			log.Printf("ai chat failed: id=%s endpoint=%s model=%s: %v",
+				requestID, sanitizeLogValue(endpoint.Name), sanitizeLogValue(endpoint.DefaultModel), err)
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"error":      "ai_console_error",
+				"message":    truncateEventText(err.Error(), 1200),
+				"request_id": requestID,
+			})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"messages": next, "pending_action": pending})

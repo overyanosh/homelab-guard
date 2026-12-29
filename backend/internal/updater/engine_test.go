@@ -38,3 +38,19 @@ func TestRestoreSuffix(t *testing.T) {
 type errTest string
 
 func (e errTest) Error() string { return string(e) }
+
+func TestSandboxBindOptions(t *testing.T) {
+	cases := map[string]string{
+		"":          "ro",
+		"rw":        "ro",
+		"ro":        "ro",
+		"rw,z":      "z,ro",
+		"z":         "z,ro",
+		"rw,rslave": "rslave,ro",
+	}
+	for raw, want := range cases {
+		if got := sandboxBindOptions(raw); got != want {
+			t.Fatalf("sandboxBindOptions(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

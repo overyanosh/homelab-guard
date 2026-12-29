@@ -263,14 +263,11 @@ func sandboxMounts(inspect dockerTypes.ContainerJSON, stateful bool) ([]string, 
 			continue
 		}
 		seenTargets[target] = true
-		opts := "ro"
-		if len(parts) == 3 && strings.TrimSpace(parts[2]) != "" {
-			opts = strings.TrimSpace(parts[2])
-			if !strings.Contains(opts, "ro") {
-				opts += ",ro"
-			}
+		rawOpts := ""
+		if len(parts) == 3 {
+			rawOpts = parts[2]
 		}
-		binds = append(binds, fmt.Sprintf("%s:%s:%s", parts[0], target, opts))
+		binds = append(binds, fmt.Sprintf("%s:%s:%s", parts[0], target, sandboxBindOptions(rawOpts)))
 	}
 
 	if stateful {
@@ -281,6 +278,22 @@ func sandboxMounts(inspect dockerTypes.ContainerJSON, stateful bool) ([]string, 
 		}
 	}
 	return binds, mounts
+}
+
+// sandboxBindOptions normalizes a bind mount option list for a read-only
+// sandbox. Docker rejects "rw,ro": the conflicting rw flag must be removed
+// before adding ro (this broke sandbox creation for containers with rw mounts).
+func sandboxBindOptions(raw string) string {
+	options := make([]string, 0, 3)
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || part == "rw" || part == "ro" {
+			continue
+		}
+		options = append(options, part)
+	}
+	options = append(options, "ro")
+	return strings.Join(options, ",")
 }
 
 // dataMountPrefixes lists the usual state directories of databases and brokers.

@@ -89,7 +89,35 @@ export function AiConsole({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...body, endpoint_id: endpointID, model }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const text = await res.text();
+        let message = text;
+        try {
+          const payload = JSON.parse(text) as {
+            error?: string;
+            message?: string;
+            detail?: string | { error?: string; provider_response?: string };
+          };
+          if (typeof payload.detail === 'string') {
+            message = payload.detail;
+          } else if (payload.detail && typeof payload.detail === 'object') {
+            message = payload.detail.error || text;
+            if (payload.detail.provider_response) {
+              message += ` — ${payload.detail.provider_response}`;
+            }
+          } else if (payload.message) {
+            message = payload.message;
+          } else if (payload.error) {
+            message = payload.error;
+          }
+        } catch {
+          /* keep the raw text when the proxy returns something else */
+        }
+        if (message.trim().startsWith('<')) {
+          message = `HTTP ${res.status}`;
+        }
+        throw new Error(message.length > 1200 ? `${message.slice(0, 1200)}…` : message);
+      }
       const data = (await res.json()) as { messages: ChatMessage[]; pending_action?: PendingAction | null };
       setMessages(data.messages ?? []);
       setPending(data.pending_action ?? null);

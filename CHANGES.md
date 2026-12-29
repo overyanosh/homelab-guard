@@ -2,6 +2,23 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.4 (2026-12-29) — Correctifs mises à jour et console IA
+
+- Sandbox : normalisation des options de bind (`rw,ro` → `ro`), qui faisait
+  échouer la mise à jour de SearXNG et de tout conteneur avec un montage `rw`.
+- Journal : les échecs de mise à jour sont enregistrés sous le nom du conteneur
+  (et non l’ID), donc `list_update_events` les retrouve par nom.
+- Console IA : `upgrade_container` force par défaut une mise à jour explicite
+  (`notify-only` n’est plus retourné par inadvertance).
+- Console IA : les erreurs fournisseur ne renvoient plus de HTML. Le worker
+  renvoie un JSON structuré, le backend un message lisible avec `request_id`,
+  et le frontend n’affiche plus de page HTML brute.
+- Format des messages d’outils : suppression du champ legacy `name` et envoi
+  explicite de `content: null` pour les appels d’outils de l’assistant
+  (compatibilité OpenRouter/providers stricts).
+- Tests : options de bind, format des messages, parsing des erreurs.
+- L’événement historique SearXNG a été reclassé sous son nom en base.
+
 ## Version 0.13.3 (2026-12-29) — Purge et rétention des rollbacks
 
 - Purge automatique des rollbacks de déploiement `<base>-<chiffres>` : un seul

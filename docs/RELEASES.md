@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.13.4** (main, non déployée) | 2026-12-29 | Corrige les mises à jour qui échouaient au test sandbox (`rw,ro`, notamment SearXNG) et la console IA : les erreurs du fournisseur s’affichent en clair, sans page HTML, et l’IA retrouve les échecs par nom de conteneur. | Mettre à jour le serveur et les agents. |
 | **0.13.3** (déployée) | 2026-12-29 | Les anciens rollbacks ne s’accumulent plus : Guard garde une seule version précédente par conteneur, supprime les autres, et permet de régler la durée de conservation (7 jours par défaut). Un bouton « Nettoyer maintenant » est disponible. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.13.3`. Agent Proxmox éteint : à mettre à jour à son redémarrage. |
 | **0.13.2** (déployée) | 2026-12-29 | Les cartouches du graphe de dépendances peuvent être déplacés librement et la disposition est mémorisée, avec un bouton de réinitialisation. | Déployé sur le serveur de référence ; agents `0.13.1` inchangés. |
 | **0.13.1** (déployée) | 2026-12-29 | Le graphe détecte automatiquement le proxy et cloudflared : si le tunnel ou NPM tombe, tous les services publiés sont marqués impactés. Aucun label supplémentaire n’est nécessaire. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.13.1`. Agent Proxmox éteint : mise à jour à son redémarrage. |

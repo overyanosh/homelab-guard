@@ -1,11 +1,47 @@
+import logging
 import os
 from typing import Optional
 import yaml
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+import openai
 from pydantic import BaseModel
 from openai import OpenAI
 
 app = FastAPI(title="Homelab Guard AI Worker")
+logger = logging.getLogger("homelab-guard-ai-worker")
+
+
+@app.middleware("http")
+async def json_errors(request, call_next):
+    """Never return FastAPI's HTML 500 page: the console expects JSON."""
+    try:
+        return await call_next(request)
+    except Exception as exc:  # pragma: no cover - defensive boundary
+        logger.exception("unhandled AI worker error")
+        return JSONResponse(status_code=502, content={"detail": {"error": str(exc)}})
+
+
+def provider_failure(exc: Exception) -> HTTPException:
+    status = getattr(exc, "status_code", 0) or 0
+    provider = ""
+    try:
+        response = getattr(exc, "response", None)
+        if response is not None:
+            provider = response.text[:4000]
+    except Exception:
+        provider = ""
+    if not provider:
+        provider = str(exc)
+    logger.error("AI provider error status=%s body=%s", status, provider)
+    return HTTPException(
+        status_code=502,
+        detail={
+            "error": "provider_error",
+            "provider_status": status,
+            "provider_response": provider,
+        },
+    )
 
 DEFAULT_BASE_URL = os.getenv("AI_BASE_URL", "http://host.docker.internal:11434/v1")
 DEFAULT_API_KEY = os.getenv("AI_API_KEY", "sk-local")
@@ -74,14 +110,17 @@ def generate_compose(req: ComposeRequest):
         f"Groupe: {req.group}\n"
         f"Mode de mise à jour souhaité: {'auto' if req.auto_update else 'notify'}"
     )
-    resp = make_client(req.base_url, req.api_key).chat.completions.create(
-        model=resolve_model(req.model),
-        temperature=0.1,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_msg},
-        ],
-    )
+    try:
+        resp = make_client(req.base_url, req.api_key).chat.completions.create(
+            model=resolve_model(req.model),
+            temperature=0.1,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg},
+            ],
+        )
+    except openai.APIError as exc:
+        raise provider_failure(exc) from None
     raw = resp.choices[0].message.content.strip()
     clean_yaml = raw.removeprefix("```yaml").removeprefix("```").removesuffix("```").strip()
 
@@ -103,25 +142,31 @@ def chat(req: ChatRequest):
     if req.tools:
         kwargs["tools"] = req.tools
         kwargs["tool_choice"] = "auto"
-    resp = make_client(req.base_url, req.api_key).chat.completions.create(**kwargs)
+    try:
+        resp = make_client(req.base_url, req.api_key).chat.completions.create(**kwargs)
+    except openai.APIError as exc:
+        raise provider_failure(exc) from None
     message = resp.choices[0].message
     return {"message": message.model_dump(exclude_none=True)}
 
 
 @app.post("/ai/diagnose-regression")
 def diagnose_regression(req: RegressionDiagnosisRequest):
-    resp = make_client(req.base_url, req.api_key).chat.completions.create(
-        model=resolve_model(req.model),
-        temperature=0.2,
-        messages=[
-            {
-                "role": "system",
-                "content": "Analyse l'échec de démarrage d'un conteneur sandbox après mise à jour. Identifie la cause racine et propose un correctif précis.",
-            },
-            {
-                "role": "user",
-                "content": f"Service: {req.service_name}\nContexte: {req.ai_context}\nLogs:\n{req.container_logs[-4000:]}",
-            },
-        ],
-    )
+    try:
+        resp = make_client(req.base_url, req.api_key).chat.completions.create(
+            model=resolve_model(req.model),
+            temperature=0.2,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "Analyse l'échec de démarrage d'un conteneur sandbox après mise à jour. Identifie la cause racine et propose un correctif précis.",
+                },
+                {
+                    "role": "user",
+                    "content": f"Service: {req.service_name}\nContexte: {req.ai_context}\nLogs:\n{req.container_logs[-4000:]}",
+                },
+            ],
+        )
+    except openai.APIError as exc:
+        raise provider_failure(exc) from None
     return {"analysis": resp.choices[0].message.content}

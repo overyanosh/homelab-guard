@@ -183,6 +183,34 @@ func recordContainerOutcome(db *store.Store, kind, node, actor, source, containe
 	}
 }
 
+// remoteContainerName resolves a remote container ID to its display name, so
+// journal events can be searched by the name the UI and the AI use.
+func remoteContainerName(hub *agenthub.Hub, nodeID int64, containerID string) string {
+	if hub == nil || nodeID == 0 {
+		return ""
+	}
+	raw, err := hub.SendCommand(nodeID, "list_containers", nil, 10*time.Second)
+	if err != nil {
+		return ""
+	}
+	var list []struct {
+		ID    string   `json:"id"`
+		Names []string `json:"names"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return ""
+	}
+	for _, item := range list {
+		if len(item.Names) == 0 {
+			continue
+		}
+		if item.ID == containerID || strings.HasPrefix(item.ID, containerID) || strings.HasPrefix(containerID, item.ID) {
+			return strings.TrimPrefix(item.Names[0], "/")
+		}
+	}
+	return ""
+}
+
 // runContainerUpgrade performs the actual upgrade on the local engine or through
 // a remote agent. Callers are responsible for critical-service confirmation.
 func runContainerUpgrade(ctx context.Context, engine *updater.Engine, hub *agenthub.Hub, nodeID int64, containerID, targetImage string, force, confirmCritical bool) (*updater.UpdateResult, error) {

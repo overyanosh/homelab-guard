@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.13.3"
+const appVersion = "0.13.4"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -589,15 +589,19 @@ func main() {
 		}
 		actor := requestActor(authProvider, r)
 		nodeName := nodeNameFor(dbStore, nodeID, "")
+		containerRef := remoteContainerName(hub, nodeID, r.PathValue("cid"))
+		if containerRef == "" {
+			containerRef = r.PathValue("cid")
+		}
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
 			raw, err := hub.SendCommand(nodeID, "upgrade_container", payload, 2*time.Minute)
 			if err != nil {
-				recordUpdateOutcome(dbStore, nodeName, actor, "api", r.PathValue("cid"), strings.TrimSpace(req.TargetImage), nil, err)
+				recordUpdateOutcome(dbStore, nodeName, actor, "api", containerRef, strings.TrimSpace(req.TargetImage), nil, err)
 				return nil, err
 			}
 			var result updater.UpdateResult
 			if unmarshalErr := json.Unmarshal(raw, &result); unmarshalErr != nil {
-				recordUpdateOutcome(dbStore, nodeName, actor, "api", r.PathValue("cid"), strings.TrimSpace(req.TargetImage), nil,
+				recordUpdateOutcome(dbStore, nodeName, actor, "api", containerRef, strings.TrimSpace(req.TargetImage), nil,
 					fmt.Errorf("invalid agent upgrade response: %w", unmarshalErr))
 				return rawJSON(raw), nil
 			}
@@ -606,7 +610,7 @@ func main() {
 			// that is actually running now.
 			imageUpdateChecker.Forget(result.Image)
 			imageUpdateChecker.Forget(req.TargetImage)
-			recordUpdateOutcome(dbStore, nodeName, actor, "api", r.PathValue("cid"), strings.TrimSpace(req.TargetImage), &result, nil)
+			recordUpdateOutcome(dbStore, nodeName, actor, "api", containerRef, strings.TrimSpace(req.TargetImage), &result, nil)
 			return rawJSON(raw), nil
 		})
 	})
@@ -635,24 +639,28 @@ func main() {
 		}
 		actor := requestActor(authProvider, r)
 		nodeName := nodeNameFor(dbStore, nodeID, "")
+		containerRef := remoteContainerName(hub, nodeID, cid)
+		if containerRef == "" {
+			containerRef = cid
+		}
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(context.Context) (any, error) {
 			raw, err := hub.SendCommand(nodeID, "container_rollback", map[string]any{"container_id": cid}, 10*time.Minute)
 			if err != nil {
-				recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, nil, err)
+				recordRollbackOutcome(dbStore, nodeName, actor, "api", containerRef, nil, err)
 				return nil, err
 			}
 			if msg := commandError(raw); msg != "" {
-				recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, nil, fmt.Errorf("%s", msg))
+				recordRollbackOutcome(dbStore, nodeName, actor, "api", containerRef, nil, fmt.Errorf("%s", msg))
 				return nil, fmt.Errorf("%s", msg)
 			}
 			var result updater.UpdateResult
 			if unmarshalErr := json.Unmarshal(raw, &result); unmarshalErr != nil {
-				recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, nil,
+				recordRollbackOutcome(dbStore, nodeName, actor, "api", containerRef, nil,
 					fmt.Errorf("invalid agent rollback response: %w", unmarshalErr))
 				return rawJSON(raw), nil
 			}
 			imageUpdateChecker.Forget(result.Image)
-			recordRollbackOutcome(dbStore, nodeName, actor, "api", cid, &result, nil)
+			recordRollbackOutcome(dbStore, nodeName, actor, "api", containerRef, &result, nil)
 			return rawJSON(raw), nil
 		})
 	})
@@ -1019,7 +1027,7 @@ func main() {
 		actor := requestActor(authProvider, r)
 		runLongOperation(w, r, jobs, http.StatusInternalServerError, func(ctx context.Context) (any, error) {
 			result, err := updateEngine.EvaluateAndUpgradeTo(ctx, id, targetImage, force)
-			recordUpdateOutcome(dbStore, localNodeName, actor, "api", id, targetImage, result, err)
+			recordUpdateOutcome(dbStore, localNodeName, actor, "api", containerName(insp), targetImage, result, err)
 			if err != nil {
 				return nil, err
 			}
@@ -1050,7 +1058,7 @@ func main() {
 		actor := requestActor(authProvider, r)
 		runLongOperation(w, r, jobs, http.StatusBadGateway, func(ctx context.Context) (any, error) {
 			result, err := updateEngine.RollbackToPrevious(ctx, id)
-			recordRollbackOutcome(dbStore, localNodeName, actor, "api", id, result, err)
+			recordRollbackOutcome(dbStore, localNodeName, actor, "api", containerName(insp), result, err)
 			if err != nil {
 				return nil, err
 			}
