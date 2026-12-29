@@ -5,7 +5,7 @@
 | `guard.enable` | `true` \| `false` | `false` | Active la prise en charge par Homelab Guard. |
 | `guard.critical` | `true` \| `false` | `false` | Service critique : confirmation explicite obligatoire avant toute action destructive, jamais de mise à jour automatique. |
 | `guard.group` | Chaîne | `default` | Regroupe les services dans l'interface. |
-| `guard.depends_on` | Liste séparée par virgules | — | Dépendances déclarées, par nom de conteneur ou de service Compose (ex. `postgres,redis`). Priorité haute dans le graphe. |
+| `guard.depends_on` | Liste séparée par virgules ; suffixe `?` = non bloquante | — | Dépendances déclarées, par nom de conteneur ou de service Compose (ex. `postgres,redis?`). Sans `?`, bloquante par défaut ; priorité haute dans le graphe. |
 | `guard.update.mode` | `manual` \| `notify` \| `auto` | `notify` | Politique de mise à jour. |
 | `guard.update.schedule` | Cron (5 champs) | `* * * * *` | Restriction horaire supplémentaire, appliquée dans le créneau global. |
 | `guard.update.stateful` | `true` \| `false` | détection auto | Service avec état (base de données, courtier). Exclu des mises à jour automatiques par défaut et arrêté plus doucement. |
@@ -15,6 +15,27 @@
 | `guard.test.timeout` | Durée (`60s`) | `60s` | Timeout maximum du test. |
 | `guard.ai.context` | Texte libre | — | Contexte métier transmis à l'agent IA. |
 | `guard.backup.pre-update` | `true` \| `false` | `false` | Déclenche un instantané Proxmox avant mise à jour. |
+
+## Dépendances bloquantes et non bloquantes
+
+`guard.depends_on` accepte une liste séparée par des virgules. Une dépendance
+sans suffixe est **bloquante** : si elle est indisponible, le service est marqué
+indisponible (rouge) et ses dépendants sont impactés.
+
+Ajoutez `?` après le nom pour une dépendance **non bloquante** (cache, Redis,
+service optionnel) :
+
+```yaml
+labels:
+  guard.depends_on: "postgres,redis?"
+```
+
+Si `redis` tombe, le service passe en **dégradé** (orange) mais reste disponible
+et ses dépendants ne sont pas impactés. `postgres`, sans `?`, reste bloquant.
+
+Le `?` est transporté tel quel par les agents : aucune mise à jour d’agent n’est
+nécessaire. Si un même nom est déclaré à la fois bloquant et non bloquant, le
+bloquant gagne.
 
 ## `guard.critical` — protéger les services vitaux
 

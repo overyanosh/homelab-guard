@@ -315,3 +315,75 @@ func TestCatalogAvailabilityCycles(t *testing.T) {
 		t.Fatalf("cycle with a stopped service = %+v", a)
 	}
 }
+
+func TestCatalogOptionalLabelDependency(t *testing.T) {
+	containers := []catalogContainer{
+		{Node: "NAS", Name: "app", Service: "app", State: "running",
+			Guard: labels.GuardConfig{DependsOn: []string{"postgres", "redis?"}}},
+		{Node: "NAS", Name: "postgres", Service: "postgres", State: "running"},
+		{Node: "NAS", Name: "redis", Service: "redis", State: "exited"},
+		{Node: "NAS", Name: "worker", Service: "worker", State: "running",
+			Guard: labels.GuardConfig{DependsOn: []string{"app"}}},
+	}
+	response := buildCatalog(containers, nil, nil, nil, nil)
+
+	if dependency := catalogDependency(t, response, "NAS/app", "NAS/redis"); !dependency.Optional {
+		t.Fatalf("redis? must be optional: %+v", dependency)
+	}
+	if dependency := catalogDependency(t, response, "NAS/app", "NAS/postgres"); dependency.Optional {
+		t.Fatalf("postgres must stay blocking: %+v", dependency)
+	}
+	app := catalogServiceByID(t, response, "NAS/app")
+	if app.Availability != catalogAvailabilityDegraded || app.AvailabilityCause != "optional" {
+		t.Fatalf("optional dependency failure must degrade, not block: %+v", app)
+	}
+	if len(app.AvailabilityBlockedBy) != 1 || app.AvailabilityBlockedBy[0] != "NAS/redis" {
+		t.Fatalf("optional blocked by = %+v", app.AvailabilityBlockedBy)
+	}
+	if worker := catalogServiceByID(t, response, "NAS/worker"); worker.Availability != catalogAvailabilityAvailable {
+		t.Fatalf("optional failure must not propagate: %+v", worker)
+	}
+}
+
+func TestCatalogBlockingLabelRemainsDefault(t *testing.T) {
+	containers := []catalogContainer{
+		{Node: "NAS", Name: "app", Service: "app", State: "running",
+			Guard: labels.GuardConfig{DependsOn: []string{"postgres"}}},
+		{Node: "NAS", Name: "postgres", Service: "postgres", State: "exited"},
+	}
+	response := buildCatalog(containers, nil, nil, nil, nil)
+	app := catalogServiceByID(t, response, "NAS/app")
+	if app.Availability != catalogAvailabilityDown || app.AvailabilityCause != "dependency" {
+		t.Fatalf("blocking label must make the service unavailable: %+v", app)
+	}
+}
+
+func TestSplitOptionalDependency(t *testing.T) {
+	cases := []struct {
+		token    string
+		want     string
+		optional bool
+	}{
+		{"redis", "redis", false},
+		{"redis?", "redis", true},
+		{" redis? ", "redis", true},
+		{"postgres", "postgres", false},
+	}
+	for _, tc := range cases {
+		got, optional := splitOptionalDependency(tc.token)
+		if got != tc.want || optional != tc.optional {
+			t.Fatalf("splitOptionalDependency(%q) = %q, %v; want %q, %v", tc.token, got, optional, tc.want, tc.optional)
+		}
+	}
+}
+
+func TestCollapseReciprocalKeepsMixedOptionality(t *testing.T) {
+	dependencies := []CatalogDependency{
+		{Source: "NAS/a", Target: "NAS/b", Origin: "label", Optional: true},
+		{Source: "NAS/b", Target: "NAS/a", Origin: "label"},
+	}
+	out := collapseReciprocal(dependencies)
+	if len(out) != 2 {
+		t.Fatalf("mixed optionality must not be merged: %+v", out)
+	}
+}

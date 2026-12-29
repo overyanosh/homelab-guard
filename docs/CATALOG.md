@@ -39,7 +39,7 @@ invalidé dès qu’un conteneur change via les événements Docker locaux et ag
   ],
   "dependencies": [
     { "source": "NAS/sonarr", "target": "NAS/postgres", "origin": "label", "confidence": "high" },
-    { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "env", "confidence": "medium", "note": "redis" },
+    { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "env", "confidence": "medium", "note": "redis", "optional": true },
     { "source": "NAS/sonarr", "target": "NAS/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" },
     { "source": "NAS/grafana", "target": "NAS/prometheus", "origin": "compose", "confidence": "high", "bidirectional": true }
   ],
@@ -70,7 +70,7 @@ une origine et une confiance :
 | Origine | Confiance | Règle |
 |---|---|---|
 | `manual` | haute | arête ajoutée dans l’interface (table `service_dependencies`) |
-| `label` | haute | `guard.depends_on=postgres,redis` |
+| `label` | haute | `guard.depends_on=postgres,redis?` (`?` = non bloquante) |
 | `compose` | haute | `depends_on`, `links`, `network_mode: service:…` des composes stockés |
 | `ingress` | haute | service publié → NPM (disponibilité externe) |
 | `ingress-path` | haute | proxy → cloudflared (chaîne d’exposition détectée) |
@@ -108,7 +108,7 @@ Chaque service expose `availability`, `availability_cause` et
 | Valeur | Signification |
 |---|---|
 | `available` | conteneur en marche et sain, toutes les dépendances fonctionnelles disponibles |
-| `degraded` | service fonctionnel mais non joignable de l’extérieur : proxy/tunnel d’exposition indisponible, ou démarrage en cours |
+| `degraded` | service fonctionnel mais non joignable de l’extérieur (proxy/tunnel indisponible), dépendance non bloquante indisponible, ou démarrage en cours |
 | `down` | conteneur arrêté/unhealthy, ou dépendance fonctionnelle indisponible (la panne se propage aux dépendants) |
 | `unknown` | état non communiqué |
 
@@ -117,12 +117,15 @@ Règles :
 - les arêtes `ingress` et `ingress-path` ne comptent pas comme dépendances
   fonctionnelles : un NPM ou un `cloudflared` arrêté **dégrade** l’exposition
   des services publiés sans les rendre indisponibles en interne ;
-- toutes les autres arêtes sont bloquantes : une base de données arrêtée rend
-  le service indisponible, puis ses propres dépendants ;
+- toutes les autres arêtes sont bloquantes par défaut : une base de données
+  arrêtée rend le service indisponible, puis ses propres dépendants ;
+- une dépendance marquée `?` dans `guard.depends_on` (`redis?`) est **non
+  bloquante** : si elle est indisponible, le service est seulement dégradé
+  (cause `optional`) et ses dépendants restent disponibles ;
 - un service dépendant d’un service seulement dégradé à l’extérieur reste
   disponible (il continue de le joindre sur le réseau interne) ;
 - `availability_cause` vaut `stopped`, `unhealthy`, `state`, `starting`,
-  `dependency` ou `ingress` ;
+  `dependency`, `optional` ou `ingress` ;
 - les cycles sont stables : un cycle de services en marche reste disponible ;
   un service arrêté dans le cycle rend le cycle indisponible.
 

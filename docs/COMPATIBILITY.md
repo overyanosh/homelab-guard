@@ -12,7 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.13`, agents `0.13.11` (tous les nœuds)
-**Version en préparation (main) :** `0.13.13`
+**Version en préparation (main) :** `0.13.14`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-29`
 
@@ -20,7 +20,8 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.13.13` | **Déployé (serveur)** | Disponibilité dérivée des dépendances (disponible/dégradé/indisponible/inconnu), pastilles et détail dans le catalogue. Serveur/UI uniquement, agents `0.13.11`. |
+| **Homelab Guard** | `0.13.14` | **Préparé (main)** | Dépendances non bloquantes via `guard.depends_on=redis?` ; dégradation sans propagation. Serveur/UI uniquement, agents `0.13.11`. |
+| **Homelab Guard** | `0.13.13` | **Déployé (serveur)** | Disponibilité dérivée des dépendances, rafraîchissement 10 s et invalidation sur événements. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.12` | **Déployé (serveur, historique)** | Liens raccordés au côté le plus proche, lasso direct, grille et aimant. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.11` | **Déployé (serveur + agents, historique)** | Agents alignés sur l’extraction `env` de la 0.13.10 ; serveur réembarquant les binaires amd64/arm64. Protocole `1.0` inchangé. |
 | **Homelab Guard** | `0.13.10` | **Déployé (serveur, historique)** | Inférence `env` resserrée, résolution par stack, fusion des arêtes réciproques en double flèche. Serveur/UI uniquement, agents `0.13.4`. |

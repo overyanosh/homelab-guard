@@ -47,23 +47,27 @@ Règles :
    hôtes ;
 5. une déclaration manuelle ou un label prime sur une inférence ;
 6. la priorité est `manual > label > compose > ingress > ingress-path > env` ;
-7. une paire réciproque `A → B` / `B → A` est fusionnée en **une arête
+7. une dépendance suffixée `?` dans `guard.depends_on` (`redis?`) est **non
+   bloquante** : sa panne dégrade la source sans propager aux dépendants ; sans
+   suffixe elle est bloquante par défaut. En cas de doublon, le bloquant gagne ;
+8. une paire réciproque `A → B` / `B → A` est fusionnée en **une arête
    canonique** `bidirectional: true` (source = identifiant le plus petit,
    origine la plus forte). Le graphe affiche une double pointe ; l’ordre de
-   redémarrage continue de signaler un cycle réel ;
-8. les dépendances manuelles sont stockées (`service_dependencies`) et
+   redémarrage continue de signaler un cycle réel. Les directions dont
+   l’optionalité diffère ne sont pas fusionnées ;
+9. les dépendances manuelles sont stockées (`service_dependencies`) et
    modifiables via l’API/UI ; les inférences sont recalculées à chaque snapshot ;
-9. le proxy (NPM, Traefik, Caddy, HAProxy, Envoy) et le tunnel (cloudflared)
-   sont détectés **par image/nom**, sans label : les services publiés dépendent
-   du proxy, le proxy dépend du tunnel.
-10. l’interface expose le graphe orienté, les dépendances directes/transitives,
+10. le proxy (NPM, Traefik, Caddy, HAProxy, Envoy) et le tunnel (cloudflared)
+    sont détectés **par image/nom**, sans label : les services publiés dépendent
+    du proxy, le proxy dépend du tunnel ;
+11. l’interface expose le graphe orienté, les dépendances directes/transitives,
     les services impactés par une panne, l’ordre de redémarrage et les cycles.
 
 Les agents exposent deux champs supplémentaires dans `list_containers` :
 `service` (label Compose/Guard) et `env_hosts` (hôtes extraits, jamais les
 valeurs d’environnement).
 
-## Disponibilité dérivée (0.13.13)
+## Disponibilité dérivée (depuis 0.13.13)
 
 Le graphe sert aussi à qualifier la disponibilité de chaque service, exposée
 dans `availability`, `availability_cause` et `availability_blocked_by` :
@@ -71,23 +75,27 @@ dans `availability`, `availability_cause` et `availability_blocked_by` :
 - `available` : conteneur en marche/sain et dépendances fonctionnelles
   disponibles ;
 - `degraded` : service fonctionnel mais exposition publique interrompue
-  (proxy/tunnel indisponible) ou démarrage en cours ;
-- `down` : conteneur arrêté/unhealthy ou dépendance fonctionnelle indisponible ;
+  (proxy/tunnel indisponible), dépendance non bloquante indisponible, ou
+  démarrage en cours ;
+- `down` : conteneur arrêté/unhealthy ou dépendance fonctionnelle bloquante
+  indisponible ;
 - `unknown` : état non communiqué.
 
-Deux classes d’arêtes sont distinguées :
+Trois classes d’arêtes sont distinguées :
 
 | Classe | Origines | Effet d’une cible indisponible |
 |---|---|---|
-| fonctionnelle | `manual`, `label`, `compose`, `env` | source `down`, propagation aux dépendants |
+| fonctionnelle bloquante | `manual`, `label`, `compose`, `env` | source `down`, propagation aux dépendants |
+| fonctionnelle non bloquante | `label` avec suffixe `?` | source `degraded` (cause `optional`), pas de propagation |
 | exposition | `ingress`, `ingress-path` | source `degraded` (non joignable de l’extérieur), pas de blocage interne |
 
 Ainsi, un NPM ou un `cloudflared` arrêté rend les services publiés injoignables
-de l’extérieur sans casser leurs appels internes, tandis qu’une base de données
-arrêtée rend le service indisponible. Un service qui dépend d’un service
-seulement dégradé à l’extérieur reste disponible. Les cycles sont résolus par
-point fixe : un cycle intégralement en marche reste disponible, un service
-arrêté dans le cycle rend le cycle indisponible.
+de l’extérieur sans casser leurs appels internes, une base de données arrêtée
+rend le service indisponible, tandis qu’un cache Redis marqué `redis?` ne fait
+que dégrader le service. Un service qui dépend d’un service seulement dégradé à
+l’extérieur reste disponible. Les cycles sont résolus par point fixe : un cycle
+intégralement en marche reste disponible, un service arrêté dans le cycle rend
+le cycle indisponible.
 
 ## Alternatives
 
@@ -107,6 +115,8 @@ arrêté dans le cycle rend le cycle indisponible.
   deviennent calculables.
 - La chaîne NPM → cloudflared est détectée sans label : une panne du tunnel
   impacte tous les services publiés.
+- Une dépendance non bloquante (`redis?`) peut tomber sans rendre le service
+  indisponible : le catalogue distingue panne bloquante et dégradation.
 - Les erreurs d’inférence sont corrigeables manuellement, sans redéploiement.
 - Les agents n’exposent pas les valeurs d’environnement, seulement les hôtes.
 

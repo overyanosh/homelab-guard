@@ -61,6 +61,7 @@ type CatalogDependency struct {
 	Confidence    string `json:"confidence"`
 	Note          string `json:"note,omitempty"`
 	Bidirectional bool   `json:"bidirectional,omitempty"`
+	Optional      bool   `json:"optional,omitempty"`
 }
 
 type CatalogResponse struct {
@@ -425,6 +426,7 @@ type dependencyCandidate struct {
 	Confidence string
 	Note       string
 	Priority   int
+	Optional   bool
 }
 
 func originPriority(origin string) int {
@@ -569,7 +571,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 	}
 
 	candidates := map[string]map[string]dependencyCandidate{}
-	add := func(source, target, origin, note string, id int64) {
+	add := func(source, target, origin, note string, id int64, optional bool) {
 		if source == "" || target == "" || source == target {
 			return
 		}
@@ -578,23 +580,31 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		}
 		priority := originPriority(origin)
 		current, exists := candidates[source][target]
-		if exists && current.Priority >= priority {
-			return
+		if exists {
+			if current.Priority > priority {
+				return
+			}
+			if current.Priority == priority && (!current.Optional || optional) {
+				return
+			}
 		}
 		candidates[source][target] = dependencyCandidate{
-			ID: id, Origin: origin, Confidence: confidenceFor(origin), Note: note, Priority: priority,
+			ID: id, Origin: origin, Confidence: confidenceFor(origin), Note: note,
+			Priority: priority, Optional: optional,
 		}
 	}
 
-	// 1. Explicit labels: guard.depends_on=postgres,redis
+	// 1. Explicit labels: guard.depends_on=postgres,redis? (the "?" suffix
+	// marks a non-blocking dependency; anything else blocks by default).
 	for _, service := range services {
-		for _, token := range serviceDependsOn(containers, service) {
+		for _, rawToken := range serviceDependsOn(containers, service) {
+			token, optional := splitOptionalDependency(rawToken)
 			target := resolve(service.ID, token, true, true)
 			if target == "" {
-				warnings = append(warnings, fmt.Sprintf("%s: dépendance déclarée introuvable %q", service.ID, token))
+				warnings = append(warnings, fmt.Sprintf("%s: dépendance déclarée introuvable %q", service.ID, rawToken))
 				continue
 			}
-			add(service.ID, target, "label", "", 0)
+			add(service.ID, target, "label", "", 0, optional)
 		}
 	}
 
@@ -602,7 +612,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 	for _, service := range services {
 		for _, host := range serviceEnvHosts(containers, service) {
 			if target := resolve(service.ID, host, false, false); target != "" {
-				add(service.ID, target, "env", host, 0)
+				add(service.ID, target, "env", host, 0, false)
 			}
 		}
 	}
@@ -631,7 +641,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 				targetID = resolve(sourceID, targetToken, false, true)
 			}
 			if targetID != "" {
-				add(sourceID, targetID, "compose", "", 0)
+				add(sourceID, targetID, "compose", "", 0, false)
 			}
 		}
 	}
@@ -688,7 +698,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 			}
 			idx := byID[targetID]
 			services[idx].URLs = uniqueSorted(append(services[idx].URLs, scheme+"://"+domain))
-			add(targetID, proxyID, "ingress", domain, 0)
+			add(targetID, proxyID, "ingress", domain, 0, false)
 		}
 	}
 
@@ -711,7 +721,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 			}
 		}
 		for _, tunnelID := range tunnels {
-			add(proxyID, tunnelID, "ingress-path", "cloudflared", 0)
+			add(proxyID, tunnelID, "ingress-path", "cloudflared", 0, false)
 		}
 	}
 
@@ -725,7 +735,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 			warnings = append(warnings, fmt.Sprintf("dépendance manuelle %s → %s : cible absente", dependency.Source, dependency.Target))
 			continue
 		}
-		add(dependency.Source, dependency.Target, "manual", dependency.Note, dependency.ID)
+		add(dependency.Source, dependency.Target, "manual", dependency.Note, dependency.ID, false)
 	}
 
 	dependencies := make([]CatalogDependency, 0)
@@ -734,6 +744,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 			dependencies = append(dependencies, CatalogDependency{
 				ID: candidate.ID, Source: source, Target: target,
 				Origin: candidate.Origin, Confidence: candidate.Confidence, Note: candidate.Note,
+				Optional: candidate.Optional,
 			})
 		}
 	}
@@ -774,6 +785,16 @@ func collapseReciprocal(dependencies []CatalogDependency) []CatalogDependency {
 	for _, dependency := range dependencies {
 		reverseKey := dependency.Target + "\x00" + dependency.Source
 		if idx, ok := index[reverseKey]; ok {
+			// Mixed blocking/optional directions must stay distinct: merging
+			// them would silently change the availability of one direction.
+			if out[idx].Optional != dependency.Optional {
+				key := dependency.Source + "\x00" + dependency.Target
+				if _, exists := index[key]; !exists {
+					index[key] = len(out)
+					out = append(out, dependency)
+				}
+				continue
+			}
 			merged := mergeReciprocal(out[idx], dependency)
 			delete(index, reverseKey)
 			index[merged.Source+"\x00"+merged.Target] = idx
@@ -829,6 +850,7 @@ func applyAvailability(services []CatalogService, dependencies []CatalogDependen
 	}
 
 	functionalDeps := map[string]map[string]bool{}
+	optionalDeps := map[string]map[string]bool{}
 	ingressDeps := map[string]map[string]bool{}
 	add := func(bucket map[string]map[string]bool, source, target string) {
 		if _, ok := index[source]; !ok {
@@ -850,9 +872,13 @@ func applyAvailability(services []CatalogService, dependencies []CatalogDependen
 			}
 			continue
 		}
-		add(functionalDeps, dependency.Source, dependency.Target)
+		bucket := functionalDeps
+		if dependency.Optional {
+			bucket = optionalDeps
+		}
+		add(bucket, dependency.Source, dependency.Target)
 		if dependency.Bidirectional {
-			add(functionalDeps, dependency.Target, dependency.Source)
+			add(bucket, dependency.Target, dependency.Source)
 		}
 	}
 
@@ -895,6 +921,12 @@ func applyAvailability(services []CatalogService, dependencies []CatalogDependen
 			service.Availability = catalogAvailabilityDown
 			service.AvailabilityCause = "dependency"
 			service.AvailabilityBlockedBy = unavailableDependencies(service.ID, functionalDeps, functional)
+			continue
+		}
+		if optionalBroken := unavailableDependencies(service.ID, optionalDeps, functional); len(optionalBroken) > 0 {
+			service.Availability = catalogAvailabilityDegraded
+			service.AvailabilityCause = "optional"
+			service.AvailabilityBlockedBy = optionalBroken
 			continue
 		}
 		if !serviceNeedsIngress(*service, ingressDeps) {
@@ -982,6 +1014,17 @@ func ingressChainBroken(start string, ingressDeps map[string]map[string]bool, fu
 	}
 	sort.Strings(out)
 	return out
+}
+
+// splitOptionalDependency interprets the "?" suffix of a guard.depends_on token:
+// "redis?" means "redis is useful but its failure must not make me unavailable".
+// A bare token is a blocking dependency (the default).
+func splitOptionalDependency(token string) (string, bool) {
+	token = strings.TrimSpace(token)
+	if strings.HasSuffix(token, "?") {
+		return strings.TrimSpace(strings.TrimSuffix(token, "?")), true
+	}
+	return token, false
 }
 
 // serviceDependsOn returns the guard.depends_on tokens captured during collect.

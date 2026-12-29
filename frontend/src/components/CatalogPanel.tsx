@@ -34,6 +34,7 @@ interface CatalogDependency {
   confidence: string;
   note?: string;
   bidirectional?: boolean;
+  optional?: boolean;
 }
 
 interface CatalogResponse {
@@ -105,6 +106,10 @@ function availabilityInfo(service: CatalogService, t: Translate) {
     case 'degraded':
       if (service.availability_cause === 'starting') {
         detail = t('Démarrage en cours', 'Starting up');
+      } else if (service.availability_cause === 'optional') {
+        detail = blocked
+          ? t('Dépendance non bloquante indisponible : {blocked}', 'Non-blocking dependency unavailable: {blocked}', { blocked })
+          : t('Dépendance non bloquante indisponible', 'Non-blocking dependency unavailable');
       } else if (blocked) {
         detail = t(
           'Non joignable de l’extérieur : {blocked} indisponible',
@@ -682,8 +687,8 @@ function GraphView({
       </div>
       <p className="text-[11px] text-faint">
         {t(
-          'La flèche va du service vers ce dont il dépend et se raccorde au côté le plus proche de l’autre cartouche. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond pour sélectionner au lasso (Ctrl/Cmd/Maj pour ajouter), clic milieu pour déplacer la vue, glisser un cartouche pour le placer ; l’aimant aligne les cartouches sur la grille et la disposition est mémorisée.',
-          'The arrow goes from a service to what it depends on and connects to the side of the other card that is closest. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to lasso-select (Ctrl/Cmd/Shift to add), middle-click to pan, drag a card to place it; the magnet snaps cards to the grid and the layout is remembered.'
+          'La flèche va du service vers ce dont il dépend et se raccorde au côté le plus proche de l’autre cartouche. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond pour sélectionner au lasso (Ctrl/Cmd/Maj pour ajouter), clic milieu pour déplacer la vue, glisser un cartouche pour le placer ; l’aimant aligne les cartouches sur la grille et la disposition est mémorisée. Un lien en pointillé fin est une dépendance non bloquante (label guard.depends_on avec un « ? »).',
+          'The arrow goes from a service to what it depends on and connects to the side of the other card that is closest. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to lasso-select (Ctrl/Cmd/Shift to add), middle-click to pan, drag a card to place it; the magnet snaps cards to the grid and the layout is remembered. A finely dashed link is a non-blocking dependency (guard.depends_on label with a “?”).'
         )}
       </p>
       <div className="flex flex-wrap items-center gap-3 text-[10px] text-faint">
@@ -764,11 +769,12 @@ function GraphView({
                   fill="none"
                   stroke={edge.origin === 'manual' ? '#f97316' : '#78716c'}
                   strokeWidth={edge.origin === 'manual' ? 1.8 : 1.2}
-                  strokeDasharray={edge.origin === 'env' ? '4 3' : undefined}
+                  strokeDasharray={edge.optional ? '2 3' : edge.origin === 'env' ? '4 3' : undefined}
+                  strokeOpacity={edge.optional ? 0.8 : undefined}
                   markerStart={edge.bidirectional ? 'url(#catalog-arrow)' : undefined}
                   markerEnd="url(#catalog-arrow)"
                 >
-                  <title>{`${shortName(edge.source)} ${edge.bidirectional ? '↔' : '→'} ${shortName(edge.target)} (${edge.origin})`}</title>
+                  <title>{`${shortName(edge.source)} ${edge.bidirectional ? '↔' : '→'} ${shortName(edge.target)} (${edge.origin}${edge.optional ? t(', non bloquante', ', non-blocking') : ''})`}</title>
                 </path>
               );
             })}
@@ -1268,8 +1274,21 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                         </span>
                       </td>
                       <td className="px-4 py-2.5">
-                        <span className={`px-2 py-0.5 rounded-md text-[11px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
-                          {(ORIGIN_LABELS[dependency.origin] && t(ORIGIN_LABELS[dependency.origin].fr, ORIGIN_LABELS[dependency.origin].en)) || dependency.origin}
+                        <span className="inline-flex flex-wrap items-center gap-1">
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
+                            {(ORIGIN_LABELS[dependency.origin] && t(ORIGIN_LABELS[dependency.origin].fr, ORIGIN_LABELS[dependency.origin].en)) || dependency.origin}
+                          </span>
+                          {dependency.optional && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-md bg-control text-[10px] text-faint"
+                              title={t(
+                                'Une panne de cette dépendance dégrade le service sans le rendre indisponible',
+                                'A failure of this dependency degrades the service without making it unavailable'
+                              )}
+                            >
+                              {t('non bloquante', 'non-blocking')}
+                            </span>
+                          )}
                         </span>
                       </td>
                       <td className="px-4 py-2.5">
@@ -1389,8 +1408,18 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                             {shortName(other)}
                             {dependency.bidirectional && <span className="ml-1 text-cyan-300">↔</span>}
                           </span>
-                          <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
-                            {dependency.origin}
+                          <span className="flex shrink-0 items-center gap-1">
+                            {dependency.optional && (
+                              <span
+                                className="text-[10px] text-faint"
+                                title={t('Dépendance non bloquante', 'Non-blocking dependency')}
+                              >
+                                ~
+                              </span>
+                            )}
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
+                              {dependency.origin}
+                            </span>
                           </span>
                         </li>
                       );

@@ -2,6 +2,25 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.14 (2026-12-29) — Dépendances non bloquantes
+
+- `guard.depends_on` accepte le suffixe **`?`** pour marquer une dépendance
+  **non bloquante** : `guard.depends_on=postgres,redis?`. Sans suffixe, la
+  dépendance reste bloquante par défaut.
+- Si une dépendance non bloquante est indisponible, le service passe en
+  **dégradé** (orange, cause `optional`) au lieu d’indisponible, et ses propres
+  dépendants ne sont pas impactés. Une dépendance bloquante indisponible rend
+  toujours le service indisponible (rouge) et propage la panne.
+- L’API expose `optional: true` sur l’arête ; une paire réciproque dont les deux
+  directions n’ont pas la même optionalité n’est pas fusionnée, pour ne pas
+  fausser la disponibilité d’un sens.
+- Interface : lien en pointillé fin, badge **non bloquante** dans le tableau et
+  marqueur `~` dans le détail ; la raison de dégradation est explicitée.
+- Le suffixe `?` voyage déjà dans `guard.depends_on` : **aucune mise à jour
+  d’agent n’est nécessaire**, y compris pour les nœuds distants.
+- Tests : dépendance optionnelle dégradante, absence de propagation, défaut
+  bloquant, priorité bloquante, fusion réciproque mixte.
+
 ## Version 0.13.13 (2026-12-29) — Disponibilité dérivée des dépendances
 
 - Chaque service expose une disponibilité calculée à partir de son état et du
