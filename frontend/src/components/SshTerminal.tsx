@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { LogOut } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { TERMINAL_FONT_FAMILY } from '../terminal';
 import '@xterm/xterm/css/xterm.css';
 
 interface SshTerminalProps {
@@ -28,7 +29,7 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)',
 
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: 'JetBrains Mono, Fira Code, monospace',
+      fontFamily: TERMINAL_FONT_FAMILY,
       fontSize: 13,
       scrollback: 5000,
       theme: {

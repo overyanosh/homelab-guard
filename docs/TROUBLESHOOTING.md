@@ -314,6 +314,21 @@ utilisateur/port, réseau, ou hôte réinstallé.
 Oublier la clé** si le changement est légitime ; sinon ne pas faire confiance.
 Voir [`SSH-BASTION.md`](SSH-BASTION.md).
 
+### Le terminal web n'affiche pas les symboles du prompt
+
+Les glyphes starship/Powerline/oh-my-zsh viennent d'une **Nerd Font**
+installée sur le poste qui affiche le navigateur, pas sur le serveur Guard. Le
+terminal web essaie dans l'ordre `JetBrainsMono Nerd Font`, `JetBrainsMono NF`,
+`JetBrainsMono Nerd Font Mono`, `JetBrainsMonoNL Nerd Font`, puis les polices
+classiques.
+
+- vérifier la police disponible : `fc-match 'JetBrainsMono Nerd Font'` ;
+- installer une Nerd Font sur le poste client si nécessaire ;
+- recharger l'interface avec `Ctrl+F5` après le déploiement de Guard.
+
+Si le poste n'a aucune Nerd Font, les symboles restent des carrés vides ; le
+reste du terminal fonctionne normalement.
+
 ---
 
 ## 7. OIDC/SSO en échec

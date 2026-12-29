@@ -16,6 +16,11 @@
   fausser la disponibilité d’un sens.
 - Interface : lien en pointillé fin, badge **non bloquante** dans le tableau et
   marqueur `~` dans le détail ; la raison de dégradation est explicitée.
+- Terminal web (SSH et conteneurs) : la pile de polices inclut les **Nerd Fonts**
+  (`JetBrainsMono Nerd Font`, `JetBrainsMono NF`, `JetBrainsMono Nerd Font Mono`,
+  `JetBrainsMonoNL Nerd Font`) avant les polices classiques, pour afficher les
+  glyphes des prompts starship/Powerline/oh-my-zsh. Repli sur
+  JetBrains Mono/Fira Code/Hack/monospace.
 - Le suffixe `?` voyage déjà dans `guard.depends_on` : **aucune mise à jour
   d’agent n’est nécessaire**, y compris pour les nœuds distants.
 - Tests : dépendance optionnelle dégradante, absence de propagation, défaut
