@@ -1469,7 +1469,7 @@ qu'à la **recréation** des conteneurs (`docker compose up -d`).
 
 Symptôme : `ws://…/ws/ssh/1` → **404** (`ssh host not found`). En réalité la clé
 privée stockée **ne se déchiffrait pas** : le conteneur de l’hôte tournait avec le
-`MASTER_KEY` de l'instance locale (`d6f5…`) au lieu du sien (`e4aa…`).
+`MASTER_KEY` d’une autre instance au lieu du sien.
 
 - Redéploiement de l’hôte avec le **bon** `MASTER_KEY` (les secrets redeviennent
   lisibles).
