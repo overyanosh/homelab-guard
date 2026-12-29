@@ -41,6 +41,13 @@ type CatalogService struct {
 	Critical bool     `json:"critical"`
 	Stateful bool     `json:"stateful"`
 	Managed  bool     `json:"managed"`
+
+	// Availability is derived from the container state and the dependency
+	// graph: a blocking dependency or a broken ingress chain degrades the
+	// service even while its own container runs.
+	Availability          string   `json:"availability,omitempty"`
+	AvailabilityCause     string   `json:"availability_cause,omitempty"`
+	AvailabilityBlockedBy []string `json:"availability_blocked_by,omitempty"`
 }
 
 // CatalogDependency is a directed edge: Source depends on Target. Origin and
@@ -66,6 +73,13 @@ const (
 	catalogRoleApp    = "app"
 	catalogRoleProxy  = "proxy"
 	catalogRoleTunnel = "tunnel"
+)
+
+const (
+	catalogAvailabilityAvailable = "available"
+	catalogAvailabilityDegraded  = "degraded"
+	catalogAvailabilityDown      = "down"
+	catalogAvailabilityUnknown   = "unknown"
 )
 
 // detectCatalogRole recognizes the ingress path without labels: reverse proxies
@@ -718,6 +732,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		}
 	}
 	dependencies = collapseReciprocal(dependencies)
+	applyAvailability(services, dependencies)
 
 	sort.Slice(services, func(i, j int) bool {
 		if services[i].Node != services[j].Node {
@@ -785,6 +800,182 @@ func mergeReciprocal(a, b CatalogDependency) CatalogDependency {
 	}
 	keep.Bidirectional = true
 	return keep
+}
+
+// applyAvailability derives a per-service status from the container state and
+// the dependency graph. Two kinds of edges are treated differently:
+//
+//   - ingress / ingress-path edges describe public exposure. If the proxy or
+//     the tunnel is down, a published service is still functional internally
+//     but not reachable from outside: it is "degraded".
+//   - every other edge is a functional dependency. If one is down, the source
+//     cannot work: it is "down", and the failure propagates to its dependents.
+//
+// Services stay in a cycle stable: a cycle of running services is available;
+// a cycle containing a stopped service makes the whole cycle unavailable.
+func applyAvailability(services []CatalogService, dependencies []CatalogDependency) {
+	if len(services) == 0 {
+		return
+	}
+	index := make(map[string]int, len(services))
+	for i := range services {
+		index[services[i].ID] = i
+	}
+
+	functionalDeps := map[string]map[string]bool{}
+	ingressDeps := map[string]map[string]bool{}
+	add := func(bucket map[string]map[string]bool, source, target string) {
+		if _, ok := index[source]; !ok {
+			return
+		}
+		if _, ok := index[target]; !ok {
+			return
+		}
+		if bucket[source] == nil {
+			bucket[source] = map[string]bool{}
+		}
+		bucket[source][target] = true
+	}
+	for _, dependency := range dependencies {
+		if dependency.Origin == "ingress" || dependency.Origin == "ingress-path" {
+			add(ingressDeps, dependency.Source, dependency.Target)
+			if dependency.Bidirectional {
+				add(ingressDeps, dependency.Target, dependency.Source)
+			}
+			continue
+		}
+		add(functionalDeps, dependency.Source, dependency.Target)
+		if dependency.Bidirectional {
+			add(functionalDeps, dependency.Target, dependency.Source)
+		}
+	}
+
+	functional := make(map[string]bool, len(services))
+	for i := range services {
+		availability, cause := serviceSelfAvailability(services[i])
+		services[i].Availability = availability
+		services[i].AvailabilityCause = cause
+		services[i].AvailabilityBlockedBy = nil
+		// An unknown state is not treated as a blocking dependency: it may be a
+		// transient agent response. It only affects the service itself.
+		functional[services[i].ID] = availability == catalogAvailabilityAvailable ||
+			availability == catalogAvailabilityUnknown
+	}
+
+	changed := true
+	for changed {
+		changed = false
+		for i := range services {
+			id := services[i].ID
+			if !functional[id] {
+				continue
+			}
+			for target := range functionalDeps[id] {
+				if !functional[target] {
+					functional[id] = false
+					changed = true
+					break
+				}
+			}
+		}
+	}
+
+	for i := range services {
+		service := &services[i]
+		if service.Availability != catalogAvailabilityAvailable {
+			continue
+		}
+		if !functional[service.ID] {
+			service.Availability = catalogAvailabilityDown
+			service.AvailabilityCause = "dependency"
+			service.AvailabilityBlockedBy = unavailableDependencies(service.ID, functionalDeps, functional)
+			continue
+		}
+		if !serviceNeedsIngress(*service, ingressDeps) {
+			continue
+		}
+		blocked := ingressChainBroken(service.ID, ingressDeps, functional)
+		if len(blocked) == 0 {
+			continue
+		}
+		service.Availability = catalogAvailabilityDegraded
+		service.AvailabilityCause = "ingress"
+		service.AvailabilityBlockedBy = blocked
+	}
+}
+
+func serviceSelfAvailability(service CatalogService) (string, string) {
+	state := strings.ToLower(strings.TrimSpace(service.State))
+	status := strings.ToLower(service.Status)
+	switch state {
+	case "running":
+		switch {
+		case strings.Contains(status, "unhealthy"):
+			return catalogAvailabilityDown, "unhealthy"
+		case strings.Contains(status, "starting"):
+			return catalogAvailabilityDegraded, "starting"
+		default:
+			return catalogAvailabilityAvailable, ""
+		}
+	case "paused", "restarting", "removing":
+		return catalogAvailabilityDown, "state"
+	case "exited", "dead", "created":
+		return catalogAvailabilityDown, "stopped"
+	case "":
+		return catalogAvailabilityUnknown, ""
+	default:
+		return catalogAvailabilityDown, "state"
+	}
+}
+
+func serviceNeedsIngress(service CatalogService, ingressDeps map[string]map[string]bool) bool {
+	if service.Role == catalogRoleProxy || service.Role == catalogRoleTunnel {
+		return true
+	}
+	if len(service.URLs) > 0 {
+		return true
+	}
+	return len(ingressDeps[service.ID]) > 0
+}
+
+func unavailableDependencies(source string, deps map[string]map[string]bool, functional map[string]bool) []string {
+	blocked := make([]string, 0)
+	for target := range deps[source] {
+		if !functional[target] {
+			blocked = append(blocked, target)
+		}
+	}
+	sort.Strings(blocked)
+	return blocked
+}
+
+// ingressChainBroken walks the exposure chain (service -> proxy -> tunnel) and
+// returns the first services that are not functional. It stops at a broken
+// node: the downstream tunnel is irrelevant if the proxy itself is down.
+func ingressChainBroken(start string, ingressDeps map[string]map[string]bool, functional map[string]bool) []string {
+	seen := map[string]bool{start: true}
+	broken := map[string]bool{}
+	var walk func(string)
+	walk = func(id string) {
+		for target := range ingressDeps[id] {
+			if seen[target] {
+				continue
+			}
+			seen[target] = true
+			if !functional[target] {
+				broken[target] = true
+				continue
+			}
+			walk(target)
+		}
+	}
+	walk(start)
+	out := make([]string, 0, len(broken))
+	for id := range broken {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // serviceDependsOn returns the guard.depends_on tokens captured during collect.

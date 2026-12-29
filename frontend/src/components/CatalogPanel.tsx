@@ -21,6 +21,9 @@ interface CatalogService {
   critical: boolean;
   stateful: boolean;
   managed: boolean;
+  availability?: 'available' | 'degraded' | 'down' | 'unknown';
+  availability_cause?: string;
+  availability_blocked_by?: string[];
 }
 
 interface CatalogDependency {
@@ -65,6 +68,20 @@ const ORIGIN_STYLES: Record<string, string> = {
   'ingress-path': 'bg-cyan-500/10 text-cyan-300',
 };
 
+const AVAILABILITY_COLORS: Record<string, string> = {
+  available: '#22c55e',
+  degraded: '#f59e0b',
+  down: '#ef4444',
+  unknown: '#a8a29e',
+};
+
+const AVAILABILITY_LABELS: Record<string, { fr: string; en: string }> = {
+  available: { fr: 'Disponible', en: 'Available' },
+  degraded: { fr: 'Dégradé', en: 'Degraded' },
+  down: { fr: 'Indisponible', en: 'Unavailable' },
+  unknown: { fr: 'Inconnu', en: 'Unknown' },
+};
+
 function shortName(id: string) {
   const idx = id.indexOf('/');
   return idx >= 0 ? id.slice(idx + 1) : id;
@@ -73,6 +90,51 @@ function shortName(id: string) {
 function nodeOf(id: string) {
   const idx = id.indexOf('/');
   return idx >= 0 ? id.slice(0, idx) : '';
+}
+
+type Translate = (fr: string, en: string, vars?: Record<string, string | number>) => string;
+
+function availabilityInfo(service: CatalogService, t: Translate) {
+  const status = service.availability ?? 'unknown';
+  const color = AVAILABILITY_COLORS[status] ?? AVAILABILITY_COLORS.unknown;
+  const labels = AVAILABILITY_LABELS[status] ?? AVAILABILITY_LABELS.unknown;
+  const blocked = (service.availability_blocked_by ?? []).map(shortName).join(', ');
+  let detail: string;
+  switch (status) {
+    case 'degraded':
+      if (service.availability_cause === 'starting') {
+        detail = t('Démarrage en cours', 'Starting up');
+      } else if (blocked) {
+        detail = t(
+          'Non joignable de l’extérieur : {blocked} indisponible',
+          'Not reachable from outside: {blocked} unavailable',
+          { blocked }
+        );
+      } else {
+        detail = t('Service dégradé', 'Degraded service');
+      }
+      break;
+    case 'down':
+      if (service.availability_cause === 'dependency') {
+        detail = blocked
+          ? t('Dépendance indisponible : {blocked}', 'Unavailable dependency: {blocked}', { blocked })
+          : t('Dépendance indisponible', 'Unavailable dependency');
+      } else if (service.availability_cause === 'unhealthy') {
+        detail = t('Conteneur unhealthy', 'Unhealthy container');
+      } else if (service.availability_cause === 'stopped') {
+        detail = t('Conteneur arrêté', 'Container stopped');
+      } else {
+        detail = t('Conteneur non démarré', 'Container not running');
+      }
+      break;
+    case 'available':
+      detail = t('Service et dépendances opérationnels', 'Service and dependencies operational');
+      break;
+    default:
+      detail = t('État non communiqué', 'State not reported');
+  }
+  const label = t(labels.fr, labels.en);
+  return { color, label, detail, title: `${label} — ${detail}` };
 }
 
 function stateStyle(state: string) {
@@ -623,6 +685,17 @@ function GraphView({
           'The arrow goes from a service to what it depends on and connects to the side of the other card that is closest. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to lasso-select (Ctrl/Cmd/Shift to add), middle-click to pan, drag a card to place it; the magnet snaps cards to the grid and the layout is remembered.'
         )}
       </p>
+      <div className="flex flex-wrap items-center gap-3 text-[10px] text-faint">
+        {(['available', 'degraded', 'down', 'unknown'] as const).map((status) => (
+          <span key={status} className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-2 w-2 rounded-full"
+              style={{ backgroundColor: AVAILABILITY_COLORS[status] }}
+            />
+            {t(AVAILABILITY_LABELS[status].fr, AVAILABILITY_LABELS[status].en)}
+          </span>
+        ))}
+      </div>
       <div className="rounded-xl border border-line bg-panel/20 overflow-hidden h-[560px]">
         {visible.length === 0 ? (
           <div className="p-8 text-center text-faint">{t('Aucun service à afficher.', 'No service to display.')}</div>
@@ -715,6 +788,7 @@ function GraphView({
               const position = positions.get(service.id);
               if (!position) return null;
               const isSelected = selectionSet.has(service.id);
+              const availability = availabilityInfo(service, t);
               return (
                 <g
                   key={service.id}
@@ -722,6 +796,7 @@ function GraphView({
                   onPointerDown={(event) => startDrag(event, service.id)}
                   className={draggingId === service.id ? 'cursor-grabbing' : 'cursor-grab'}
                 >
+                  <title>{`${service.name} — ${availability.title}`}</title>
                   <rect
                     width={layout.width}
                     height={layout.height}
@@ -737,6 +812,7 @@ function GraphView({
                     {service.node}
                     {service.stack ? ` · ${service.stack}` : ''}
                   </text>
+                  <circle cx={layout.width - 12} cy={12} r={4} fill={availability.color} />
                 </g>
               );
             })}
@@ -883,6 +959,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
 
   const selectedServices = services.filter((service) => selectedIds.includes(service.id));
   const current = selected ? services.find((service) => service.id === selected) : undefined;
+  const currentAvailability = current ? availabilityInfo(current, t) : null;
   const currentDependencies = current
     ? dependencies.filter(
         (dependency) =>
@@ -1058,6 +1135,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                         dependency.source === service.id || (dependency.bidirectional && dependency.target === service.id)
                     ).length;
                     const impact = reachable(service.id, reverseEdges).length;
+                    const availability = availabilityInfo(service, t);
                     return (
                       <tr
                         key={service.id}
@@ -1073,6 +1151,11 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                       >
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2 font-medium">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: availability.color }}
+                              title={availability.title}
+                            />
                             {service.name}
                             {service.critical && (
                               <span className="px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 text-[10px]">
@@ -1265,6 +1348,21 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                     </span>
                   )}
                 </div>
+
+                {currentAvailability && (
+                  <div className="rounded-lg border border-line bg-app p-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: currentAvailability.color }}
+                      />
+                      <span className="font-medium" style={{ color: currentAvailability.color }}>
+                        {currentAvailability.label}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-faint">{currentAvailability.detail}</div>
+                  </div>
+                )}
 
                 <div>
                   <div className="text-xs font-medium text-muted mb-1">

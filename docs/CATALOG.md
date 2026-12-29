@@ -32,7 +32,8 @@ Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s)
       "urls": ["https://sonarr.example.com"],
       "critical": false,
       "stateful": true,
-      "managed": true
+      "managed": true,
+      "availability": "available"
     }
   ],
   "dependencies": [
@@ -98,6 +99,32 @@ Règles :
 - une dépendance manuelle peut corriger toute inférence ;
 - les proxy hosts désactivés sont ignorés.
 
+## Disponibilité
+
+Chaque service expose `availability`, `availability_cause` et
+`availability_blocked_by` (identifiants des services bloquants) :
+
+| Valeur | Signification |
+|---|---|
+| `available` | conteneur en marche et sain, toutes les dépendances fonctionnelles disponibles |
+| `degraded` | service fonctionnel mais non joignable de l’extérieur : proxy/tunnel d’exposition indisponible, ou démarrage en cours |
+| `down` | conteneur arrêté/unhealthy, ou dépendance fonctionnelle indisponible (la panne se propage aux dépendants) |
+| `unknown` | état non communiqué |
+
+Règles :
+
+- les arêtes `ingress` et `ingress-path` ne comptent pas comme dépendances
+  fonctionnelles : un NPM ou un `cloudflared` arrêté **dégrade** l’exposition
+  des services publiés sans les rendre indisponibles en interne ;
+- toutes les autres arêtes sont bloquantes : une base de données arrêtée rend
+  le service indisponible, puis ses propres dépendants ;
+- un service dépendant d’un service seulement dégradé à l’extérieur reste
+  disponible (il continue de le joindre sur le réseau interne) ;
+- `availability_cause` vaut `stopped`, `unhealthy`, `state`, `starting`,
+  `dependency` ou `ingress` ;
+- les cycles sont stables : un cycle de services en marche reste disponible ;
+  un service arrêté dans le cycle rend le cycle indisponible.
+
 ## API manuelle
 
 ```http
@@ -118,11 +145,14 @@ Onglet **Catalogue** :
   ou haut/bas), même après un déplacement manuel ;
   sélection au lasso en glissant le fond (Ctrl/Cmd/Maj pour ajouter), clic
   milieu pour déplacer la vue ; grille avec aimant pour aligner les cartouches ;
+  pastille de disponibilité sur chaque cartouche (vert, orange, rouge, gris),
+  légende et infobulle explicative ;
   les conteneurs arrêtés (`exited`/`dead`/`created`) sont masqués par défaut ;
 - compteurs et avertissements ;
-- tableau des services avec nombre de dépendances directes et impact ;
-- détail d’un service : dépendances directes/transitives, services impactés en
-  cas de panne, position dans l’ordre de redémarrage, cycles ;
+- tableau des services avec pastille de disponibilité, nombre de dépendances
+  directes et impact ;
+- détail d’un service : disponibilité et cause, dépendances directes/transitives,
+  services impactés en cas de panne, position dans l’ordre de redémarrage, cycles ;
 - tableau des dépendances (origine, confiance, note) et ajout/suppression
   manuelle pour les administrateurs.
 

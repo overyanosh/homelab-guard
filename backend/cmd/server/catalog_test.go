@@ -91,6 +91,10 @@ func TestCatalogSemanticDependencies(t *testing.T) {
 		t.Fatalf("disabled proxy must not add a URL: %+v", urls)
 	}
 
+	if availability := catalogServiceByID(t, response, "NAS/nextcloud").Availability; availability != catalogAvailabilityAvailable {
+		t.Fatalf("nextcloud must be available, got %q", availability)
+	}
+
 	// The explicit unknown dependency is reported, env noise is not.
 	foundWarning := false
 	for _, warning := range response.Warnings {
@@ -183,5 +187,131 @@ func TestDetectCatalogRoleWithoutLabels(t *testing.T) {
 		if got := detectCatalogRole(tc.name, tc.image, tc.service); got != tc.want {
 			t.Fatalf("detectCatalogRole(%q, %q, %q) = %q, want %q", tc.name, tc.image, tc.service, got, tc.want)
 		}
+	}
+}
+
+func catalogServiceState(t *testing.T, services []CatalogService, id string) CatalogService {
+	t.Helper()
+	for _, service := range services {
+		if service.ID == id {
+			return service
+		}
+	}
+	t.Fatalf("service %s not found in %+v", id, services)
+	return CatalogService{}
+}
+
+func TestCatalogAvailabilityCascadesDependency(t *testing.T) {
+	services := []CatalogService{
+		{ID: "NAS/app", Name: "app", State: "running"},
+		{ID: "NAS/db", Name: "db", State: "exited"},
+		{ID: "NAS/api", Name: "api", State: "running"},
+	}
+	dependencies := []CatalogDependency{
+		{Source: "NAS/app", Target: "NAS/db", Origin: "compose"},
+		{Source: "NAS/api", Target: "NAS/app", Origin: "env"},
+	}
+	applyAvailability(services, dependencies)
+
+	app := catalogServiceState(t, services, "NAS/app")
+	if app.Availability != catalogAvailabilityDown || app.AvailabilityCause != "dependency" {
+		t.Fatalf("app availability = %+v", app)
+	}
+	if len(app.AvailabilityBlockedBy) != 1 || app.AvailabilityBlockedBy[0] != "NAS/db" {
+		t.Fatalf("app blocked by = %+v", app.AvailabilityBlockedBy)
+	}
+	api := catalogServiceState(t, services, "NAS/api")
+	if api.Availability != catalogAvailabilityDown || len(api.AvailabilityBlockedBy) != 1 || api.AvailabilityBlockedBy[0] != "NAS/app" {
+		t.Fatalf("api availability = %+v", api)
+	}
+	db := catalogServiceState(t, services, "NAS/db")
+	if db.Availability != catalogAvailabilityDown || db.AvailabilityCause != "stopped" {
+		t.Fatalf("db availability = %+v", db)
+	}
+}
+
+func TestCatalogAvailabilityIngressChain(t *testing.T) {
+	services := []CatalogService{
+		{ID: "NAS/npm", Name: "npm", Role: catalogRoleProxy, State: "running"},
+		{ID: "NAS/tunnel", Name: "cloudflared", Role: catalogRoleTunnel, State: "exited"},
+		{ID: "NAS/app", Name: "app", State: "running", URLs: []string{"https://app.example.com"}},
+	}
+	dependencies := []CatalogDependency{
+		{Source: "NAS/app", Target: "NAS/npm", Origin: "ingress"},
+		{Source: "NAS/npm", Target: "NAS/tunnel", Origin: "ingress-path"},
+	}
+	applyAvailability(services, dependencies)
+
+	app := catalogServiceState(t, services, "NAS/app")
+	if app.Availability != catalogAvailabilityDegraded || app.AvailabilityCause != "ingress" {
+		t.Fatalf("app availability = %+v", app)
+	}
+	if len(app.AvailabilityBlockedBy) != 1 || app.AvailabilityBlockedBy[0] != "NAS/tunnel" {
+		t.Fatalf("app blocked by = %+v", app.AvailabilityBlockedBy)
+	}
+	npm := catalogServiceState(t, services, "NAS/npm")
+	if npm.Availability != catalogAvailabilityDegraded || len(npm.AvailabilityBlockedBy) != 1 || npm.AvailabilityBlockedBy[0] != "NAS/tunnel" {
+		t.Fatalf("npm availability = %+v", npm)
+	}
+	tunnel := catalogServiceState(t, services, "NAS/tunnel")
+	if tunnel.Availability != catalogAvailabilityDown || tunnel.AvailabilityCause != "stopped" {
+		t.Fatalf("tunnel availability = %+v", tunnel)
+	}
+}
+
+func TestCatalogAvailabilityInternalDependencyIgnoresIngress(t *testing.T) {
+	services := []CatalogService{
+		{ID: "NAS/app", Name: "app", State: "running"},
+		{ID: "NAS/svc", Name: "svc", State: "running", URLs: []string{"https://svc.example.com"}},
+		{ID: "NAS/npm", Name: "npm", Role: catalogRoleProxy, State: "running"},
+		{ID: "NAS/tunnel", Name: "cloudflared", Role: catalogRoleTunnel, State: "exited"},
+	}
+	dependencies := []CatalogDependency{
+		{Source: "NAS/app", Target: "NAS/svc", Origin: "compose"},
+		{Source: "NAS/svc", Target: "NAS/npm", Origin: "ingress"},
+		{Source: "NAS/npm", Target: "NAS/tunnel", Origin: "ingress-path"},
+	}
+	applyAvailability(services, dependencies)
+
+	if app := catalogServiceState(t, services, "NAS/app"); app.Availability != catalogAvailabilityAvailable {
+		t.Fatalf("internal dependent must stay available: %+v", app)
+	}
+	if svc := catalogServiceState(t, services, "NAS/svc"); svc.Availability != catalogAvailabilityDegraded {
+		t.Fatalf("published service must be degraded: %+v", svc)
+	}
+}
+
+func TestCatalogAvailabilityUnhealthyAndStarting(t *testing.T) {
+	services := []CatalogService{
+		{ID: "NAS/db", Name: "db", State: "running", Status: "Up 2 minutes (unhealthy)"},
+		{ID: "NAS/api", Name: "api", State: "running", Status: "Up 3 seconds (health: starting)"},
+	}
+	applyAvailability(services, nil)
+
+	if db := catalogServiceState(t, services, "NAS/db"); db.Availability != catalogAvailabilityDown || db.AvailabilityCause != "unhealthy" {
+		t.Fatalf("unhealthy availability = %+v", db)
+	}
+	if api := catalogServiceState(t, services, "NAS/api"); api.Availability != catalogAvailabilityDegraded || api.AvailabilityCause != "starting" {
+		t.Fatalf("starting availability = %+v", api)
+	}
+}
+
+func TestCatalogAvailabilityCycles(t *testing.T) {
+	services := []CatalogService{
+		{ID: "NAS/a", Name: "a", State: "running"},
+		{ID: "NAS/b", Name: "b", State: "running"},
+	}
+	dependencies := []CatalogDependency{
+		{Source: "NAS/a", Target: "NAS/b", Origin: "compose", Bidirectional: true},
+	}
+	applyAvailability(services, dependencies)
+	if a := catalogServiceState(t, services, "NAS/a"); a.Availability != catalogAvailabilityAvailable {
+		t.Fatalf("cycle of running services = %+v", a)
+	}
+
+	services[1].State = "exited"
+	applyAvailability(services, dependencies)
+	if a := catalogServiceState(t, services, "NAS/a"); a.Availability != catalogAvailabilityDown || a.AvailabilityCause != "dependency" {
+		t.Fatalf("cycle with a stopped service = %+v", a)
 	}
 }

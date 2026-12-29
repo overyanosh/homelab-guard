@@ -2,6 +2,30 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.13 (2026-12-29) — Disponibilité dérivée des dépendances
+
+- Chaque service expose une disponibilité calculée à partir de son état et du
+  graphe de dépendances :
+  - `available` : conteneur en marche (et sain) avec toutes ses dépendances
+    fonctionnelles ;
+  - `degraded` : service fonctionnel mais **non joignable de l’extérieur** parce
+    que le proxy ou le tunnel d’exposition est indisponible (ou démarrage en
+    cours) ;
+  - `down` : conteneur arrêté/unhealthy, ou dépendance fonctionnelle
+    indisponible — la panne se propage aux services dépendants ;
+  - `unknown` : état non communiqué.
+- Les arêtes `ingress`/`ingress-path` (NPM, cloudflared) ne bloquent pas le
+  fonctionnement interne : elles dégradent seulement l’exposition publique. Une
+  base de données arrêtée, elle, rend le service indisponible.
+- L’API expose `availability`, `availability_cause` et
+  `availability_blocked_by` (identifiants des services bloquants).
+- L’interface affiche une pastille colorée sur chaque cartouche, une légende,
+  une infobulle explicative, la même pastille dans le tableau et le détail de
+  disponibilité dans le panneau du service.
+- Tests : cascade de dépendance, chaîne proxy/tunnel, dépendance interne vs
+  exposition, conteneur unhealthy/en démarrage, cycles.
+- Aucun changement de protocole ni d’agent ; serveur/UI uniquement.
+
 ## Version 0.13.12 (2026-12-29) — Liens qui suivent les cartouches et lasso
 
 - Le graphe raccorde chaque arête au **côté le plus proche** des deux

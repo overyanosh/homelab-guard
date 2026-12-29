@@ -63,6 +63,32 @@ Les agents exposent deux champs supplémentaires dans `list_containers` :
 `service` (label Compose/Guard) et `env_hosts` (hôtes extraits, jamais les
 valeurs d’environnement).
 
+## Disponibilité dérivée (0.13.13)
+
+Le graphe sert aussi à qualifier la disponibilité de chaque service, exposée
+dans `availability`, `availability_cause` et `availability_blocked_by` :
+
+- `available` : conteneur en marche/sain et dépendances fonctionnelles
+  disponibles ;
+- `degraded` : service fonctionnel mais exposition publique interrompue
+  (proxy/tunnel indisponible) ou démarrage en cours ;
+- `down` : conteneur arrêté/unhealthy ou dépendance fonctionnelle indisponible ;
+- `unknown` : état non communiqué.
+
+Deux classes d’arêtes sont distinguées :
+
+| Classe | Origines | Effet d’une cible indisponible |
+|---|---|---|
+| fonctionnelle | `manual`, `label`, `compose`, `env` | source `down`, propagation aux dépendants |
+| exposition | `ingress`, `ingress-path` | source `degraded` (non joignable de l’extérieur), pas de blocage interne |
+
+Ainsi, un NPM ou un `cloudflared` arrêté rend les services publiés injoignables
+de l’extérieur sans casser leurs appels internes, tandis qu’une base de données
+arrêtée rend le service indisponible. Un service qui dépend d’un service
+seulement dégradé à l’extérieur reste disponible. Les cycles sont résolus par
+point fixe : un cycle intégralement en marche reste disponible, un service
+arrêté dans le cycle rend le cycle indisponible.
+
 ## Alternatives
 
 | Alternative | Pourquoi elle n’a pas été retenue |
