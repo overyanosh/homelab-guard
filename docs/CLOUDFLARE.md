@@ -139,6 +139,41 @@ La validation TLS reste active par défaut ; ne pas désactiver
 `InsecureSkipVerify` pour faire fonctionner NPM ou le tunnel. Utiliser un
 certificat valide ou une autorité interne correctement installée.
 
+## Agents distants et Bot Fight Mode
+
+Un `curl` lancé depuis une IP de datacenter (Azure, VPS…) peut recevoir un
+**403 Cloudflare** lors de l'installation d'un agent, même si
+`/install/linux-agent.sh` répond 200 depuis le LAN. Dans les événements
+Cloudflare, la requête apparaît alors en `managed_challenge` avec la source
+`botFight` et `ruleId: bot_fight_mode`.
+
+Bot Fight Mode ne peut **pas** être contourné par une règle WAF `Skip`, une Page
+Rule ou une expression de chemin : il s'exécute hors du Ruleset Engine. Les
+options sont :
+
+1. **Règle IP Access « Allow »** pour l'IP publique de l'agent
+   (Cloudflare → Security → WAF → Tools → IP Access Rules). C'est la méthode
+   ciblée ; l'IP doit être stable.
+2. Désactiver Bot Fight Mode pour la zone si les agents viennent d'IP variables.
+3. Passer à Super Bot Fight Mode (offre payante), qui accepte les règles WAF
+   `Skip`.
+
+La règle géographique « France uniquement » bloque aussi les agents hors
+France ; une règle IP Access `Allow` pour l'IP de l'agent couvre ce cas.
+
+Vérification :
+
+```bash
+# depuis l'hôte de l'agent
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  https://guard.lebas.me/install/linux-agent.sh
+# puis suivre le WebSocket
+journalctl -u homelab-guard-agent -f
+```
+
+L'agent doit se connecter à `wss://<url-publique>/ws/agent` et apparaître dans
+**Agents** avec sa version.
+
 ## Liste d'accès NPM et WARP
 
 Pour que les clients WARP accèdent aux services internes via le tunnel, NPM doit
