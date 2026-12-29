@@ -128,6 +128,9 @@ Onglet **Catalogue** :
   invisible ;
 - les heuristiques d’environnement sont à confiance moyenne (faux positifs
   possibles, corrigeables manuellement) ;
+- les agents `0.13.4` déjà déployés envoient encore l’ancienne liste
+  `env_hosts` (valeurs de réglage incluses) : réinstallez-les pour obtenir la
+  même précision sur les nœuds distants ; le nœud local est déjà corrigé ;
 - pas d’inférence inter-nœuds depuis l’environnement ;
 - seuls les composes stockés par Guard sont analysés ;
 - pas d’historique du graphe : voir [`EVENTS.md`](EVENTS.md) ;
