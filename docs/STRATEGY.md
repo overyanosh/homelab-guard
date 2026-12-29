@@ -310,7 +310,7 @@ Au-delà des tests unitaires, couvrir les scénarios suivants :
 
 - serveur Guard indisponible ;
 - agent déconnecté pendant une opération ;
-- NAS inaccessible ;
+- hôte local inaccessible ;
 - base SQLite indisponible ;
 - fournisseur IA indisponible ;
 - nouvelle image Docker défectueuse ;

@@ -85,7 +85,7 @@
   le bouton **Aimant** active ou désactive l’alignement des cartouches déplacés
   sur la grille. Le réglage est mémorisé dans le navigateur.
 - Aucun changement d’API, de dépendance ou d’agent ; serveur/UI uniquement.
-- Agents alignés : `promox-game` est passé en `0.13.11` (tous les nœuds le sont).
+- Agents alignés : l’agent Proxmox est passé en `0.13.11` (tous les nœuds le sont).
 
 ## Version 0.13.11 (2026-12-29) — Agents alignés sur l’extraction d’environnement
 
@@ -666,14 +666,14 @@
 - Nouveau **`docs/i18n/README.md`** : organisation des traductions, français
   langue de référence, anglais à venir.
 - Nouveau **`docs/INSTANCE-NOTES.md`** : valeurs de l'installation de référence
-  (domaine, chemins NAS, nœuds, versions), explicitement non obligatoires.
+  (domaine, chemins de l’hôte, nœuds, versions), explicitement non obligatoires.
 - Nouveau **`docs/RELEASES.md`** : résumé utilisateur par version, à partir de
   0.9.50, et modèle pour les versions suivantes.
 - Nouveau **`scripts/check-docs-links.py`** et workflow **`.github/workflows/docs.yml`** :
   vérification automatique des liens Markdown et des ancres internes.
 - `CLOUDFLARE.md`, `TAILSCALE.md` et `PUBLICATION.md` : portée explicite,
   variables d'exemple, séparation avec les notes d'instance.
-- `BACKUP-RESTORE.md`, `SECURITY.md` et `COMPOSE-FILES.md` : chemins NAS
+- `BACKUP-RESTORE.md`, `SECURITY.md` et `COMPOSE-FILES.md` : chemins de l’hôte
   remplacés par des variables ou des exemples génériques.
 - README : langue de référence et liens vers la politique, les notes d'instance
   et les résumés de version.
@@ -1056,7 +1056,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - Nouvel onglet **Cloudflare & WARP** : configuration Cloudflare/NPM,
   publications NPM → tunnel (CNAME + ingress), gestion des listes d’accès NPM
   pour WARP et édition des profils WARP (include/exclude, DNS de secours).
-- Nouvel onglet **Tailscale** : état des **conteneurs Tailscale gérés** (NAS et
+- Nouvel onglet **Tailscale** : état des **conteneurs Tailscale gérés** (hôte principal et
   second nœud), appareils du tailnet (autorisation, renommage, suppression,
   expiration de clé), approbation des routes, exit node, clés
   d'authentification, DNS (global, recherche, MagicDNS, split DNS), ACL éditable
@@ -1064,7 +1064,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 - **Réglages → Tailscale** : jeton API, tailnet, DNS (serveurs, recherche,
   MagicDNS, override, split DNS) et **ajout/suppression de nœuds Tailscale**
   (nœud local ou agent Docker, conteneur et hostname).
-- Conteneur `homelab-guard-tailscale` déployé sur le NAS en mode userspace,
+- Conteneur `homelab-guard-tailscale` déployé sur l’hôte principal en mode userspace,
   routes `192.0.2.0/24` et exit node approuvés.
 - Second nœud Tailscale sur node-b (`192.0.2.20`) en mode userspace,
   route `192.0.2.0/24` approuvée ; split DNS `example.com` aligné sur le replica
@@ -1198,7 +1198,7 @@ Guard ◄──WSS sortant── Agent ──HTTPS local──► API Proxmox
 ### 🔄 Instance locale remplacée par un agent
 
 - L’ancienne instance complète locale est remplacée par l’agent léger, connecté
-  au tableau de bord du NAS. Les données de l’ancienne instance restent dans
+  au tableau de bord de l’hôte. Les données de l’ancienne instance restent dans
   `data/` pour un éventuel retour arrière.
 
 ## Version 0.9.48 (2026-11-29) — état des agents dans le sélecteur
@@ -1459,7 +1459,7 @@ python3 deploy/add-guard-labels.py --apply /srv/stacks    # application
   avant/après (restauration implicite : rien n'est écrit si le résultat est
   invalide).
 
-Appliqué sur le NAS : **25 composes annotés** (`/srv/stacks`), 25 sauvegardes,
+Appliqué sur l’hôte de référence : **25 composes annotés** (`/srv/stacks`), 25 sauvegardes,
 `docker compose config` valide sur les 26 projets. Les labels ne prennent effet
 qu'à la **recréation** des conteneurs (`docker compose up -d`).
 
@@ -1468,10 +1468,10 @@ qu'à la **recréation** des conteneurs (`docker compose up -d`).
 ### 🔑 Bastion SSH « 404 » : MASTER_KEY erroné + garde-fous
 
 Symptôme : `ws://…/ws/ssh/1` → **404** (`ssh host not found`). En réalité la clé
-privée stockée **ne se déchiffrait pas** : le conteneur NAS tournait avec le
+privée stockée **ne se déchiffrait pas** : le conteneur de l’hôte tournait avec le
 `MASTER_KEY` de l'instance locale (`d6f5…`) au lieu du sien (`e4aa…`).
 
-- Redéploiement du NAS avec le **bon** `MASTER_KEY` (les secrets redeviennent
+- Redéploiement de l’hôte avec le **bon** `MASTER_KEY` (les secrets redeviennent
   lisibles).
 - Au démarrage, l'application **compte les secrets indéchiffrables** et avertit :
   `WARNING: N stored secret(s) cannot be decrypted with the current MASTER_KEY`.
@@ -1519,7 +1519,7 @@ relaie pas les WebSockets (`Upgrade`/`Connection`).
 - Sans cette propagation, `nano`/`vi` dessinaient avec un buffer de mauvaise
   taille (artefacts d'affichage).
 
-Vérifié de bout en bout (client WebSocket réel → agent SSH → NAS) :
+Vérifié de bout en bout (client WebSocket réel → agent SSH → hôte de référence) :
 `stty size` renvoie **`30 100`**, puis **`50 132`**, puis **`24 80`** après chaque
 resize.
 
@@ -1552,7 +1552,7 @@ Membres constatés : `homelab_guard_admin` → admin-1, admin-2 ;
   - redirects `http://192.0.2.10:9015/auth/callback` et
     `http://192.0.2.20:9015/auth/callback`
   - scopes `openid profile email groups`, claims dans l'id_token.
-- OIDC **activé** sur l'instance locale et sur le NAS : `/auth/config →
+- OIDC **activé** sur l'instance locale et sur l'hôte de référence : `/auth/config →
   enabled:true`, API → **401** sans session, `/auth/login` → 302 avec PKCE.
 - `deploy/.env` (600) et `~/.config/homelab-guard/oidc.env` (600) contiennent la
   configuration.
@@ -1611,12 +1611,12 @@ l'hôte — d'où la reconstruction du compose (et l'absence du vrai `.env`).
 - L'éditeur affiche « Définition lue depuis les fichiers d'origine » (bandeau
   vert) au lieu du message de reconstruction.
 - Déploiement : monter le répertoire des projets en lecture seule.
-  - NAS : `-v /srv/stacks:/host/srv/stacks:ro -e GUARD_HOST_ROOT=/host`
+  - hôte de référence : `-v /srv/stacks:/host/srv/stacks:ro -e GUARD_HOST_ROOT=/host`
   - node-b (agent) : `-v /srv/stacks:/host/srv/stacks:ro -e GUARD_HOST_ROOT=/host`
   - `deploy/remote-deploy.sh` accepte `COMPOSE_DIR=/srv/stacks` (ou autre) pour
     ajouter ce montage automatiquement.
 
-Vérifié : stack `app` (NAS) → compose **et .env réels** (386 octets) ;
+Vérifié : stack `app` (hôte de référence) → compose **et .env réels** (386 octets) ;
 conteneur `monitoring` (node-b, via agent) → compose d'origine lu depuis
 `/host/srv/stacks/app/docker-compose.yml`.
 
@@ -1639,7 +1639,7 @@ avec labels `guard.*`), la modale retombait sur le **modèle de création**.
   utilisateur ; `com.docker.compose.*` filtrés), `command`, `entrypoint`,
   `volumes`.
 
-Vérifié sur une stack du NAS (créée via `docker compose`) : compose
+Vérifié sur une stack de l’hôte de référence (créée via `docker compose`) : compose
 complet reconstruit, port `9119:9119` unique, 10 labels `guard.*` conservés,
 secrets `***`.
 
@@ -1733,7 +1733,7 @@ l'agent (mêmes données, même format).
 **UI** : toutes les vues sont paramétrées par le nœud sélectionné
 (`/api/docker/...` en local, `/api/nodes/{id}/...` pour un agent).
 
-Vérifié de bout en bout depuis le NAS vers `node-b` : réseaux, images et
+Vérifié de bout en bout depuis l’hôte de référence vers `node-b` : réseaux, images et
 volumes détectés, déploiement + suppression d'une stack, création et suppression
 d'un conteneur, lecture du compose généré.
 
@@ -1751,7 +1751,7 @@ prouvaient déjà les appels API.
 Seuls restent **locaux** : « Nouveau », « Stacks », les onglets Réseaux / Images /
 Volumes / Stacks et l'édition du **compose**.
 
-Vérifié depuis le NAS vers `node-b` :
+Vérifié depuis l’hôte de référence vers `node-b` :
 `GET .../logs` → 200, `POST .../action {"action":"pause"}` → 200,
 `{"action":"unpause"}` → 200.
 
@@ -1788,7 +1788,7 @@ conteneur** (sinon il se couperait en pleine requête).
 (`stdcopy.StdCopy`) côté agent **et** côté serveur — plus d'octets binaires dans
 la fenêtre de journaux.
 
-Vérifié sur `node-b` via le NAS : journaux de `monitoring` remontés proprement,
+Vérifié sur `node-b` via l’hôte de référence : journaux de `monitoring` remontés proprement,
 `pause`/`unpause` → 200, `stop`/`start`, suppression → 204.
 
 ## Version 0.9.20 (2026-11-27)
@@ -1909,7 +1909,7 @@ source que la colonne « Réseaux » du tableau) :
   `slirp4netns`, `host`, `none`, réseau personnalisé) apparaissent comme
   entrées **« mode réseau »** en lecture seule (suppression désactivée).
 
-Vérifié sur le NAS Docker : **25 réseaux, 18 utilisés** — `proxy` → **19
+Vérifié sur l’hôte Docker de référence : **25 réseaux, 18 utilisés** — `proxy` → **19
 conteneurs**, `arr_default` → 7, `ai` → 3, etc. Sur Podman : `pasta` (mode)
 utilisé par `homelab-guard`.
 

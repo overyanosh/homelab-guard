@@ -40,7 +40,7 @@ SSH_KEY=~/.ssh/id_ed25519 \
 > Conservez la `MASTER_KEY` : sans elle, les secrets stockés dans la base
 > distante (agents, SSH, Proxmox) sont définitivement illisibles.
 
-## Exemple (NAS distant)
+## Exemple (hôte distant)
 
 ```bash
 MASTER_KEY=$(grep MASTER_KEY ~/.config/homelab-guard/remote-node.env | cut -d= -f2) \
@@ -75,7 +75,7 @@ https://guard.example.com   →   wss://guard.example.com/ws/agent
 
 Le port `9015` n'est **pas exposé sur le LAN** dans le déploiement de référence.
 Il reste accessible uniquement depuis le réseau Docker privé partagé avec NPM
-(`homelab-guard:9015`). Un agent ne doit donc plus utiliser l'adresse LAN du NAS
+(`homelab-guard:9015`). Un agent ne doit donc plus utiliser l'adresse LAN de l’hôte
 et le port 9015.
 
 ### Vérifier qu'un agent se connecte
@@ -248,7 +248,7 @@ enregistrés. La procédure complète est décrite dans
 
 ## Notes d'exploitation
 
-- Le conteneur tourne avec `--user 0:0` : le socket Docker du NAS est
+- Le conteneur tourne avec `--user 0:0` : le socket Docker de l’hôte est
   `root:docker (0660)` et le volume nommé `/data` appartient à root. Pour
   durcir : `--group-add <gid du groupe docker>` + `chown 10001:10001` sur le
   volume.

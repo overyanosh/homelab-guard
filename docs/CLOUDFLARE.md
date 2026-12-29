@@ -166,7 +166,7 @@ Vérification :
 ```bash
 # depuis l'hôte de l'agent
 curl -sS -o /dev/null -w '%{http_code}\n' \
-  https://guard.lebas.me/install/linux-agent.sh
+  https://guard.example.com/install/linux-agent.sh
 # puis suivre le WebSocket
 journalctl -u homelab-guard-agent -f
 ```

@@ -184,7 +184,7 @@ Le DNS interne est utilisé par :
 - les clients LAN ;
 - le DNS sélectif Tailscale ;
 - le DNS de secours WARP ;
-- les résolutions `*.example.com` lorsque le NAS est éteint.
+- les résolutions `*.example.com` lorsque l’hôte local est éteint.
 
 ## 7. Tailscale
 
@@ -194,7 +194,7 @@ Prérequis :
 
 - compte Tailscale et **jeton d’accès API** ;
 - clé d'authentification pour les conteneurs ;
-- un conteneur Tailscale sur le NAS ;
+- un conteneur Tailscale sur l’hôte local ;
 - un second conteneur sur un hôte toujours allumé, par exemple `node-b` ;
 - route `192.0.2.0/24` annoncée et approuvée sur les deux nœuds ;
 - `TS_USERSPACE=true` si `/dev/net/tun` n'est pas disponible ;

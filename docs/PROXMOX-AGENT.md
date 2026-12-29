@@ -8,7 +8,7 @@ Guard ni côté Proxmox. L'agent reste visible dans la page **Agents** ; l'ongle
 Proxmox VE conserve la configuration de l'endpoint et du token.
 
 ```
-Guard (NAS / datacenter)
+Guard (hôte local / datacenter)
    ▲  WSS établi par l'agent (aucun port entrant)
    │
 Agent (nœud Proxmox)

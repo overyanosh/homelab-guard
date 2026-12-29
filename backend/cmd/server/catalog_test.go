@@ -110,7 +110,7 @@ func TestCatalogSemanticDependencies(t *testing.T) {
 func TestCatalogDoesNotCrossNodesForEnvHints(t *testing.T) {
 	response := buildCatalog([]catalogContainer{
 		{Node: "NAS", Name: "app", EnvHosts: []string{"postgres"}},
-		{Node: "Dockerbay", Name: "postgres"},
+		{Node: "node-b", Name: "postgres"},
 	}, nil, nil, nil, nil)
 	if len(response.Dependencies) != 0 {
 		t.Fatalf("cross-node env hint must not create a dependency: %+v", response.Dependencies)

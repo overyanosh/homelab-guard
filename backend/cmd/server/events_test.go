@@ -86,7 +86,7 @@ func TestEventsHandlerFilters(t *testing.T) {
 	now := time.Now().UTC()
 	for _, event := range []store.Event{
 		{Node: "NAS", Kind: "container.start", Container: "sonarr", Source: "docker", At: now.Add(-time.Minute)},
-		{Node: "Dockerbay", Kind: "container.create", Container: "immich", Source: "docker", At: now},
+		{Node: "node-b", Kind: "container.create", Container: "immich", Source: "docker", At: now},
 	} {
 		if err := st.AddEvent(ctx, event); err != nil {
 			t.Fatalf("add: %v", err)
@@ -221,7 +221,7 @@ func TestRecordComposeAndStackOutcomes(t *testing.T) {
 		AIDiagnosis:   "check /config permissions",
 	}
 	recordComposeOutcome(st, "NAS", "admin@example.com", "api", "sonarr", apply, nil)
-	recordComposeOutcome(st, "Dockerbay", "admin@example.com", "api", "immich", nil, errors.New("compose rejected by agent"))
+	recordComposeOutcome(st, "node-b", "admin@example.com", "api", "immich", nil, errors.New("compose rejected by agent"))
 	recordStackOutcome(st, "NAS", "admin@example.com", "api", "media", []updater.StackServiceResult{
 		{Service: "sonarr", ContainerName: "sonarr", Status: "failed", Message: "port conflict", Logs: "bind: address already in use"},
 	}, nil)
@@ -267,11 +267,11 @@ func TestAgentEventFrameRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	event, ok := dockerEventToStore(decoded, "Dockerbay")
+	event, ok := dockerEventToStore(decoded, "node-b")
 	if !ok {
 		t.Fatal("event must be kept")
 	}
-	if event.Node != "Dockerbay" || event.Container != "immich" || event.Status != "137" || event.Kind != eventContainerDie {
+	if event.Node != "node-b" || event.Container != "immich" || event.Status != "137" || event.Kind != eventContainerDie {
 		t.Fatalf("unexpected event %+v", event)
 	}
 }

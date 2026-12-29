@@ -127,7 +127,7 @@ sous-réseau avec la route `$TS_ROUTES` approuvée.
 
 ## Exemple de l’installation de référence
 
-L’installation de référence utilise un conteneur sur le NAS et un second
+L’installation de référence utilise un conteneur sur l’hôte local et un second
 routeur de sous-réseau sur `node-b`. Les noms, volumes et adresses exacts sont
 dans [`INSTANCE-NOTES.md`](INSTANCE-NOTES.md).
 

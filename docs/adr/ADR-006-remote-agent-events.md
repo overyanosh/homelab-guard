@@ -9,7 +9,7 @@
 
 L’[ADR-005](ADR-005-event-history.md) a introduit un journal d’événements local.
 Le moteur Docker de l’hôte Guard est couvert, mais les conteneurs des agents
-distants (Dockerbay, PC-IA, etc.) restent invisibles : leurs créations,
+distants (node-b, node-c, etc.) restent invisibles : leurs créations,
 redémarrages, `OOMKilled` et changements de santé n’entrent pas dans
 l’historique, donc ni l’interface ni la console IA ne peuvent les exploiter.
 

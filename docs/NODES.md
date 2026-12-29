@@ -133,7 +133,7 @@ compte.
 
 ## Vue « Tous les nœuds »
 
-L’option **🌐 Tous les nœuds** agrège dans un seul tableau les conteneurs du NAS
+L’option **🌐 Tous les nœuds** agrège dans un seul tableau les conteneurs de l’hôte local
 et de tous les agents enregistrés.
 
 - un champ de recherche, à droite des onglets Conteneurs, filtre les lignes de

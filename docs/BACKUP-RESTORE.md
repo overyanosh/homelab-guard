@@ -194,7 +194,7 @@ Chiffrer les archives contenant des `.env`, des bases ou `MASTER_KEY`
 - les variables d’environnement d’origine, **notamment `MASTER_KEY`** ;
 - les réseaux externes (`proxy`) et volumes externes recréés ;
 - le **mode de déploiement** connu : Docker Compose, Docker avec `--user 0:0`
-  (héritage/NAS) ou Podman rootless.
+  (mode historique) ou Podman rootless.
 
 ### 4.2 Identifier l’utilisateur effectif
 
@@ -204,7 +204,7 @@ tourne réellement. Trois modes coexistent :
 | Mode | Fichier / commande | Utilisateur effectif | Propriétaire attendu de `/data` |
 |---|---|---|---|
 | **Docker Compose** (recommandé) | `deploy/docker-compose.yml` | `guard` (uid **10001**), défini par `USER` dans l’image | `10001:10001` |
-| **Docker avec `--user 0:0`** (héritage/NAS) | `docker run --user 0:0 …` | `root` | `0:0` |
+| **Docker avec `--user 0:0`** (mode historique) | `docker run --user 0:0 …` | `root` | `0:0` |
 | **Podman rootless** | `deploy/docker-compose-podman.yml` (`userns_mode: keep-id`) | uid `10001` **mappé sur l’utilisateur hôte** | utilisateur hôte |
 
 Vérifier avant toute manipulation :
@@ -283,7 +283,7 @@ podman unshare stat -c '%u:%g %n' data
    MASTER_KEY="$(cat /chemin/vers/master.key)" docker compose up -d
    ```
 
-   **Docker avec `--user 0:0` (héritage/NAS uniquement)** — à réserver aux cas où
+   **Docker avec `--user 0:0` (mode historique uniquement)** — à réserver aux cas où
    le socket Docker exige root ; cela augmente l’impact d’une compromission :
 
    ```bash

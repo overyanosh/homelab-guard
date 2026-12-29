@@ -31,7 +31,7 @@ volontairement ignoré côté agent pour éviter les doublons avec le watcher lo
 ## API
 
 ```http
-GET /api/events?node=NAS&kind=container.start&q=sonarr&before=123&limit=100
+GET /api/events?node=node-a&kind=container.start&q=sonarr&before=123&limit=100
 ```
 
 | Paramètre | Effet |
@@ -51,7 +51,7 @@ Permission `read` (spectateur, utilisateur et administrateur). Réponse :
     {
       "id": 42,
       "created_at": "2026-12-28T17:45:00Z",
-      "node": "NAS",
+      "node": "node-a",
       "kind": "container.start",
       "container": "sonarr",
       "image": "lscr.io/linuxserver/sonarr:latest",

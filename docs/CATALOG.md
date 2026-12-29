@@ -18,8 +18,8 @@ invalidé dès qu’un conteneur change via les événements Docker locaux et ag
   "generated_at": "2026-12-28T21:00:00Z",
   "services": [
     {
-      "id": "NAS/sonarr",
-      "node": "NAS",
+      "id": "node-a/sonarr",
+      "node": "node-a",
       "name": "sonarr",
       "service": "sonarr",
       "stack": "media",
@@ -38,12 +38,12 @@ invalidé dès qu’un conteneur change via les événements Docker locaux et ag
     }
   ],
   "dependencies": [
-    { "source": "NAS/sonarr", "target": "NAS/postgres", "origin": "label", "confidence": "high" },
-    { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "label", "confidence": "high", "optional": true },
-    { "source": "NAS/sonarr", "target": "NAS/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" },
-    { "source": "NAS/grafana", "target": "NAS/prometheus", "origin": "compose", "confidence": "high", "bidirectional": true }
+    { "source": "node-a/sonarr", "target": "node-a/postgres", "origin": "label", "confidence": "high" },
+    { "source": "node-a/sonarr", "target": "node-a/redis", "origin": "label", "confidence": "high", "optional": true },
+    { "source": "node-a/sonarr", "target": "node-a/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" },
+    { "source": "node-a/grafana", "target": "node-a/prometheus", "origin": "compose", "confidence": "high", "bidirectional": true }
   ],
-  "warnings": ["Dockerbay: node is offline"]
+  "warnings": ["node-b: node is offline"]
 }
 ```
 
@@ -132,7 +132,7 @@ Règles :
 ## API manuelle
 
 ```http
-POST   /api/catalog/dependencies        {"source":"NAS/nextcloud","target":"NAS/postgres","note":"db"}
+POST   /api/catalog/dependencies        {"source":"node-a/nextcloud","target":"node-a/postgres","note":"db"}
 DELETE /api/catalog/dependencies/{id}
 ```
 

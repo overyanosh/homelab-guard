@@ -14,7 +14,7 @@ func TestEventJournalLifecycle(t *testing.T) {
 	events := []Event{
 		{Node: "NAS", Kind: "container.start", Container: "sonarr", Image: "lscr.io/linuxserver/sonarr", Source: "docker", At: base},
 		{Node: "NAS", Kind: "container.die", Container: "sonarr", Status: "137", Source: "docker", Details: "exit logs", At: base.Add(time.Minute)},
-		{Node: "Dockerbay", Kind: "container.create", Container: "immich", Source: "docker", At: base.Add(2 * time.Minute)},
+		{Node: "node-b", Kind: "container.create", Container: "immich", Source: "docker", At: base.Add(2 * time.Minute)},
 	}
 	for _, event := range events {
 		if err := st.AddEvent(ctx, event); err != nil {
