@@ -163,6 +163,27 @@ L'agent peut :
 Il **ne peut pas** créer un hôte, régénérer une clé, ni piloter un shell
 interactif (pas de `sudo` avec mot de passe, pas de `vi`/`htop`).
 
+##### Exemple : vérifier un healthcheck
+
+Demande :
+
+> Utilise `ssh_exec` sur Dockerbay pour exécuter
+> `docker inspect beszel --format '{{json .State.Health}}'`.
+
+Déroulement :
+
+1. le modèle appelle `ssh_exec` avec `host`, `command` et éventuellement
+   `timeout_seconds` ;
+2. Guard affiche une **action en attente** avec la commande exacte ;
+3. après approbation, Guard ouvre une session courte via l'agent relais,
+   synchronise le shell, exécute la commande et renvoie `output` + `exit_code` ;
+4. le modèle analyse le résultat dans la **même conversation** ; aucun changement
+   de fenêtre n'est nécessaire.
+
+La commande doit tenir sur **une ligne** (pas de here-doc ni de script
+multi-ligne), et le shell distant doit être disponible. Une commande qui attend
+une saisie (mot de passe `sudo`, `vi`, `htop`) expirera.
+
 #### Points de terminaison IA
 
 L'agent peut :
