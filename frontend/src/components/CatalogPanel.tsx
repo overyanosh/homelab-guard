@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { AlertCircle, Boxes, ExternalLink, Network, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -139,6 +139,38 @@ function GraphView({
 }) {
   const { t } = useI18n();
   const [full, setFull] = useState(false);
+  const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => {
+    try {
+      const raw = localStorage.getItem('hg.catalog.positions');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as Record<string, { x?: unknown; y?: unknown }>;
+      const out: Record<string, { x: number; y: number }> = {};
+      for (const [id, value] of Object.entries(parsed)) {
+        if (value && typeof value.x === 'number' && typeof value.y === 'number' && Number.isFinite(value.x) && Number.isFinite(value.y)) {
+          out[id] = { x: value.x, y: value.y };
+        }
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  });
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const overridesRef = useRef(overrides);
+  const dragRef = useRef<{
+    id: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    overridesRef.current = overrides;
+  }, [overrides]);
 
   const visible = useMemo(() => {
     if (full || !selected) return services;
@@ -201,6 +233,99 @@ function GraphView({
     return { positions, byId, svgWidth, svgHeight, width, height };
   }, [visible, edges]);
 
+  const positions = useMemo(() => {
+    const merged = new Map(layout.positions);
+    for (const [id, position] of Object.entries(overrides)) {
+      if (merged.has(id)) merged.set(id, position);
+    }
+    return merged;
+  }, [layout.positions, overrides]);
+
+  const canvas = useMemo(() => {
+    let width = layout.svgWidth;
+    let height = layout.svgHeight;
+    for (const position of positions.values()) {
+      width = Math.max(width, position.x + layout.width + 40);
+      height = Math.max(height, position.y + layout.height + 40);
+    }
+    return { width, height };
+  }, [positions, layout]);
+
+  const toSvgPoint = (event: ReactPointerEvent) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const rect = svg.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const startDrag = (event: ReactPointerEvent<SVGGElement>, id: string) => {
+    if (event.button !== 0) return;
+    const position = positions.get(id);
+    const svg = svgRef.current;
+    if (!position || !svg) return;
+    event.preventDefault();
+    svg.setPointerCapture(event.pointerId);
+    const point = toSvgPoint(event);
+    dragRef.current = {
+      id,
+      pointerId: event.pointerId,
+      startX: point.x,
+      startY: point.y,
+      originX: position.x,
+      originY: position.y,
+      moved: false,
+    };
+    setDraggingId(id);
+  };
+
+  const moveDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const point = toSvgPoint(event);
+    const dx = point.x - drag.startX;
+    const dy = point.y - drag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    setOverrides((current) => {
+      const next = {
+        ...current,
+        [drag.id]: { x: Math.max(8, drag.originX + dx), y: Math.max(8, drag.originY + dy) },
+      };
+      overridesRef.current = next;
+      return next;
+    });
+  };
+
+  const endDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    setDraggingId(null);
+    try {
+      svgRef.current?.releasePointerCapture(event.pointerId);
+    } catch {
+      /* pointer already released */
+    }
+    if (!drag.moved) {
+      onSelect(drag.id);
+      return;
+    }
+    try {
+      localStorage.setItem('hg.catalog.positions', JSON.stringify(overridesRef.current));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const resetLayout = () => {
+    setOverrides({});
+    overridesRef.current = {};
+    try {
+      localStorage.removeItem('hg.catalog.positions');
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -208,29 +333,36 @@ function GraphView({
           <Network className="w-4 h-4 text-orange-500" />
           {t('Graphe des dépendances', 'Dependency graph')}
         </h2>
-        <button type="button" className={ghostBtn} onClick={() => setFull((value) => !value)}>
-          {full || !selected ? t('Voisinage', 'Neighborhood') : t('Vue complète', 'Full view')}
-        </button>
+        <div className="flex items-center gap-2">
+          {Object.keys(overrides).length > 0 && (
+            <button type="button" className={ghostBtn} onClick={resetLayout}>
+              {t('Réinitialiser la disposition', 'Reset layout')}
+            </button>
+          )}
+          <button type="button" className={ghostBtn} onClick={() => setFull((value) => !value)}>
+            {full || !selected ? t('Voisinage', 'Neighborhood') : t('Vue complète', 'Full view')}
+          </button>
+        </div>
       </div>
       <p className="text-[11px] text-faint">
         {t(
-          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement : les services publiés dépendent du proxy, qui dépend du tunnel.',
-          'The arrow goes from a service to what it depends on. Docker networks are not dependencies. The proxy and cloudflared are detected automatically: published services depend on the proxy, which depends on the tunnel.'
+          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Fais glisser un cartouche pour réorganiser le graphe ; la disposition est mémorisée.',
+          'The arrow goes from a service to what it depends on. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Drag a card to reorganize the graph; the layout is remembered.'
         )}
       </p>
       <div className="rounded-xl border border-line bg-panel/20 overflow-auto max-h-[520px]">
         {visible.length === 0 ? (
           <div className="p-8 text-center text-faint">{t('Aucun service à afficher.', 'No service to display.')}</div>
         ) : (
-          <svg width={layout.svgWidth} height={layout.svgHeight} className="min-w-full">
+          <svg ref={svgRef} width={canvas.width} height={canvas.height} className="select-none touch-none" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
             <defs>
               <marker id="catalog-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="#78716c" />
               </marker>
             </defs>
             {edges.map((edge) => {
-              const from = layout.positions.get(edge.source);
-              const to = layout.positions.get(edge.target);
+              const from = positions.get(edge.source);
+              const to = positions.get(edge.target);
               if (!from || !to) return null;
               const x1 = from.x;
               const y1 = from.y + layout.height / 2;
@@ -252,15 +384,15 @@ function GraphView({
               );
             })}
             {visible.map((service) => {
-              const position = layout.positions.get(service.id);
+              const position = positions.get(service.id);
               if (!position) return null;
               const isSelected = service.id === selected;
               return (
                 <g
                   key={service.id}
                   transform={`translate(${position.x}, ${position.y})`}
-                  onClick={() => onSelect(service.id)}
-                  className="cursor-pointer"
+                  onPointerDown={(event) => startDrag(event, service.id)}
+                  className={draggingId === service.id ? 'cursor-grabbing' : 'cursor-grab'}
                 >
                   <rect
                     width={layout.width}

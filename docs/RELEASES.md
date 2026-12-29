@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.13.2** (main, non déployée) | 2026-12-29 | Les cartouches du graphe de dépendances peuvent être déplacés librement et la disposition est mémorisée, avec un bouton de réinitialisation. | Redémarrer le serveur. Aucun changement d’agent. |
 | **0.13.1** (déployée) | 2026-12-29 | Le graphe détecte automatiquement le proxy et cloudflared : si le tunnel ou NPM tombe, tous les services publiés sont marqués impactés. Aucun label supplémentaire n’est nécessaire. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.13.1`. Agent Proxmox éteint : mise à jour à son redémarrage. |
 | **0.13.0** (main, non déployée) | 2026-12-29 | Le catalogue affiche un véritable graphe de dépendances : labels `guard.depends_on`, Compose, variables d’environnement, NPM et corrections manuelles. Les réseaux partagés ne créent plus de fausses dépendances. Impact d’une panne, ordre de redémarrage et cycles sont visibles. | Mettre à jour le serveur **et les agents** (nouveaux champs `service` et `env_hosts`). |
 | **0.12.1** (déployée) | 2026-12-28 | Corrige la recréation des conteneurs sur Podman en cgroup v2 : les mises à jour et retours arrière n’échouent plus sur `memory swappiness`. | Déployé sur le serveur et les agents NAS/Nobara/Dockerbay/PC-IA. Agent Proxmox éteint : exécuter `install-proxmox-agent.sh --upgrade` à son redémarrage. |

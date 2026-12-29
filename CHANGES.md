@@ -2,6 +2,15 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.2 (2026-12-29) — Graphe de dépendances déplaçable
+
+- Les cartouches du graphe peuvent être déplacés à la souris ou au doigt.
+- La disposition personnalisée est mémorisée par service dans le navigateur
+  (`hg.catalog.positions`) et survit aux rafraîchissements.
+- Bouton **Réinitialiser la disposition** pour revenir au layout automatique.
+- Le canevas SVG s’étend pour accueillir les cartouches déplacés.
+- Aucun changement d’API ni d’agent.
+
 ## Version 0.13.1 (2026-12-29) — Chaîne d’exposition automatique
 
 - Détection sans label des composants d’entrée : NPM, Traefik, Caddy, HAProxy,
