@@ -11,7 +11,7 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** serveur `0.13.1`, agents `0.13.1` (Proxmox éteint, dernière version `0.10.2`)
+**Version de Guard déployée :** serveur `0.13.2`, agents `0.13.1` (Proxmox éteint, dernière version `0.10.2`)
 **Version en préparation (main) :** `0.13.2`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-28`
@@ -20,8 +20,8 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.13.2` | **Non déployé** | Graphe de dépendances déplaçable avec disposition mémorisée. Serveur/UI uniquement. |
-| **Homelab Guard** | `0.13.1` | **Déployé** | Chaîne d’exposition automatique proxy → cloudflared, rôles proxy/tunnel détectés sans label. |
+| **Homelab Guard** | `0.13.2` | **Déployé (serveur)** | Graphe de dépendances déplaçable avec disposition mémorisée. Serveur/UI uniquement. |
+| **Homelab Guard** | `0.13.1` | **Déployé (agents)** | Chaîne d’exposition automatique proxy → cloudflared, rôles proxy/tunnel détectés sans label. |
 | **Homelab Guard** | `0.13.0` | **Non déployé (historique)** | Dépendances sémantiques dirigées (labels, Compose, env, NPM, manuelles), impact et ordre de redémarrage, graphe interactif. Agents `0.13.0` requis pour `service`/`env_hosts`. |
 | **Homelab Guard** | `0.12.1` | **Déployé (historique)** | Compatibilité Podman cgroup v2 pour la recréation/rollback (`MemorySwappiness=0`). |
 | **Homelab Guard** | `0.12.0` | **Déployé (historique)** | Mise à jour transactionnelle (validation, reprise après crash, version précédente conservée) et retour arrière manuel depuis l’interface. Agents `0.12.0` requis. |
