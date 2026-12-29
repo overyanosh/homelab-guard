@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { AlertCircle, Boxes, ExternalLink, Lasso, Maximize2, Network, RefreshCw, Search, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertCircle, Boxes, ExternalLink, Magnet, Maximize2, Network, RefreshCw, Search, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 interface CatalogService {
@@ -44,6 +44,8 @@ const inputCls =
   'rounded-lg border border-line bg-app px-3 py-2 text-sm text-ink placeholder-faint focus:border-orange-500 focus:outline-none';
 const ghostBtn =
   'inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-control hover:bg-control-hover text-sm transition-colors disabled:opacity-50';
+
+const GRID = 20;
 
 const ORIGIN_LABELS: Record<string, { fr: string; en: string }> = {
   manual: { fr: 'Manuel', en: 'Manual' },
@@ -183,7 +185,13 @@ function GraphView({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 24, y: 24 });
   const [panning, setPanning] = useState(false);
-  const [lassoMode, setLassoMode] = useState(false);
+  const [snap, setSnap] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('hg.catalog.snap') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [lassoRect, setLassoRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const lassoDragRef = useRef<{ pointerId: number; startX: number; startY: number; additive: boolean } | null>(null);
   const viewRef = useRef({ zoom: 1, pan: { x: 24, y: 24 } });
@@ -225,6 +233,14 @@ function GraphView({
   useEffect(() => {
     overridesRef.current = overrides;
   }, [overrides]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hg.catalog.snap', String(snap));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [snap]);
 
   useEffect(() => {
     viewRef.current = { zoom, pan };
@@ -281,17 +297,20 @@ function GraphView({
     const width = 190;
     const height = 52;
     const gapX = 70;
-    const gapY = 34;
+    const gapY = 48;
     const positions = new Map<string, { x: number; y: number }>();
     let maxRows = 1;
     for (const [level, ids] of columns) {
       maxRows = Math.max(maxRows, ids.length);
       ids.forEach((id, index) => {
-        positions.set(id, { x: 24 + level * (width + gapX), y: 24 + index * (height + gapY) });
+        positions.set(id, {
+          x: GRID + level * (width + gapX),
+          y: GRID + index * (height + gapY),
+        });
       });
     }
-    const svgWidth = 48 + (Math.max(...Array.from(columns.keys()), 0) + 1) * (width + gapX);
-    const svgHeight = 48 + maxRows * (height + gapY);
+    const svgWidth = 2 * GRID + (Math.max(...Array.from(columns.keys()), 0) + 1) * (width + gapX);
+    const svgHeight = 2 * GRID + maxRows * (height + gapY);
     return { positions, byId, svgWidth, svgHeight, width, height };
   }, [visible, edges]);
 
@@ -443,7 +462,7 @@ function GraphView({
       pointerId: event.pointerId,
       startX: point.x,
       startY: point.y,
-      additive: event.ctrlKey || event.metaKey,
+      additive: event.ctrlKey || event.metaKey || event.shiftKey,
     };
     setLassoRect({ x1: point.x, y1: point.y, x2: point.x, y2: point.y });
   };
@@ -469,10 +488,13 @@ function GraphView({
     const dx = point.x - drag.startX;
     const dy = point.y - drag.startY;
     if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+    const snapCoordinate = (value: number) => Math.max(0, Math.round(value / GRID) * GRID);
     setOverrides((current) => {
       const next = { ...current };
       for (const origin of drag.origins) {
-        next[origin.id] = { x: Math.max(8, origin.x + dx), y: Math.max(8, origin.y + dy) };
+        next[origin.id] = snap
+          ? { x: snapCoordinate(origin.x + dx), y: snapCoordinate(origin.y + dy) }
+          : { x: Math.max(8, origin.x + dx), y: Math.max(8, origin.y + dy) };
       }
       overridesRef.current = next;
       return next;
@@ -561,20 +583,17 @@ function GraphView({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setLassoMode((value) => !value)}
-            aria-pressed={lassoMode}
-            title={t(
-              'Sélection au lasso : glisser sur le fond (ou Maj+glisser)',
-              'Lasso selection: drag on the background (or Shift+drag)'
-            )}
+            onClick={() => setSnap((value) => !value)}
+            aria-pressed={snap}
+            title={t('Aimant : aligner les cartouches sur la grille', 'Magnet: snap cards to the grid')}
             className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
-              lassoMode
+              snap
                 ? 'border-orange-500 bg-orange-500/10 text-orange-300'
                 : 'border-line bg-control text-muted hover:text-orange-300'
             }`}
           >
-            <Lasso className="w-4 h-4" />
-            {t('Lasso', 'Lasso')}
+            <Magnet className="w-4 h-4" />
+            {t('Aimant', 'Snap')}
           </button>
           <div className="flex items-center rounded-lg border border-line bg-control">
             <button type="button" className="p-1.5 text-muted hover:text-orange-400" onClick={() => zoomBy(1 / 1.2)} title={t('Zoom arrière', 'Zoom out')}>
@@ -600,8 +619,8 @@ function GraphView({
       </div>
       <p className="text-[11px] text-faint">
         {t(
-          'La flèche va du service vers ce dont il dépend et se raccorde au côté le plus proche de l’autre cartouche. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond (hors mode Lasso) ou clic milieu pour déplacer la vue, glisser un cartouche pour le placer ; la disposition est mémorisée. Bouton Lasso (ou Maj+glisser sur le fond) pour sélectionner plusieurs cartouches ; Ctrl/Cmd pour ajouter à la sélection.',
-          'The arrow goes from a service to what it depends on and connects to the side of the other card that is closest. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background (outside Lasso mode) or middle-click to pan, drag a card to place it; the layout is remembered. Lasso button (or Shift+drag on the background) selects several cards; Ctrl/Cmd adds to the selection.'
+          'La flèche va du service vers ce dont il dépend et se raccorde au côté le plus proche de l’autre cartouche. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond pour sélectionner au lasso (Ctrl/Cmd/Maj pour ajouter), clic milieu pour déplacer la vue, glisser un cartouche pour le placer ; l’aimant aligne les cartouches sur la grille et la disposition est mémorisée.',
+          'The arrow goes from a service to what it depends on and connects to the side of the other card that is closest. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to lasso-select (Ctrl/Cmd/Shift to add), middle-click to pan, drag a card to place it; the magnet snaps cards to the grid and the layout is remembered.'
         )}
       </p>
       <div className="rounded-xl border border-line bg-panel/20 overflow-hidden h-[560px]">
@@ -631,6 +650,13 @@ function GraphView({
               <marker id="catalog-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="#78716c" />
               </marker>
+              <pattern id="catalog-grid-minor" width={GRID} height={GRID} patternUnits="userSpaceOnUse">
+                <path d={`M ${GRID} 0 L 0 0 0 ${GRID}`} fill="none" stroke="#292524" strokeWidth={0.6} />
+              </pattern>
+              <pattern id="catalog-grid-major" width={GRID * 5} height={GRID * 5} patternUnits="userSpaceOnUse">
+                <rect width={GRID * 5} height={GRID * 5} fill="url(#catalog-grid-minor)" />
+                <path d={`M ${GRID * 5} 0 L 0 0 0 ${GRID * 5}`} fill="none" stroke="#3f3f46" strokeWidth={0.8} />
+              </pattern>
             </defs>
             <rect
               x={0}
@@ -640,12 +666,19 @@ function GraphView({
               fill="transparent"
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
-                if (lassoMode || event.shiftKey) startLasso(event);
-                else startPan(event);
+                startLasso(event);
               }}
-              className={panning ? 'cursor-grabbing' : lassoMode ? 'cursor-crosshair' : 'cursor-grab'}
+              className={panning ? 'cursor-grabbing' : 'cursor-crosshair'}
             />
             <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
+            <rect
+              x={0}
+              y={0}
+              width={canvas.width}
+              height={canvas.height}
+              fill="url(#catalog-grid-major)"
+              pointerEvents="none"
+            />
             {edges.map((edge) => {
               const from = positions.get(edge.source);
               const to = positions.get(edge.target);

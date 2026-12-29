@@ -10,10 +10,12 @@
   cartouche perpendiculairement à son bord, ce qui supprime les liens qui
   traversent une carte ou repartent vers l’arrière.
 - Les flèches simples et doubles (`↔`) conservent leur orientation.
-- **Sélection au lasso** : bouton **Lasso** dans la barre du graphe, ou
-  **Maj+glisser** sur le fond. Tous les cartouches touchés par le rectangle sont
-  sélectionnés ; Ctrl/Cmd ajoute à la sélection existante. Hors mode Lasso, le
-  glisser du fond continue de déplacer la vue (clic milieu également).
+- **Sélection au lasso** : glisser directement sur le fond (le clic milieu déplace
+  la vue). Tous les cartouches touchés par le rectangle sont sélectionnés ;
+  Ctrl/Cmd/Maj ajoute à la sélection existante.
+- **Grille et aimant** : grille de 20 px alignée sur la disposition automatique ;
+  le bouton **Aimant** active ou désactive l’alignement des cartouches déplacés
+  sur la grille. Le réglage est mémorisé dans le navigateur.
 - Aucun changement d’API, de dépendance ou d’agent ; serveur/UI uniquement.
 - Agents alignés : `promox-game` est passé en `0.13.11` (tous les nœuds le sont).
 
