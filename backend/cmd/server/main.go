@@ -55,7 +55,7 @@ type UpdateCheckResult struct {
 }
 
 // appVersion is surfaced by /api/health and /api/version.
-const appVersion = "0.13.5"
+const appVersion = "0.13.6"
 
 // proxmoxAgentInstaller is served to Proxmox nodes. The agent binaries
 // themselves are bundled in the image (see Dockerfile).
@@ -221,6 +221,7 @@ func main() {
 			"version":    appVersion,
 			"asset":      web.CurrentAsset(),
 			"engine":     runtimeName,
+			"public_url": publicURL(r),
 			"started_at": startedAt,
 		})
 	})
@@ -248,11 +249,13 @@ func main() {
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		node, err := dbStore.ValidateAgentToken(strings.TrimSpace(token))
 		if err != nil {
+			log.Printf("agent websocket rejected: invalid token from ip=%s", clientIP(r))
 			http.Error(w, "unauthorized agent token", http.StatusUnauthorized)
 			return
 		}
 		agentPublicKey := strings.TrimSpace(r.Header.Get("X-Agent-Public-Key"))
 		if node.PublicKey != "" && agentPublicKey == "" {
+			log.Printf("agent websocket rejected: missing identity for %s from ip=%s", sanitizeLogValue(node.Name), clientIP(r))
 			http.Error(w, "agent identity required", http.StatusUnauthorized)
 			return
 		}
@@ -265,6 +268,7 @@ func main() {
 		}
 		ws, err := agentWSUpgrader.Upgrade(w, r, nil)
 		if err != nil {
+			log.Printf("agent websocket upgrade failed for %s from ip=%s: %v", sanitizeLogValue(node.Name), clientIP(r), err)
 			return
 		}
 		registered, _ := json.Marshal(agentproto.Registered{

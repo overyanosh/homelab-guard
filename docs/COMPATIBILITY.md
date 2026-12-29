@@ -12,7 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.5`, agents `0.13.4` (Proxmox éteint, dernière version `0.10.2`)
-**Version en préparation (main) :** `0.13.5`
+**Version en préparation (main) :** `0.13.6`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-28`
 
@@ -20,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.13.6` | **Non déployé** | URL publique par défaut pour l’installation des agents, avertissement LAN, logs WS, publication GHCR de l’image agent. |
 | **Homelab Guard** | `0.13.5` | **Déployé (serveur)** | Correctif approbations IA (`tool_call_id`) et schémas (`required: []`). Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.4` | **Déployé (agents/historique)** | Correctifs sandbox (`rw,ro`), événements par nom, console IA JSON et `force` par défaut. |
 | **Homelab Guard** | `0.13.3` | **Déployé (historique)** | Purge des rollbacks en trop, rétention configurable (7 j par défaut), nettoyage manuel, commande agent `cleanup_rollbacks`. |

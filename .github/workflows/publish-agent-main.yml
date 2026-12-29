@@ -1,0 +1,61 @@
+name: Publish agent image (main)
+
+# Publishes the container agent image used by the "Docker/Podman" install
+# command. Without this, the UI pulls an outdated latest tag (0.9.51), which
+# lacks the current protocol fields and Cloudflare/WebSocket diagnostics.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "agent/**"
+      - "backend/internal/**"
+      - "backend/go.mod"
+      - "backend/go.sum"
+      - ".github/workflows/publish-agent-main.yml"
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+
+concurrency:
+  group: publish-agent-main
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ver
+        name: Read agent version
+        run: |
+          version=$(sed -n 's/^const agentVersion = "\(.*\)"/\1/p' agent/cmd/agent/main.go)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push agent
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: agent/Dockerfile
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository }}-agent:${{ steps.ver.outputs.version }}
+            ${{ env.REGISTRY }}/${{ github.repository }}-agent:latest
+          cache-from: type=gha,scope=agent-main
+          cache-to: type=gha,mode=max,scope=agent-main

@@ -19,6 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
+| **0.13.6** (main, non déployée) | 2026-12-29 | L’installation des agents utilise désormais l’URL publique Cloudflare par défaut et avertit si une adresse LAN est saisie. L’image conteneur GHCR est republiée à chaque version pour ne plus installer l’ancienne 0.9.51. | Redémarrer le serveur. L’image agent `latest` est republiée par la CI. |
 | **0.13.5** (déployée) | 2026-12-29 | Les approbations de la console IA fonctionnent à nouveau : l’identifiant d’appel du fournisseur est conservé et les schémas d’outils sont acceptés par tous les providers. | Déployé sur le serveur de référence ; agents `0.13.4` inchangés. |
 | **0.13.4** (déployée) | 2026-12-29 | Corrige les mises à jour qui échouaient au test sandbox (`rw,ro`, notamment SearXNG) et la console IA : les erreurs du fournisseur s’affichent en clair, sans page HTML, et l’IA retrouve les échecs par nom de conteneur. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.13.4`. Agent Proxmox éteint : à mettre à jour à son redémarrage. |
 | **0.13.3** (déployée) | 2026-12-29 | Les anciens rollbacks ne s’accumulent plus : Guard garde une seule version précédente par conteneur, supprime les autres, et permet de régler la durée de conservation (7 jours par défaut). Un bouton « Nettoyer maintenant » est disponible. | Déployé : serveur et agents NAS/Nobara/Dockerbay/PC-IA en `0.13.3`. Agent Proxmox éteint : à mettre à jour à son redémarrage. |

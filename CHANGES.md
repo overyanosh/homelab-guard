@@ -2,6 +2,22 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.6 (2026-12-29) — Installation des agents via Cloudflare
+
+- `GET /api/version` expose `public_url` (`GUARD_PUBLIC_URL` ou origine de la
+  requête).
+- L’écran Agents utilise cette URL par défaut et avertit lorsqu’une adresse
+  privée (LAN, localhost, `.local`) est saisie : un agent distant ne peut pas la
+  joindre, et le WebSocket `/ws/agent` échouerait.
+- Journaux de rejet WebSocket agent (jeton invalide, identité manquante, échec
+  d’upgrade) avec IP, sans jamais journaliser le jeton.
+- Nouveau workflow `publish-agent-main.yml` : publication de l’image agent
+  (`latest` + version) sur GHCR à chaque évolution de l’agent, pour éviter que
+  le mode conteneur installe l’ancienne image 0.9.51.
+- Les commandes conteneur restent optionnelles ; le mode Linux natif passe
+  entièrement par Cloudflare.
+- Aucun changement de protocole agent.
+
 ## Version 0.13.5 (2026-12-29) — Approbations IA et schémas d’outils
 
 - Correction du `tool_call_id` envoyé après approbation : il utilise désormais

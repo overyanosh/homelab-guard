@@ -82,6 +82,26 @@ function shortDate(value?: number) {
   return new Date(value * 1000).toLocaleString();
 }
 
+function isPrivateServerURL(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local')) {
+      return true;
+    }
+    if (host.startsWith('10.') || host.startsWith('192.168.') || host.startsWith('169.254.')) {
+      return true;
+    }
+    const match = /^172\.(\d+)\./.exec(host);
+    if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) {
+      return true;
+    }
+    return !host.includes('.');
+  } catch {
+    return true;
+  }
+}
+
 export function AgentsPanel({
   canManage = false,
   onNodesChanged,
@@ -112,6 +132,25 @@ export function AgentsPanel({
 
   useEffect(() => {
     load();
+  }, []);
+
+  useEffect(() => {
+    // Default the generated install command to the server's public URL. When
+    // the console is opened through the LAN address, a remote agent would
+    // otherwise be told to reach an unreachable private host.
+    void (async () => {
+      try {
+        const res = await fetch('/api/version', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as { public_url?: string };
+        const publicUrl = (data.public_url || '').trim();
+        if (publicUrl) {
+          setServerUrl((current) => (current === window.location.origin ? publicUrl : current));
+        }
+      } catch {
+        /* keep the browser origin */
+      }
+    })();
   }, []);
 
   const create = async (e: FormEvent) => {
@@ -325,6 +364,21 @@ export function AgentsPanel({
               onChange={(e) => setServerUrl(e.target.value)}
               placeholder="https://guard.example.com"
             />
+            {isPrivateServerURL(serverUrl) ? (
+              <p className="mt-1 text-[11px] text-amber-300">
+                {t(
+                  "Adresse privée : un agent distant ne pourra pas la joindre. Utilisez l'URL publique Cloudflare (GUARD_PUBLIC_URL).",
+                  'Private address: a remote agent cannot reach it. Use the public Cloudflare URL (GUARD_PUBLIC_URL).'
+                )}
+              </p>
+            ) : (
+              <p className="mt-1 text-[11px] text-faint">
+                {t(
+                  "L'agent utilise cette URL pour le téléchargement et le WebSocket /ws/agent.",
+                  'The agent uses this URL for downloads and the /ws/agent WebSocket.'
+                )}
+              </p>
+            )}
           </div>
           {agentKind === 'linux' && (
             <div className="md:col-span-2">

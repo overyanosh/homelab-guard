@@ -134,6 +134,15 @@ func requestOrigin(r *http.Request) string {
 	return scheme + "://localhost"
 }
 
+// publicURL is the URL agents and external users must use: the configured
+// GUARD_PUBLIC_URL when present, otherwise the request origin.
+func publicURL(r *http.Request) string {
+	if configured := originFromURL(os.Getenv("GUARD_PUBLIC_URL")); configured != "" {
+		return configured
+	}
+	return requestOrigin(r)
+}
+
 func publicContactEmail() string {
 	email := strings.TrimSpace(os.Getenv("GUARD_CONTACT_EMAIL"))
 	if email == "" {
