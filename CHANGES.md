@@ -2,6 +2,15 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.7 (2026-12-29) — Zoom et déplacement du graphe
+
+- Graphe de dépendances dans une vue de 560 px avec zoom (molette et boutons),
+  déplacement de la vue par glisser du fond, et bouton **Ajuster**.
+- La position des cartouches reste mémorisée ; le zoom recalcule correctement
+  le déplacement des cartouches.
+- Aucune nouvelle dépendance. Une vue 3D réelle nécessiterait un moteur WebGL
+  ou une bibliothèque supplémentaire ; elle n’est pas incluse dans ce correctif.
+
 ## Version 0.13.6 (2026-12-29) — Installation des agents via Cloudflare
 
 - `GET /api/version` expose `public_url` (`GUARD_PUBLIC_URL` ou origine de la

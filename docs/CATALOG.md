@@ -101,7 +101,7 @@ est invalidé immédiatement.
 Onglet **Catalogue** :
 
 - graphe orienté (flèche = « dépend de »), vue complète ou voisinage du service
-  sélectionné ;
+  sélectionné, zoom molette/boutons, déplacement du fond et bouton d’ajustement ;
 - compteurs et avertissements ;
 - tableau des services avec nombre de dépendances directes et impact ;
 - détail d’un service : dépendances directes/transitives, services impactés en

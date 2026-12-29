@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { AlertCircle, Boxes, ExternalLink, Network, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, Boxes, ExternalLink, Maximize2, Network, RefreshCw, Search, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 interface CatalogService {
@@ -139,6 +139,17 @@ function GraphView({
 }) {
   const { t } = useI18n();
   const [full, setFull] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 24, y: 24 });
+  const [panning, setPanning] = useState(false);
+  const viewRef = useRef({ zoom: 1, pan: { x: 24, y: 24 } });
+  const panDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
   const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => {
     try {
       const raw = localStorage.getItem('hg.catalog.positions');
@@ -171,6 +182,10 @@ function GraphView({
   useEffect(() => {
     overridesRef.current = overrides;
   }, [overrides]);
+
+  useEffect(() => {
+    viewRef.current = { zoom, pan };
+  }, [zoom, pan]);
 
   const visible = useMemo(() => {
     if (full || !selected) return services;
@@ -251,12 +266,82 @@ function GraphView({
     return { width, height };
   }, [positions, layout]);
 
-  const toSvgPoint = (event: ReactPointerEvent) => {
+  const clampZoom = (value: number) => Math.min(3, Math.max(0.2, value));
+
+  const toGraphPoint = (event: ReactPointerEvent) => {
     const svg = svgRef.current;
+    const current = viewRef.current;
     if (!svg) return { x: 0, y: 0 };
     const rect = svg.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return {
+      x: (event.clientX - rect.left - current.pan.x) / current.zoom,
+      y: (event.clientY - rect.top - current.pan.y) / current.zoom,
+    };
   };
+
+  const fitView = useCallback(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const padding = 40;
+    const nextZoom = clampZoom(
+      Math.min((rect.width - padding * 2) / canvas.width, (rect.height - padding * 2) / canvas.height, 1.4)
+    );
+    const nextPan = {
+      x: (rect.width - canvas.width * nextZoom) / 2,
+      y: (rect.height - canvas.height * nextZoom) / 2,
+    };
+    viewRef.current = { zoom: nextZoom, pan: nextPan };
+    setZoom(nextZoom);
+    setPan(nextPan);
+  }, [canvas.width, canvas.height]);
+
+  const zoomBy = (factor: number) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const current = viewRef.current;
+    const nextZoom = clampZoom(current.zoom * factor);
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const gx = (cx - current.pan.x) / current.zoom;
+    const gy = (cy - current.pan.y) / current.zoom;
+    const nextPan = { x: cx - gx * nextZoom, y: cy - gy * nextZoom };
+    viewRef.current = { zoom: nextZoom, pan: nextPan };
+    setZoom(nextZoom);
+    setPan(nextPan);
+  };
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const current = viewRef.current;
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const nextZoom = clampZoom(current.zoom * factor);
+      if (nextZoom === current.zoom) return;
+      const cursorX = event.clientX - rect.left;
+      const cursorY = event.clientY - rect.top;
+      const gx = (cursorX - current.pan.x) / current.zoom;
+      const gy = (cursorY - current.pan.y) / current.zoom;
+      const nextPan = { x: cursorX - gx * nextZoom, y: cursorY - gy * nextZoom };
+      viewRef.current = { zoom: nextZoom, pan: nextPan };
+      setZoom(nextZoom);
+      setPan(nextPan);
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, []);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => fitView());
+    return () => window.cancelAnimationFrame(frame);
+    // Fit only when the visible graph shape changes, not while dragging cards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible.length, full, selected]);
 
   const startDrag = (event: ReactPointerEvent<SVGGElement>, id: string) => {
     if (event.button !== 0) return;
@@ -265,7 +350,7 @@ function GraphView({
     if (!position || !svg) return;
     event.preventDefault();
     svg.setPointerCapture(event.pointerId);
-    const point = toSvgPoint(event);
+    const point = toGraphPoint(event);
     dragRef.current = {
       id,
       pointerId: event.pointerId,
@@ -278,10 +363,34 @@ function GraphView({
     setDraggingId(id);
   };
 
+  const startPan = (event: ReactPointerEvent<SVGRectElement>) => {
+    if (event.button !== 0) return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    event.preventDefault();
+    svg.setPointerCapture(event.pointerId);
+    panDragRef.current = {
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      originX: pan.x,
+      originY: pan.y,
+    };
+    setPanning(true);
+  };
+
   const moveDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const panDrag = panDragRef.current;
+    if (panDrag && event.pointerId === panDrag.pointerId) {
+      setPan({
+        x: panDrag.originX + (event.clientX - panDrag.startClientX),
+        y: panDrag.originY + (event.clientY - panDrag.startClientY),
+      });
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
-    const point = toSvgPoint(event);
+    const point = toGraphPoint(event);
     const dx = point.x - drag.startX;
     const dy = point.y - drag.startY;
     if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
@@ -296,6 +405,17 @@ function GraphView({
   };
 
   const endDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const panDrag = panDragRef.current;
+    if (panDrag && event.pointerId === panDrag.pointerId) {
+      panDragRef.current = null;
+      setPanning(false);
+      try {
+        svgRef.current?.releasePointerCapture(event.pointerId);
+      } catch {
+        /* pointer already released */
+      }
+      return;
+    }
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
@@ -324,6 +444,7 @@ function GraphView({
     } catch {
       /* storage unavailable */
     }
+    window.requestAnimationFrame(() => fitView());
   };
 
   return (
@@ -334,6 +455,18 @@ function GraphView({
           {t('Graphe des dépendances', 'Dependency graph')}
         </h2>
         <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-lg border border-line bg-control">
+            <button type="button" className="p-1.5 text-muted hover:text-orange-400" onClick={() => zoomBy(1 / 1.2)} title={t('Zoom arrière', 'Zoom out')}>
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <span className="px-1 text-[11px] text-faint w-10 text-center">{Math.round(zoom * 100)}%</span>
+            <button type="button" className="p-1.5 text-muted hover:text-orange-400" onClick={() => zoomBy(1.2)} title={t('Zoom avant', 'Zoom in')}>
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button type="button" className="p-1.5 text-muted hover:text-orange-400 border-l border-line" onClick={fitView} title={t('Ajuster la vue', 'Fit view')}>
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          </div>
           {Object.keys(overrides).length > 0 && (
             <button type="button" className={ghostBtn} onClick={resetLayout}>
               {t('Réinitialiser la disposition', 'Reset layout')}
@@ -346,20 +479,30 @@ function GraphView({
       </div>
       <p className="text-[11px] text-faint">
         {t(
-          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Fais glisser un cartouche pour réorganiser le graphe ; la disposition est mémorisée.',
-          'The arrow goes from a service to what it depends on. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Drag a card to reorganize the graph; the layout is remembered.'
+          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond pour déplacer la vue, glisser un cartouche pour le placer ; la disposition est mémorisée.',
+          'The arrow goes from a service to what it depends on. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to pan, drag a card to place it; the layout is remembered.'
         )}
       </p>
-      <div className="rounded-xl border border-line bg-panel/20 overflow-auto max-h-[520px]">
+      <div className="rounded-xl border border-line bg-panel/20 overflow-hidden h-[560px]">
         {visible.length === 0 ? (
           <div className="p-8 text-center text-faint">{t('Aucun service à afficher.', 'No service to display.')}</div>
         ) : (
-          <svg ref={svgRef} width={canvas.width} height={canvas.height} className="select-none touch-none" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+          <svg ref={svgRef} width="100%" height="100%" className="select-none touch-none" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
             <defs>
               <marker id="catalog-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="#78716c" />
               </marker>
             </defs>
+            <rect
+              x={0}
+              y={0}
+              width="100%"
+              height="100%"
+              fill="transparent"
+              onPointerDown={startPan}
+              className={panning ? 'cursor-grabbing' : 'cursor-grab'}
+            />
+            <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
             {edges.map((edge) => {
               const from = positions.get(edge.source);
               const to = positions.get(edge.target);
@@ -412,6 +555,7 @@ function GraphView({
                 </g>
               );
             })}
+            </g>
           </svg>
         )}
       </div>
