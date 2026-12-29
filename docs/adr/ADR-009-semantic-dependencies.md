@@ -38,8 +38,8 @@ Règles :
 1. les **réseaux Docker ne créent jamais** de dépendance ;
 2. l’appartenance à une stack est un regroupement, pas une arête ;
 3. les indices d’environnement sont résolus **d’abord dans la stack du service
-   source**, puis **sur le même nœud** ; un nom de service Compose n’est jamais
-   rapproché d’une autre stack ;
+   source**, puis, sur le même nœud, par **nom de conteneur exact** ; un nom de
+   service Compose n’est jamais rapproché d’une autre stack ;
 4. seules les variables qui désignent une adresse sont retenues (`*_HOST`,
    `*_URL`, `*_SERVER`, `*_ENDPOINT`, schéma `://`). Les valeurs de réglage
    (`DB_ENGINE`, `POSTGRES_DB`, `POSTGRES_USER`, `*_PASSWORD`, `*_PORT`) sont

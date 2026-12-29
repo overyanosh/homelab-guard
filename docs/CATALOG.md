@@ -80,8 +80,8 @@ Règles :
   dépendance ;
 - une stack est un regroupement, pas une arête ;
 - les indices d’environnement sont résolus **d’abord dans la stack du service
-  source**, puis sur le même nœud ; un nom de service Compose (`db`, `postgres`)
-  n’est jamais rapproché d’une autre stack ;
+  source**, puis, sur le même nœud, par **nom de conteneur exact** ; un nom de
+  service Compose (`db`, `postgres`) n’est jamais rapproché d’une autre stack ;
 - seules les variables qui désignent une adresse servent d’indice : `*_HOST`,
   `*_URL`, `*_SERVER`, `*_ENDPOINT`, `*_ADDR` ou toute valeur avec un schéma
   `://`. Les valeurs de réglage (`DB_ENGINE`, `POSTGRES_DB`, `POSTGRES_USER`,
