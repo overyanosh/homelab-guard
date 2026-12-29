@@ -116,6 +116,7 @@ Onglet **Catalogue** :
   sélectionné, zoom molette/boutons, déplacement du fond et bouton d’ajustement ;
   les liens se raccordent au côté le plus proche des deux cartouches (gauche/droite
   ou haut/bas), même après un déplacement manuel ;
+  sélection au lasso (bouton **Lasso** ou Maj+glisser) avec Ctrl/Cmd pour ajouter ;
   les conteneurs arrêtés (`exited`/`dead`/`created`) sont masqués par défaut ;
 - compteurs et avertissements ;
 - tableau des services avec nombre de dépendances directes et impact ;
