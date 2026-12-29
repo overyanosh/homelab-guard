@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -148,13 +149,13 @@ waitReady:
 		return nil, fmt.Errorf("host key rejected: %w", err)
 	}
 
-	// The agent sends ssh_ready just before registering the relay session. Give
-	// it a short window so the following input is not dropped (agents 0.13.11
-	// still have this ordering) and let the login shell print its prompt.
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(250 * time.Millisecond):
+	// The agent sends ssh_ready just before registering the relay session, and
+	// the login shell may still be printing its MOTD. Probe the shell with a
+	// harmless marker and wait until it is actually reading input before sending
+	// the command; otherwise the command can be dropped or mangled.
+	if err := c.waitSSHShell(ctx, nodeID, sessionID, events); err != nil {
+		log.Printf("ai ssh_exec host=%q: %v", host.Name, err)
+		return nil, err
 	}
 
 	resize, _ := json.Marshal(map[string]int{"cols": 300, "rows": 50})
@@ -217,6 +218,8 @@ waitReady:
 			}
 			text, exitCode, ok := parseAICommandOutput(raw, marker)
 			if !ok {
+				log.Printf("ai ssh_exec host=%q: invalid output (%d bytes): %q",
+					host.Name, len(raw), truncateEventText(cleanSSHOutput(raw), 600))
 				return map[string]any{
 					"host": host.Name, "command": command, "error": "invalid SSH output",
 					"output": cleanSSHOutput(raw), "truncated": false,
@@ -228,6 +231,54 @@ waitReady:
 			}, nil
 		}
 	}
+}
+
+// waitSSHShell sends a printable marker and waits until the interactive shell
+// has echoed and executed it. Retries cover agents 0.13.11 that register the
+// relay session just after ssh_ready; the login shell may also still be busy
+// with its MOTD.
+func (c *aiConsole) waitSSHShell(ctx context.Context, nodeID int64, sessionID string, events <-chan agenthub.SSHEvent) error {
+	marker := "__HG_PING_" + newRequestID() + "__"
+	for attempt := 0; attempt < 4; attempt++ {
+		line := "printf '" + marker + "\\n'\n"
+		payload, _ := json.Marshal(map[string]string{
+			"data": base64.StdEncoding.EncodeToString([]byte(line)),
+		})
+		if err := c.hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
+			Type: "ssh_input", RequestID: sessionID, Payload: payload,
+		}); err != nil {
+			return fmt.Errorf("cannot probe SSH shell: %w", err)
+		}
+		timer := time.NewTimer(1500 * time.Millisecond)
+		var output strings.Builder
+	waitPing:
+		for {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+				break waitPing
+			case event := <-events:
+				if event.Err != "" {
+					timer.Stop()
+					return fmt.Errorf("SSH relay: %s", event.Err)
+				}
+				output.Write(event.Data)
+				// The marker is present twice when the shell has both echoed the
+				// input and printed the command result.
+				if strings.Count(output.String(), marker) >= 2 {
+					timer.Stop()
+					return nil
+				}
+				if event.Done {
+					timer.Stop()
+					return fmt.Errorf("SSH shell closed before acknowledging input")
+				}
+			}
+		}
+	}
+	return fmt.Errorf("SSH shell did not acknowledge input")
 }
 
 func buildAICommandScript(command, marker string) string {

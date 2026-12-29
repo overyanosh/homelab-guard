@@ -2,6 +2,19 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.19 (2026-12-29) — Synchronisation fiable de `ssh_exec`
+
+- `ssh_exec` envoie maintenant un **ping de synchronisation** au shell avant la
+  commande : le serveur attend que le marqueur soit à la fois **renvoyé en écho** et
+  **exécuté** (preuve que l’agent a enregistré la session et que le shell lit
+  l’entrée), avec jusqu’à 4 tentatives.
+- Cela couvre les agents 0.13.11, qui envoient `ssh_ready` juste avant
+  d’enregistrer la session, et les shells dont le MOTD/prompt est encore en
+  cours. Le ping n’a aucun effet de bord.
+- Les erreurs `invalid SSH output` sont désormais journalisées avec un extrait
+  de la sortie brute pour diagnostic (hôte + sortie, jamais la commande).
+- Tests de parsing/quotation conservés ; aucun changement d’agent.
+
 ## Version 0.13.18 (2026-12-29) — Correctif d’exécution SSH de la console IA
 
 - `ssh_exec` envoie désormais la commande sur **une seule ligne**. Le script
