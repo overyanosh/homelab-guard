@@ -19,7 +19,7 @@ async def json_errors(request, call_next):
         return await call_next(request)
     except Exception as exc:  # pragma: no cover - defensive boundary
         logger.exception("unhandled AI worker error")
-        return JSONResponse(status_code=502, content={"detail": {"error": str(exc)}})
+        return JSONResponse(status_code=502, content={"detail": {"error": "internal_error"}})
 
 
 def provider_failure(exc: Exception) -> HTTPException:

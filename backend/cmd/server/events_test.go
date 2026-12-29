@@ -275,3 +275,23 @@ func TestAgentEventFrameRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected event %+v", event)
 	}
 }
+
+func TestParseEventLimit(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want int
+	}{
+		{"", 0},
+		{"abc", 0},
+		{"-1", 0},
+		{"0", 0},
+		{"250", 250},
+		{"500", 500},
+		{"999999999999999999999999", 0},
+	}
+	for _, tc := range cases {
+		if got := parseEventLimit(tc.raw); got != tc.want {
+			t.Fatalf("parseEventLimit(%q) = %d, want %d", tc.raw, got, tc.want)
+		}
+	}
+}

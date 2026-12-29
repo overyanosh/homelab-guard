@@ -2,6 +2,23 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.16 (2026-12-29) — Correctifs Code Scanning
+
+- **Worker IA** : le middleware d’erreur JSON ne renvoie plus le message
+  d’exception au client. L’exception reste journalisée côté serveur ; la réponse
+  est `{"detail":{"error":"internal_error"}}`. Corrige
+  `py/stack-trace-exposure`.
+- **Événements** : le paramètre `limit` est parsé avec `strconv.Atoi` (plus de
+  conversion `int64` → `int`) et l’allocation de la liste est plafonnée par une
+  constante (500 maximum). Corrige `go/incorrect-integer-conversion` et
+  `go/uncontrolled-allocation-size`.
+- **Workflows Tests et Docs** : ajout de `permissions: contents: read` au niveau
+  du workflow, moindre privilège pour `GITHUB_TOKEN`. Corrige les alertes
+  `actions/missing-workflow-permissions`.
+- Test ajouté sur le parsing de `limit` (valeurs invalides, négatives et
+  débordement).
+- Aucun changement de protocole ni d’agent ; serveur/UI uniquement.
+
 ## Version 0.13.15 (2026-12-29) — Sessions SSH persistantes dans le bastion
 
 - Le bastion SSH ouvre désormais **un onglet par système**. Changer d’onglet ne

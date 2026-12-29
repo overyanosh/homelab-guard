@@ -12,7 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.15`, agents `0.13.11` (tous les nœuds)
-**Version en préparation (main) :** `0.13.15`
+**Version en préparation (main) :** `0.13.16`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-29`
 
@@ -20,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.13.16` | **Préparé (main)** | Correctifs Code Scanning : erreurs IA génériques, parsing/plafond des événements, permissions CI minimales. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.15` | **Déployé (serveur)** | Onglets SSH persistants : changer de système ne ferme plus la session ni l’historique. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.14` | **Déployé (serveur, historique)** | Dépendances non bloquantes, glyphes Nerd Font dans le terminal. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.13` | **Déployé (serveur, historique)** | Disponibilité dérivée des dépendances, rafraîchissement 10 s et invalidation sur événements. Serveur/UI uniquement, agents `0.13.11`. |

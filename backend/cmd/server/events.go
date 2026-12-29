@@ -260,7 +260,7 @@ func registerEventRoutes(mux *http.ServeMux, db *store.Store) {
 			Container: strings.TrimSpace(query.Get("container")),
 			Query:     strings.TrimSpace(query.Get("q")),
 			BeforeID:  parsePositiveInt64(query.Get("before")),
-			Limit:     int(parsePositiveInt64(query.Get("limit"))),
+			Limit:     parseEventLimit(query.Get("limit")),
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
@@ -274,6 +274,18 @@ func registerEventRoutes(mux *http.ServeMux, db *store.Store) {
 			"retention_days": eventRetentionDays(),
 		})
 	})
+}
+
+func parseEventLimit(raw string) int {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 0 {
+		return 0
+	}
+	return value
 }
 
 func parsePositiveInt64(raw string) int64 {

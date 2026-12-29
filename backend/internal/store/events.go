@@ -66,15 +66,20 @@ func (s *Store) AddEvent(ctx context.Context, e Event) error {
 	return nil
 }
 
+const (
+	defaultEventLimit = 100
+	maxEventLimit     = 500
+)
+
 // ListEvents returns the newest events first, at most filter.Limit rows
 // (default 100, hard cap 500).
 func (s *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event, error) {
 	limit := filter.Limit
 	if limit <= 0 {
-		limit = 100
+		limit = defaultEventLimit
 	}
-	if limit > 500 {
-		limit = 500
+	if limit > maxEventLimit {
+		limit = maxEventLimit
 	}
 
 	var where []string
@@ -123,7 +128,7 @@ func (s *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event, er
 	}
 	defer rows.Close()
 
-	out := make([]Event, 0, limit)
+	out := make([]Event, 0, maxEventLimit)
 	for rows.Next() {
 		var e Event
 		var createdMs int64
