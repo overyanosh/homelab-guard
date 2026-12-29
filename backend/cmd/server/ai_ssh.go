@@ -148,6 +148,15 @@ waitReady:
 		return nil, fmt.Errorf("host key rejected: %w", err)
 	}
 
+	// The agent sends ssh_ready just before registering the relay session. Give
+	// it a short window so the following input is not dropped (agents 0.13.11
+	// still have this ordering) and let the login shell print its prompt.
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(250 * time.Millisecond):
+	}
+
 	resize, _ := json.Marshal(map[string]int{"cols": 300, "rows": 50})
 	_ = c.hub.SendSSHMessage(nodeID, agenthub.AgentMessage{
 		Type: "ssh_resize", RequestID: sessionID, Payload: resize,
@@ -222,7 +231,10 @@ waitReady:
 }
 
 func buildAICommandScript(command, marker string) string {
-	inner := command + "\n__hg_rc=$?\nprintf '\\n__" + marker + "_END__:%s\\n' \"$__hg_rc\"\n"
+	// Keep the whole injected line on one line: a multi-line single-quoted
+	// argument leaves bash/zsh in PS2 (and bracketed paste) mode, which made
+	// automated input appear in the transcript without being executed.
+	inner := command + "; __hg_rc=$?; printf '\\n__" + marker + "_END__:%s\\n' \"$__hg_rc\""
 	return "stty -echo 2>/dev/null; printf '\\n__" + marker + "_BEGIN__\\n'; sh -c " + shellQuote(inner) + "\n"
 }
 

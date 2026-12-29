@@ -1,6 +1,6 @@
 # Architecture de Homelab Guard
 
-> Version de référence : **0.13.17** · Dernière mise à jour : **2026-12-29**
+> Version de référence : **0.13.18** · Dernière mise à jour : **2026-12-29**
 
 Ce document décrit l'**architecture réellement implémentée** dans la version
 courante, la compare à l'**architecture cible** de [`STRATEGY.md`](STRATEGY.md)
@@ -329,7 +329,7 @@ une procédure de restauration testée. Voir
 
 ## 6. Architecture actuelle et architecture cible
 
-| Domaine | Architecture actuelle (0.13.17) | Architecture cible (`STRATEGY.md`) |
+| Domaine | Architecture actuelle (0.13.18) | Architecture cible (`STRATEGY.md`) |
 |---|---|---|
 | **Cœur** | Serveur Go monolithique, packages `internal/*` par domaine | Cœur métier séparé des technologies (`core/`, `adapters/`, `modules/`, `api/`) |
 | **Interface** | SPA React embarquée via `go:embed` | Conservée |

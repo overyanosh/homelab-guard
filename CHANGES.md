@@ -2,6 +2,19 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.18 (2026-12-29) — Correctif d’exécution SSH de la console IA
+
+- `ssh_exec` envoie désormais la commande sur **une seule ligne**. Le script
+  multi-ligne laissait bash/zsh en mode PS2 (continuation) : la commande
+  apparaissait dans le terminal mais n’était pas exécutée, d’où
+  `invalid SSH output`.
+- Une synchronisation de **250 ms** après `ssh_ready` évite que l’entrée soit
+  perdue par les agents 0.13.11, qui enregistrent la session juste après avoir
+  envoyé `ssh_ready`.
+- Le délai de démarrage du shell et le prompt sont ainsi absorbés avant l’envoi
+  de la commande ; aucun changement d’agent requis.
+- Tests de parsing/quotation conservés.
+
 ## Version 0.13.17 (2026-12-29) — Console IA : SSH via bastion et historique
 
 - La **conversation de la console IA est conservée** dans `sessionStorage` :
