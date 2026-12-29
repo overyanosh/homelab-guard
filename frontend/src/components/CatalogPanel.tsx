@@ -599,6 +599,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [node, setNode] = useState('');
+  const [showStopped, setShowStopped] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -660,6 +661,25 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   const visibleDependencies = useMemo(
     () => dependencies.filter((dependency) => filteredIds.has(dependency.source) && filteredIds.has(dependency.target)),
     [dependencies, filteredIds]
+  );
+
+  // Exited/dead/created containers are noise in the dependency graph: they are
+  // historical rollbacks or one-shot jobs and rarely carry useful edges. The
+  // table still lists them; the graph hides them unless the operator opts in.
+  const graphServices = useMemo(
+    () =>
+      showStopped
+        ? filtered
+        : filtered.filter(
+            (service) =>
+              service.state !== 'exited' && service.state !== 'dead' && service.state !== 'created'
+          ),
+    [filtered, showStopped]
+  );
+  const graphIds = useMemo(() => new Set(graphServices.map((service) => service.id)), [graphServices]);
+  const graphDependencies = useMemo(
+    () => dependencies.filter((dependency) => graphIds.has(dependency.source) && graphIds.has(dependency.target)),
+    [dependencies, graphIds]
   );
 
   const reverseEdges = useMemo(() => {
@@ -795,7 +815,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
         </div>
       )}
 
-      <GraphView services={filtered} dependencies={visibleDependencies} selectedIds={selectedIds} onSelect={selectService} />
+      <GraphView services={graphServices} dependencies={graphDependencies} selectedIds={selectedIds} onSelect={selectService} />
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-4">
@@ -810,6 +830,15 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="flex items-center gap-2 pb-2 text-xs text-muted">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-orange-500"
+                checked={showStopped}
+                onChange={(event) => setShowStopped(event.target.checked)}
+              />
+              {t('Afficher les conteneurs arrêtés', 'Show stopped containers')}
             </label>
             <label className="flex flex-col gap-1 flex-1 min-w-[220px]">
               <span className="text-xs text-muted">{t('Rechercher', 'Search')}</span>

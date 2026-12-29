@@ -2,6 +2,15 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.9 (2026-12-29) — Graphe sans conteneurs arrêtés
+
+- Le graphe masque par défaut les conteneurs `exited`, `dead` et `created`
+  (rollbacks historiques, jobs terminés) qui n’apportent pas de dépendances
+  utiles.
+- Case **Afficher les conteneurs arrêtés** pour les réafficher.
+- Le tableau et la vue détaillée continuent de lister tous les services.
+- Aucune nouvelle dépendance ; version serveur/UI 0.13.9.
+
 ## Version 0.13.8 (2026-12-29) — Molette, pan milieu et sélection multiple
 
 - Correction du zoom molette : le listener est rattaché après le chargement du

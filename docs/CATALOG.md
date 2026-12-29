@@ -102,6 +102,7 @@ Onglet **Catalogue** :
 
 - graphe orienté (flèche = « dépend de »), vue complète ou voisinage du service
   sélectionné, zoom molette/boutons, déplacement du fond et bouton d’ajustement ;
+  les conteneurs arrêtés (`exited`/`dead`/`created`) sont masqués par défaut ;
 - compteurs et avertissements ;
 - tableau des services avec nombre de dépendances directes et impact ;
 - détail d’un service : dépendances directes/transitives, services impactés en
