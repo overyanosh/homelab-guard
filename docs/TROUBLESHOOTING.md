@@ -314,6 +314,44 @@ utilisateur/port, réseau, ou hôte réinstallé.
 Oublier la clé** si le changement est légitime ; sinon ne pas faire confiance.
 Voir [`SSH-BASTION.md`](SSH-BASTION.md).
 
+### « aucun agent compatible avec le relais SSH (agent trop ancien ?) »
+
+Ce message apparaît après **15 s sans `ssh_ready` ni `ssh_exit`** : l'agent
+relais est connu du hub mais n'a pas traité la demande.
+
+- vérifier l'état de l'agent : `systemctl --user status homelab-guard-agent`
+  (ou `sudo systemctl status homelab-guard-agent` en mode système) ;
+- un agent bloqué en `deactivating`/`stop-sigterm` ne répond plus : le
+  redémarrer, ou le tuer puis vérifier qu'il se réenregistre avec la capacité
+  `ssh` ;
+- vérifier que le relais sélectionné est bien l'agent voulu et qu'il est en
+  ligne ;
+- après un **changement de relais**, Guard génère une **nouvelle paire de clés**
+  pour l'hôte : l'ancienne clé publique ne suffit plus. Ajouter la nouvelle dans
+  `~/.ssh/authorized_keys` de l'utilisateur cible, puis reconnecter.
+
+### Le port 22 répond en local mais pas depuis le relais
+
+Si `ss -ltn` montre `:22` et qu'un SSH local fonctionne, mais que le relais part
+en timeout, vérifier le routage du poste cible (surtout avec Tailscale) :
+
+```bash
+ip route show table 52 | grep 'dev tailscale0'
+ip route get <ip-du-client>
+```
+
+Une route `dev tailscale0` pour le **sous-réseau LAN** sur un hôte qui est déjà
+dans ce LAN crée un routage asymétrique : le SYN arrive par le LAN, mais la
+réponse repart par le tunnel Tailscale, donc le client ne voit jamais le
+SYN-ACK.
+
+Correction au choix :
+
+- désactiver l'acceptation des routes sur cet hôte :
+  `sudo tailscale set --accept-routes=false` (ou dans le conteneur Tailscale) ;
+- ou utiliser l'**agent local de la cible** comme relais avec `127.0.0.1`, ce
+  qui évite complètement le chemin réseau du LAN.
+
 ### Le terminal web n'affiche pas les symboles du prompt
 
 Les glyphes starship/Powerline/oh-my-zsh viennent d'une **Nerd Font**
@@ -361,6 +399,11 @@ Cloudflare qui ne répond pas.
 
 - tester l'upstream NPM `homelab-guard:9015` depuis le réseau Docker privé ;
 - vérifier l'ingress du tunnel Cloudflare et le DNS ;
+- une erreur **Cloudflare 1033** signifie que `cloudflared` n'est pas connecté à
+  l'edge : vérifier `docker ps --filter name=cloudflared` sur l'hôte du tunnel,
+  redémarrer le conteneur s'il est arrêté, puis vérifier les logs
+  (`Registered tunnel connection`). Le catalogue Guard affiche alors les
+  services publiés en **dégradé** tant que le tunnel est absent ;
 - vérifier que les WebSockets `/ws/` et `/ws/ssh/` sont autorisés et que les
   timeouts sont assez longs ;
 - si l'upgrade WebSocket navigateur renvoie `403`, vérifier que `Origin`

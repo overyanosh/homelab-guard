@@ -128,6 +128,23 @@ cible. Il faut donc :
 Exemple avec nginx-proxy-manager : upstream `homelab-guard:9015`, WebSockets
 activés, timeouts suffisamment longs pour les sessions interactives.
 
+### Choisir le relais
+
+- Le relais le plus robuste est l'**agent installé sur la cible elle-même**,
+  avec l'hôte SSH réglé sur `127.0.0.1` : la session ne traverse ni le LAN ni un
+  VPN, donc elle résiste aux routes asymétriques (Tailscale, sous-réseaux
+  multiples).
+- Un autre agent peut relayer si la cible est joignable depuis lui, mais il faut
+  alors que le port SSH soit réellement accessible sur le réseau utilisé par cet
+  agent.
+- **Changer de relais génère une nouvelle paire de clés** pour l'hôte. La
+  nouvelle clé publique doit être ajoutée dans `~/.ssh/authorized_keys` de
+  l'utilisateur cible ; l'ancienne n'est plus utilisée. La prochaine connexion
+  ré-épingle aussi la clé d'hôte si elle avait été oubliée.
+- Un relais bloqué (agent en `deactivating`, WebSocket figé) ne répond pas aux
+  `ssh_open` : voir la section SSH de
+  [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
+
 ## Réafficher une clé publique (administrateur uniquement)
 
 L'interface ne renvoie pas les clés publiques dans la liste générale des hôtes.
