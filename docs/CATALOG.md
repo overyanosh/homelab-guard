@@ -130,7 +130,8 @@ Onglet **Catalogue** :
   possibles, corrigeables manuellement) ;
 - les agents antérieurs à `0.13.11` envoient encore l’ancienne liste
   `env_hosts` (valeurs de réglage incluses) : mettez-les à jour pour obtenir la
-  même précision sur les nœuds distants ; le nœud local est déjà corrigé ;
+  même précision sur les nœuds distants ; au 2026-12-29, seul `promox-game`
+  reste en `0.13.4` faute d’accès root ;
 - pas d’inférence inter-nœuds depuis l’environnement ;
 - seuls les composes stockés par Guard sont analysés ;
 - pas d’historique du graphe : voir [`EVENTS.md`](EVENTS.md) ;
