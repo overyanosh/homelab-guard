@@ -100,6 +100,41 @@ function reachable(start: string, edges: Map<string, string[]>): string[] {
   return Array.from(seen);
 }
 
+// edgePath connects the two sides of the cards that face each other, whatever
+// their position after a manual drag. Cards side by side use left/right
+// (flipped when the target is on the left); cards stacked in the same column use
+// top/bottom. The curve leaves each card perpendicular to its border.
+function edgePath(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  width: number,
+  height: number
+) {
+  const fromCx = from.x + width / 2;
+  const fromCy = from.y + height / 2;
+  const toCx = to.x + width / 2;
+  const toCy = to.y + height / 2;
+  const horizontalOverlap = Math.min(from.x + width, to.x + width) - Math.max(from.x, to.x);
+
+  if (horizontalOverlap <= 0) {
+    const dir = toCx >= fromCx ? 1 : -1;
+    const x1 = dir > 0 ? from.x + width : from.x;
+    const y1 = fromCy;
+    const x2 = dir > 0 ? to.x : to.x + width;
+    const y2 = toCy;
+    const bend = Math.min(Math.abs(x2 - x1) / 2, 140);
+    return `M ${x1} ${y1} C ${x1 + dir * bend} ${y1}, ${x2 - dir * bend} ${y2}, ${x2} ${y2}`;
+  }
+
+  const dir = toCy >= fromCy ? 1 : -1;
+  const x1 = fromCx;
+  const y1 = dir > 0 ? from.y + height : from.y;
+  const x2 = toCx;
+  const y2 = dir > 0 ? to.y : to.y + height;
+  const bend = Math.min(Math.abs(y2 - y1) / 2, 120);
+  return `M ${x1} ${y1} C ${x1} ${y1 + dir * bend}, ${x2} ${y2 - dir * bend}, ${x2} ${y2}`;
+}
+
 function topologicalOrder(ids: string[], dependencies: CatalogDependency[]) {
   const dependenciesOf = new Map<string, Set<string>>();
   for (const id of ids) dependenciesOf.set(id, new Set());
@@ -492,8 +527,8 @@ function GraphView({
       </div>
       <p className="text-[11px] text-faint">
         {t(
-          'La flèche va du service vers ce dont il dépend. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond pour déplacer la vue, glisser un cartouche pour le placer ; la disposition est mémorisée.',
-          'The arrow goes from a service to what it depends on. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to pan, drag a card to place it; the layout is remembered.'
+          'La flèche va du service vers ce dont il dépend et se raccorde au côté le plus proche de l’autre cartouche. Les réseaux Docker ne sont pas des dépendances. Le proxy et cloudflared sont détectés automatiquement. Molette pour zoomer, glisser le fond pour déplacer la vue, glisser un cartouche pour le placer ; la disposition est mémorisée.',
+          'The arrow goes from a service to what it depends on and connects to the side of the other card that is closest. Docker networks are not dependencies. The proxy and cloudflared are detected automatically. Wheel to zoom, drag the background to pan, drag a card to place it; the layout is remembered.'
         )}
       </p>
       <div className="rounded-xl border border-line bg-panel/20 overflow-hidden h-[560px]">
@@ -540,15 +575,10 @@ function GraphView({
               const from = positions.get(edge.source);
               const to = positions.get(edge.target);
               if (!from || !to) return null;
-              const x1 = from.x;
-              const y1 = from.y + layout.height / 2;
-              const x2 = to.x + layout.width;
-              const y2 = to.y + layout.height / 2;
-              const dx = Math.max(40, Math.abs(x1 - x2) / 2);
               return (
                 <path
                   key={`${edge.source}-${edge.target}-${edge.origin}`}
-                  d={`M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`}
+                  d={edgePath(from, to, layout.width, layout.height)}
                   fill="none"
                   stroke={edge.origin === 'manual' ? '#f97316' : '#78716c'}
                   strokeWidth={edge.origin === 'manual' ? 1.8 : 1.2}

@@ -2,6 +2,17 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.12 (2026-12-29) — Liens qui suivent les cartouches
+
+- Le graphe raccorde chaque arête au **côté le plus proche** des deux
+  cartouches : gauche/droite quand ils sont côte à côte, haut/bas quand ils sont
+  empilés, y compris après un déplacement manuel. La courbe quitte chaque
+  cartouche perpendiculairement à son bord, ce qui supprime les liens qui
+  traversent une carte ou repartent vers l’arrière.
+- Les flèches simples et doubles (`↔`) conservent leur orientation.
+- Aucun changement d’API, de dépendance ou d’agent ; serveur/UI uniquement.
+- Agents alignés : `promox-game` est passé en `0.13.11` (tous les nœuds le sont).
+
 ## Version 0.13.11 (2026-12-29) — Agents alignés sur l’extraction d’environnement
 
 - L’agent 0.13.11 embarque le correctif d’inférence `env` de la 0.13.10 : les

@@ -114,6 +114,8 @@ Onglet **Catalogue** :
 
 - graphe orienté (flèche = « dépend de »), vue complète ou voisinage du service
   sélectionné, zoom molette/boutons, déplacement du fond et bouton d’ajustement ;
+  les liens se raccordent au côté le plus proche des deux cartouches (gauche/droite
+  ou haut/bas), même après un déplacement manuel ;
   les conteneurs arrêtés (`exited`/`dead`/`created`) sont masqués par défaut ;
 - compteurs et avertissements ;
 - tableau des services avec nombre de dépendances directes et impact ;
@@ -130,8 +132,8 @@ Onglet **Catalogue** :
   possibles, corrigeables manuellement) ;
 - les agents antérieurs à `0.13.11` envoient encore l’ancienne liste
   `env_hosts` (valeurs de réglage incluses) : mettez-les à jour pour obtenir la
-  même précision sur les nœuds distants ; au 2026-12-29, seul `promox-game`
-  reste en `0.13.4` faute d’accès root ;
+  même précision sur les nœuds distants ; tous les nœuds de l’instance de
+  référence sont en `0.13.11` ;
 - pas d’inférence inter-nœuds depuis l’environnement ;
 - seuls les composes stockés par Guard sont analysés ;
 - pas d’historique du graphe : voir [`EVENTS.md`](EVENTS.md) ;
