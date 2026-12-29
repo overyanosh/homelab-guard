@@ -2,6 +2,18 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.20 (2026-12-29) — Parsing fiable de la sortie `ssh_exec`
+
+- La cause exacte du dernier `invalid SSH output` était le marqueur de fin
+  **échoé dans la ligne de commande** : le parseur le prenait pour le résultat
+  et tentait de lire un code de sortie après `%s`.
+- `ssh_exec` n’accepte désormais qu’un marqueur **suivi d’un code de sortie
+  numérique** ; le marqueur présent dans l’écho est ignoré. Le serveur continue
+  à lire la sortie jusqu’au vrai résultat.
+- Test ajouté : un écho seul n’est jamais interprété comme un résultat.
+- Les diagnostics restent journalisés (hôte + extrait de sortie, jamais la
+  commande). Aucun changement d’agent.
+
 ## Version 0.13.19 (2026-12-29) — Synchronisation fiable de `ssh_exec`
 
 - `ssh_exec` envoie maintenant un **ping de synchronisation** au shell avant la

@@ -175,7 +175,6 @@ waitReady:
 	}
 
 	beginMarker := "__" + marker + "_BEGIN__"
-	endMarker := "__" + marker + "_END__:"
 	deadline := time.NewTimer(time.Duration(timeout) * time.Second)
 	defer deadline.Stop()
 	var output strings.Builder
@@ -207,28 +206,23 @@ waitReady:
 				output.Write(event.Data)
 			}
 			raw := output.String()
-			if !strings.Contains(raw, endMarker) {
-				if event.Done {
-					return map[string]any{
-						"host": host.Name, "command": command, "error": event.Err,
-						"output": cleanSSHOutput(strings.TrimPrefix(raw, beginMarker)), "truncated": false,
-					}, nil
-				}
-				continue
-			}
-			text, exitCode, ok := parseAICommandOutput(raw, marker)
-			if !ok {
-				log.Printf("ai ssh_exec host=%q: invalid output (%d bytes): %q",
-					host.Name, len(raw), truncateEventText(cleanSSHOutput(raw), 600))
+			// Only a printed marker followed by a numeric exit code is the real
+			// result. The command line itself is echoed by the PTY and contains
+			// the marker followed by the literal "%s", which must be ignored.
+			if text, exitCode, ok := parseAICommandOutput(raw, marker); ok {
 				return map[string]any{
-					"host": host.Name, "command": command, "error": "invalid SSH output",
-					"output": cleanSSHOutput(raw), "truncated": false,
+					"host": host.Name, "command": command, "exit_code": exitCode,
+					"output": text, "truncated": false,
 				}, nil
 			}
-			return map[string]any{
-				"host": host.Name, "command": command, "exit_code": exitCode,
-				"output": text, "truncated": false,
-			}, nil
+			if event.Done {
+				log.Printf("ai ssh_exec host=%q: relay closed without exit marker (%d bytes): %q",
+					host.Name, len(raw), truncateEventText(cleanSSHOutput(strings.TrimPrefix(raw, beginMarker)), 600))
+				return map[string]any{
+					"host": host.Name, "command": command, "error": event.Err,
+					"output": cleanSSHOutput(strings.TrimPrefix(raw, beginMarker)), "truncated": false,
+				}, nil
+			}
 		}
 	}
 }
@@ -297,19 +291,27 @@ func parseAICommandOutput(raw, marker string) (string, int, bool) {
 		return "", 0, false
 	}
 	rest := raw[start+len(begin):]
-	stop := strings.Index(rest, end)
-	if stop < 0 {
-		return "", 0, false
+	search := 0
+	for {
+		index := strings.Index(rest[search:], end)
+		if index < 0 {
+			return "", 0, false
+		}
+		index += search
+		codeStart := index + len(end)
+		codeEnd := codeStart
+		for codeEnd < len(rest) && rest[codeEnd] >= '0' && rest[codeEnd] <= '9' {
+			codeEnd++
+		}
+		if codeEnd > codeStart {
+			exitCode, err := strconv.Atoi(rest[codeStart:codeEnd])
+			if err == nil {
+				return cleanSSHOutput(rest[:index]), exitCode, true
+			}
+		}
+		// Echoed command line: marker followed by "%s" (not a number).
+		search = index + len(end)
 	}
-	exitText := rest[stop+len(end):]
-	if index := strings.IndexAny(exitText, "\r\n"); index >= 0 {
-		exitText = exitText[:index]
-	}
-	exitCode, err := strconv.Atoi(strings.TrimSpace(exitText))
-	if err != nil {
-		return "", 0, false
-	}
-	return cleanSSHOutput(rest[:stop]), exitCode, true
 }
 
 func cleanSSHOutput(raw string) string {

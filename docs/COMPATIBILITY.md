@@ -12,7 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.19`, agents `0.13.11` (tous les nœuds)
-**Version en préparation (main) :** `0.13.19`
+**Version en préparation (main) :** `0.13.20`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-29`
 
@@ -20,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.13.20` | **Préparé (main)** | `ssh_exec` : ignore le marqueur échoé, attend le vrai code de sortie. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.19` | **Déployé (serveur)** | `ssh_exec` : ping de synchronisation du shell avant la commande. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.18` | **Déployé (serveur, historique)** | Correctif `ssh_exec` : commande sur une ligne et synchronisation après `ssh_ready`. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.17` | **Déployé (serveur, historique)** | Console IA : historique persistant et outil `ssh_exec` via le bastion avec approbation. Serveur/UI uniquement, agents `0.13.11`. |
