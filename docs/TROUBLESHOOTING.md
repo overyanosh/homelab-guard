@@ -101,6 +101,55 @@ vérifier les permissions du socket et le montage. Voir
 [`REMOTE-DEPLOY.md`](REMOTE-DEPLOY.md) et
 [`REQUIRED-SERVICES.md`](REQUIRED-SERVICES.md).
 
+### Agent Linux natif — « permission denied » sur le socket Docker
+
+**Symptôme :** l'agent natif journalise :
+
+```text
+permission denied while trying to connect to the Docker daemon socket at
+unix:///var/run/docker.sock ... droits insuffisants sur le socket :
+ajoutez le groupe docker (--group-add <gid du socket>) ou exécutez avec --user 0:0.
+```
+
+Le conseil `--group-add` / `--user 0:0` ne s'applique qu'aux **agents
+conteneurisés**. Pour un agent **natif**, le service tourne sous l'utilisateur
+`homelab-guard`, qui n'est pas dans le groupe `docker`.
+
+**Résolution :**
+
+```bash
+sudo usermod -aG docker homelab-guard
+sudo systemctl restart homelab-guard-agent
+```
+
+Vérifier :
+
+```bash
+id homelab-guard
+# uid=... groups=...,993(docker)
+
+sudo journalctl -u homelab-guard-agent -n 20 | grep -i docker
+# Docker API reachable (unix:///var/run/docker.sock)
+
+# côté Guard, le nœud doit autoriser la capacité docker
+```
+
+Si le socket appartient à un autre groupe :
+
+```bash
+stat -c '%G %g %a' /var/run/docker.sock
+sudo usermod -aG <groupe> homelab-guard
+```
+
+Réinstaller avec l'option explicite est équivalent :
+
+```bash
+curl -fsSL https://guard.example.com/install/linux-agent.sh | sudo sh -s -- \
+  --server https://guard.example.com --enroll-token hlg_... --docker-group docker
+```
+
+Voir [`NODES.md`](NODES.md#agent-linux-natif).
+
 ### Agent sur un nouveau PC — « Cannot connect to the Docker daemon »
 
 **Symptôme :** l'agent démarre mais affiche ou journalise :

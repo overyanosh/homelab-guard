@@ -63,6 +63,41 @@ capacité dans Guard. L'option `--docker-group` de l'installateur est explicite 
 ... --docker-group docker
 ```
 
+Si l'agent a déjà été installé **sans** `--docker-group`, Docker reste
+inaccessible et l'agent journalise :
+
+```text
+permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock
+```
+
+Ajouter le compte de service au groupe du socket, puis redémarrer :
+
+```bash
+sudo usermod -aG docker homelab-guard
+sudo systemctl restart homelab-guard-agent
+```
+
+Vérifier :
+
+```bash
+id homelab-guard                 # doit contenir (docker)
+sudo journalctl -u homelab-guard-agent -n 20 | grep -i docker
+# attendu : Docker API reachable (unix:///var/run/docker.sock)
+```
+
+Le message `--group-add` / `--user 0:0` affiché par l'agent concerne les
+**agents conteneurisés**, pas le service natif. Si le groupe du socket n'est pas
+`docker`, utiliser son nom ou son GID :
+
+```bash
+getent group "$(stat -c '%G' /var/run/docker.sock)"
+sudo usermod -aG <groupe> homelab-guard
+```
+
+La capacité `docker` doit aussi être autorisée pour le nœud dans Guard
+(Agents → capacités). Le groupe `docker` est équivalent à root sur l'hôte :
+l'accorder explicitement.
+
 Pour Podman rootless, l'installateur peut vérifier l'utilisateur et son socket
 avant de démarrer l'agent :
 
