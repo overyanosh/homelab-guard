@@ -19,7 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
-| **0.13.8** (main, non déployée) | 2026-12-29 | Le zoom à la molette fonctionne, le clic milieu déplace la vue, et plusieurs cartouches peuvent être sélectionnées (Ctrl/Cmd/Shift+clic) puis déplacées ensemble. | Redémarrer le serveur. Aucun changement d’agent. |
+| **0.13.8** (déployée) | 2026-12-29 | Le zoom à la molette fonctionne, le clic milieu déplace la vue, et plusieurs cartouches peuvent être sélectionnées (Ctrl/Cmd/Shift+clic) puis déplacées ensemble. | Déployé sur le serveur de référence ; agents `0.13.4` inchangés. |
 | **0.13.7** (déployée) | 2026-12-29 | Le graphe de dépendances est plus grand et dispose du zoom (molette/boutons), du déplacement de la vue et d’un bouton d’ajustement. La disposition des cartouches reste mémorisée. | Déployé sur le serveur de référence ; agents `0.13.4` inchangés. |
 | **0.13.6** (déployée) | 2026-12-29 | L’installation des agents utilise désormais l’URL publique Cloudflare par défaut et avertit si une adresse LAN est saisie. L’image conteneur GHCR est republiée à chaque version pour ne plus installer l’ancienne 0.9.51. | Déployé sur le serveur de référence ; image agent `latest` republiée sur GHCR (`0.13.4`). |
 | **0.13.5** (déployée) | 2026-12-29 | Les approbations de la console IA fonctionnent à nouveau : l’identifiant d’appel du fournisseur est conservé et les schémas d’outils sont acceptés par tous les providers. | Déployé sur le serveur de référence ; agents `0.13.4` inchangés. |
