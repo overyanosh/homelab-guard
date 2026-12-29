@@ -66,6 +66,12 @@ une authentification** : elle contrôle l'exécution, mais ne remplace pas
 l'identité OIDC. Voir le [README — Mode sans OIDC](../README.md) et
 [`OIDC.md`](OIDC.md).
 
+L'historique de la conversation est conservé dans le `sessionStorage` du
+navigateur : il survit aux changements d'onglet/fenêtre et au rechargement de la
+page, et il est supprimé par **Vider la conversation**. Une action en attente
+d'approbation n'est pas persistée (les arguments peuvent contenir des secrets) :
+si la page est rechargée pendant l'approbation, il faut reformuler la demande.
+
 ## Actions réalisables par l'agent
 
 ### Lecture
@@ -88,6 +94,7 @@ l'identité OIDC. Voir le [README — Mode sans OIDC](../README.md) et
 
 | Outil | Action | Arguments |
 |---|---|---|
+| `ssh_exec` | Exécuter une commande non interactive sur un hôte SSH via le bastion, après approbation ; renvoie sortie et code de retour | `host` (nom ou id), `command`, `timeout_seconds` optionnel (1–120, défaut 30) |
 | `rename_node` | Renommer un agent | `node`, `name` |
 | `container_action` | Démarrer, arrêter, redémarrer, suspendre ou reprendre un conteneur | `container`, `action`, `node` optionnel |
 | `update_warp_profile` | Modifier un profil WARP | `profile_id`, `enabled`, `include`, `exclude`, `fallback_domains` |
@@ -141,8 +148,20 @@ arrêter, cloner ou supprimer une VM/LXC, ni prendre un instantané.
 
 #### SSH
 
-L'agent peut lister les hôtes du bastion. Il **ne peut pas** créer un hôte,
-régénérer une clé ou ouvrir une session SSH depuis la console.
+L'agent peut :
+
+- lister les hôtes du bastion ;
+- exécuter une commande **non interactive** sur un hôte enregistré avec
+  `ssh_exec`, via son agent relais et après approbation. La commande tourne avec
+  l'utilisateur SSH configuré pour l'hôte ; la sortie (ANSI retiré) et le code de
+  retour sont renvoyés au modèle. Timeout 30 s par défaut (120 s max), sortie
+  plafonnée à 32 Kio ;
+- utiliser cette voie pour les commandes de diagnostic (`systemctl status`,
+  `docker ps`, `journalctl`, etc.) au lieu de demander à l'utilisateur de changer
+  de fenêtre.
+
+Il **ne peut pas** créer un hôte, régénérer une clé, ni piloter un shell
+interactif (pas de `sudo` avec mot de passe, pas de `vi`/`htop`).
 
 #### Points de terminaison IA
 
@@ -198,7 +217,7 @@ Le fournisseur du modèle pourrait voir les arguments envoyés.
 
 La console ne remplace pas encore l'interface complète pour :
 
-- les journaux et le terminal `exec` ;
+- les journaux et le terminal `exec` de conteneur (`ssh_exec` couvre le SSH, pas le shell de conteneur) ;
 - l'édition et le déploiement de composes/stacks ;
 - les actions VM/LXC Proxmox et les instantanés ;
 - les proxy hosts NPM et les publications Cloudflare ;
@@ -227,3 +246,7 @@ l'interface, la configuration en base est la source de vérité.
   l'authentification est active.
 - Utilisez un point de terminaison interne ou un proxy inverse TLS pour éviter de transmettre
   les clés en clair sur le réseau.
+- `ssh_exec` exécute des commandes arbitraires avec l'utilisateur SSH de l'hôte cible.
+  L'approbation affiche la commande exacte : la relire avant d'approuver. La clé
+  privée SSH reste dans l'enveloppe de l'agent ; elle n'est jamais envoyée au
+  modèle.

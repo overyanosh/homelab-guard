@@ -49,6 +49,19 @@ interface AiConsoleProps {
   onRefresh: () => void | Promise<void>;
 }
 
+const AI_CONVERSATION_KEY = 'hg.ai.console.v1';
+
+function loadStoredMessages(): ChatMessage[] {
+  try {
+    const raw = sessionStorage.getItem(AI_CONVERSATION_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { messages?: unknown };
+    return Array.isArray(parsed.messages) ? (parsed.messages as ChatMessage[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function maskedArguments(args: Record<string, unknown>) {
   return Object.fromEntries(
     Object.entries(args ?? {}).map(([key, value]) => [
@@ -69,7 +82,7 @@ export function AiConsole({
   onRefresh,
 }: AiConsoleProps) {
   const { t } = useI18n();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(loadStoredMessages);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -79,6 +92,17 @@ export function AiConsole({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, pending]);
+
+  // Keep the conversation across the Guard tab/window switches, browser
+  // reloads and the "run this command myself" detour. sessionStorage is scoped
+  // to this browser tab and is cleared by the explicit Clear button.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(AI_CONVERSATION_KEY, JSON.stringify({ messages }));
+    } catch {
+      /* storage full or unavailable */
+    }
+  }, [messages]);
 
   const chat = async (body: Record<string, unknown>) => {
     setSending(true);
@@ -149,6 +173,11 @@ export function AiConsole({
     setMessages([]);
     setPending(null);
     setError(null);
+    try {
+      sessionStorage.removeItem(AI_CONVERSATION_KEY);
+    } catch {
+      /* storage unavailable */
+    }
   };
 
   const quickPrompts = [

@@ -114,6 +114,24 @@ Conséquences :
 - chaque onglet ouvert consomme une session SSH sur l'agent relais ; fermer les
   onglets inutilisés libère la ressource.
 
+## Console IA et exécution de commandes
+
+La console IA (administrateurs OIDC) peut utiliser les mêmes hôtes que le
+bastion via l'outil `ssh_exec` :
+
+- Guard ouvre une session courte par l'agent relais, exécute la commande dans
+  `sh -c`, puis ferme la session ;
+- l'action est une **écriture soumise à approbation** : la commande exacte est
+  affichée avant exécution ;
+- la sortie est nettoyée (ANSI retiré), plafonnée à 32 Kio, et le code de retour
+  est renvoyé au modèle ;
+- timeout 30 s par défaut, 120 s maximum ; les commandes interactives, `sudo`
+  avec mot de passe et les éditeurs plein écran ne sont pas adaptés ;
+- la clé d'hôte est vérifiée/épinglée comme pour le terminal (TOFU) ;
+- aucune nouvelle capacité d'agent n'est nécessaire : l'outil réutilise
+  `ssh_open`/`ssh_input`/`ssh_close`. La clé privée SSH reste chiffrée pour
+  l'agent et n'est jamais exposée au modèle.
+
 ## Accessibilité réseau
 
 Le bastion n'établit **pas** un tunnel depuis le poste client vers l'hôte cible.

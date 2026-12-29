@@ -2,6 +2,25 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.17 (2026-12-29) — Console IA : SSH via bastion et historique
+
+- La **conversation de la console IA est conservée** dans `sessionStorage` :
+  changer d’onglet ou de fenêtre, ou recharger la page, ne perd plus les
+  messages ni le contexte. Le bouton **Vider la conversation** efface aussi le
+  stockage local à l’onglet.
+- Nouvel outil **`ssh_exec`** : l’agent IA peut exécuter une commande
+  **non interactive** sur un hôte SSH enregistré, via le même relais que le
+  bastion, après **approbation** de l’administrateur. Résultat : sortie nettoyée
+  (ANSI retiré), code de sortie, hôte. Timeout 30 s par défaut (120 s max),
+  sortie plafonnée à 32 Kio.
+- La clé d’hôte est vérifiée/épinglée comme pour le terminal (TOFU) ; la clé
+  privée SSH reste dans l’enveloppe de l’agent et n’est jamais exposée au
+  modèle.
+- Aucun changement d’agent ni de protocole : l’outil réutilise `ssh_open`,
+  `ssh_input` et `ssh_close` existants.
+- Tests ajoutés sur le parsing des marqueurs de sortie et le quoting shell.
+- Serveur/UI uniquement.
+
 ## Version 0.13.16 (2026-12-29) — Correctifs Code Scanning
 
 - **Worker IA** : le middleware d’erreur JSON ne renvoie plus le message

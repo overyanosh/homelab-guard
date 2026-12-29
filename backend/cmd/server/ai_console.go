@@ -798,6 +798,21 @@ func (c *aiConsole) tools() []aiConsoleTool {
 			Run:        func(_ context.Context, _ map[string]any) (any, error) { return c.listSSHHosts() },
 		},
 		{
+			Name:        "ssh_exec",
+			Description: "Execute a non-interactive shell command on a registered SSH bastion host (through its relay agent) and return stdout/stderr plus the exit code. Requires user approval. Use this instead of asking the user to run a command manually. The command runs as the SSH host's configured user; avoid interactive commands and sudo password prompts.",
+			Parameters: aiObject(map[string]any{
+				"host":            map[string]any{"type": "string"},
+				"command":         map[string]any{"type": "string"},
+				"timeout_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": aiSSHMaxTimeout},
+			}, "host", "command"),
+			Write: true,
+			Summary: func(args map[string]any) string {
+				command := strings.ReplaceAll(strings.TrimSpace(argString(args, "command")), "\n", " ")
+				return fmt.Sprintf("Exécuter sur %s : %s", argString(args, "host"), truncateEventText(command, 160))
+			},
+			Run: c.sshExec,
+		},
+		{
 			Name: "list_ai_endpoints", Description: "List configured AI endpoints, models, default endpoint and whether an API key is stored.",
 			Parameters: aiObject(map[string]any{}),
 			Run:        func(_ context.Context, _ map[string]any) (any, error) { return c.listAIEndpoints(), nil },
@@ -1225,8 +1240,10 @@ func registerAIConsoleRoutes(mux *http.ServeMux, console *aiConsole, provider *o
 			Role: "system",
 			Content: "Tu es la console Homelab Guard. Tu peux inspecter et modifier l’infrastructure via les outils. " +
 				"Utilise toujours les outils pour vérifier l’état réel avant de répondre. Les outils d’écriture ne sont pas exécutés " +
-				"immédiatement : l’utilisateur doit approuver l’action dans l’interface. Ne prétends jamais qu’une action a réussi " +
-				"avant d’avoir reçu le résultat de l’outil. Réponds dans la langue de l’utilisateur et sois concis.",
+				"immédiatement : l’utilisateur doit approuver l’action dans l’interface. Pour agir sur un hôte SSH enregistré, utilise " +
+				"ssh_exec (approbation requise) au lieu de demander à l’utilisateur de lancer la commande lui-même ; la commande est " +
+				"non interactive et renvoie sa sortie et son code de retour. Ne prétends jamais qu’une action a réussi avant d’avoir " +
+				"reçu le résultat de l’outil. Réponds dans la langue de l’utilisateur et sois concis.",
 		})
 		for _, message := range req.Messages {
 			if message.Role != "system" {
