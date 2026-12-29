@@ -11,6 +11,7 @@
   surbrillance de toutes les cartouches, puces de sélection dans le détail.
 - Déplacement groupé : glisser une cartouche sélectionnée déplace toutes les
   cartouches sélectionnées.
+- Correction du pan au clic milieu : `startPan` acceptait seulement le bouton gauche ; le clic milieu est maintenant autorisé et l’autoscroll navigateur est neutralisé.
 - Aucune nouvelle dépendance ; version serveur/UI 0.13.8.
 
 ## Version 0.13.7 (2026-12-29) — Zoom et déplacement du graphe

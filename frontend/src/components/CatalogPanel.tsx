@@ -373,7 +373,7 @@ function GraphView({
   };
 
   const startPan = (event: ReactPointerEvent<SVGElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 && event.button !== 1) return;
     const svg = svgRef.current;
     if (!svg) return;
     event.preventDefault();
@@ -510,6 +510,9 @@ function GraphView({
                 startPan(event);
               }
             }}
+            onMouseDown={(event) => {
+              if (event.button === 1) event.preventDefault();
+            }}
             onAuxClick={(event) => event.preventDefault()}
           >
             <defs>
@@ -523,7 +526,9 @@ function GraphView({
               width="100%"
               height="100%"
               fill="transparent"
-              onPointerDown={startPan}
+              onPointerDown={(event) => {
+                if (event.button === 0) startPan(event);
+              }}
               className={panning ? 'cursor-grabbing' : 'cursor-grab'}
             />
             <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
