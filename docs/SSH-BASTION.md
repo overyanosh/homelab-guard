@@ -87,6 +87,33 @@ explicite.
 - La création d'un hôte SSH, la connexion et la sélection du relais sont
   **réservées aux administrateurs OIDC**.
 
+## Sessions persistantes et onglets
+
+Chaque système sélectionné crée un onglet et garde son composant terminal
+**monté**, même lorsqu'il n'est pas affiché. Le cycle de vie est le suivant :
+
+1. sélection de l'hôte → ouverture de `/ws/ssh/{id}` côté navigateur ;
+2. Guard enregistre le flux (`RegisterSSH`) et envoie `ssh_open` à l'agent
+   relais ;
+3. l'agent ouvre la session SSH, renvoie `ssh_ready` et relaie les octets ;
+4. changement d'onglet → le terminal est masqué en CSS, **pas démonté** : le
+   WebSocket et la session SSH restent ouverts, la commande continue et la
+   sortie s'accumule dans le scrollback xterm (5 000 lignes) ;
+5. fermeture de l'onglet ou **Déconnecter** → démontage du terminal, fermeture
+   du WebSocket, `ssh_close` vers l'agent et fermeture de la session SSH.
+
+Conséquences :
+
+- plusieurs sessions simultanées sont possibles, une par hôte ouvert ;
+- les terminaux masqués ne redimensionnent pas le PTY à 0 : le `ResizeObserver`
+  ignore une taille nulle et le terminal se réajuste au retour sur l'onglet ;
+- il n'y a **pas de démon de session côté serveur** : quitter l'onglet
+  **Bastion SSH** de Guard, recharger la page ou fermer le navigateur termine
+  les sessions. Un « attach » après rechargement nécessiterait un stockage de
+  sessions et de buffers côté serveur, non implémenté ;
+- chaque onglet ouvert consomme une session SSH sur l'agent relais ; fermer les
+  onglets inutilisés libère la ressource.
+
 ## Accessibilité réseau
 
 Le bastion n'établit **pas** un tunnel depuis le poste client vers l'hôte cible.
