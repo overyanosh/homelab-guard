@@ -529,6 +529,7 @@ export default function App() {
   const [pveError, setPveError] = useState<string | null>(null);
   const [sshHosts, setSshHosts] = useState<SshHost[]>([]);
   const [activeSsh, setActiveSsh] = useState<SshHost | null>(null);
+  const [sshSessions, setSshSessions] = useState<SshHost[]>([]);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiYaml, setAiYaml] = useState('');
   const [aiConfig, setAiConfig] = useState<AiConfigResponse | null>(null);
@@ -1323,6 +1324,19 @@ export default function App() {
   const loadSshHosts = async () => {
     const res = await fetch('/api/ssh/hosts');
     if (res.ok) setSshHosts((await res.json()) ?? []);
+  };
+
+  const openSshSession = (host: SshHost) => {
+    setSshSessions((current) =>
+      current.some((session) => session.id === host.id) ? current : [...current, host]
+    );
+    setActiveSsh(host);
+  };
+
+  const closeSshSession = (id: number) => {
+    const remaining = sshSessions.filter((session) => session.id !== id);
+    setSshSessions(remaining);
+    setActiveSsh((current) => (current?.id === id ? remaining[remaining.length - 1] ?? null : current));
   };
 
   const chooseAiEndpoint = (id: string, configOverride?: AiConfigResponse | null) => {
@@ -3033,7 +3047,7 @@ export default function App() {
                         onChange={(e) => {
                           const id = Number(e.target.value);
                           const host = sshHosts.find((h) => h.id === id);
-                          if (host) setActiveSsh(host);
+                          if (host) openSshSession(host);
                         }}
                         title={
                           canSshConnect
@@ -3061,12 +3075,51 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                {activeSsh ? (
-                  <SshTerminal
-                    hostId={activeSsh.id}
-                    hostLabel={`${activeSsh.username}@${activeSsh.host}`}
-                    onDisconnect={() => setActiveSsh(null)}
-                  />
+                {sshSessions.length > 0 ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {sshSessions.map((session) => {
+                        const isActive = activeSsh?.id === session.id;
+                        return (
+                          <div
+                            key={session.id}
+                            className={`inline-flex items-center rounded-lg border text-xs transition-colors ${
+                              isActive
+                                ? 'border-orange-500 bg-orange-500/10 text-orange-200'
+                                : 'border-line bg-control text-ink-soft'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setActiveSsh(session)}
+                              title={`${session.username}@${session.host}`}
+                              className="px-2.5 py-1.5 font-medium hover:text-orange-300"
+                            >
+                              {session.name}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => closeSshSession(session.id)}
+                              title={t('Fermer la session', 'Close session')}
+                              className="rounded-r-lg border-l border-line/60 px-1.5 py-1.5 text-muted hover:bg-red-500/10 hover:text-red-300"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {sshSessions.map((session) => (
+                      <div key={session.id} className={activeSsh?.id === session.id ? '' : 'hidden'}>
+                        <SshTerminal
+                          hostId={session.id}
+                          hostLabel={`${session.username}@${session.host}`}
+                          active={activeSsh?.id === session.id}
+                          onDisconnect={() => closeSshSession(session.id)}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-line p-12 text-center text-faint text-sm">
                     {t(

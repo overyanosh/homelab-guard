@@ -69,13 +69,21 @@ explicite.
 
 ## Interface
 
-- Les hôtes disponibles sont regroupés dans un **menu déroulant** ; la
-  connexion démarre dès qu'un système est sélectionné.
+- Les hôtes disponibles sont regroupés dans un **menu déroulant** ; sélectionner
+  un système ouvre (ou réactive) son **onglet** de terminal.
+- Plusieurs systèmes peuvent rester ouverts en même temps : changer d’onglet
+  **ne ferme pas** la session SSH, la commande en cours continue et l’historique
+  xterm est conservé.
+- Sélectionner un hôte déjà ouvert réactive son onglet au lieu de créer une
+  seconde session.
+- La croix d’un onglet ferme uniquement cette session ; le bouton
+  **Déconnecter** sous le terminal fait la même chose pour l’onglet actif.
+- Quitter l’onglet **Bastion SSH** de Guard ou fermer le navigateur termine les
+  sessions : la persistance est portée par le WebSocket navigateur, pas par un
+  démon côté serveur.
 - Le menu n'affiche que le **nom du système** (par exemple `node-b`), pas
   `utilisateur@hôte`.
 - La liste des hôtes indique l'**agent relais** utilisé.
-- Un bouton **Déconnecter** est placé sous la fenêtre de terminal, à droite :
-  il ferme la session SSH courante et revient à la sélection de l'hôte.
 - La création d'un hôte SSH, la connexion et la sélection du relais sont
   **réservées aux administrateurs OIDC**.
 

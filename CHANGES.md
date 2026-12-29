@@ -2,6 +2,21 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.15 (2026-12-29) — Sessions SSH persistantes dans le bastion
+
+- Le bastion SSH ouvre désormais **un onglet par système**. Changer d’onglet ne
+  démonte plus le terminal : la connexion WebSocket, la session SSH côté agent,
+  la commande en cours et l’historique xterm restent actifs.
+- Sélectionner un hôte déjà ouvert réactive son onglet au lieu d’ouvrir une
+  seconde session. La croix d’un onglet ou le bouton **Déconnecter** ferme
+  uniquement cette session.
+- Les terminaux masqués ne redimensionnent plus le PTY à 0 ; ils se réajustent
+  et reprennent le focus au retour sur l’onglet.
+- Quitter l’onglet **Bastion SSH** de Guard ou fermer le navigateur termine
+  toujours les sessions : la persistance est côté navigateur, pas un démon.
+- Aucun changement de protocole ni d’agent : l’agent gardait déjà la session
+  tant que le WebSocket navigateur restait ouvert. Serveur/UI uniquement.
+
 ## Version 0.13.14 (2026-12-29) — Dépendances non bloquantes
 
 - `guard.depends_on` accepte le suffixe **`?`** pour marquer une dépendance

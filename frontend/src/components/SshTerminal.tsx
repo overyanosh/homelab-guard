@@ -11,13 +11,23 @@ interface SshTerminalProps {
   hostLabel: string;
   /** CSS height of the terminal frame (defaults to fill the viewport). */
   height?: string;
+  /** False keeps the component mounted (and the SSH session alive) while hidden. */
+  active?: boolean;
   onDisconnect?: () => void;
 }
 
-export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)', onDisconnect }: SshTerminalProps) {
+export function SshTerminal({
+  hostId,
+  hostLabel,
+  height = 'calc(100vh - 210px)',
+  active = true,
+  onDisconnect,
+}: SshTerminalProps) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const refitRef = useRef<() => void>(() => {});
 
   const disconnect = () => {
     wsRef.current?.close();
@@ -57,6 +67,10 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)',
     };
 
     const refit = () => {
+      const element = containerRef.current;
+      // A hidden tab (display:none) has no measurable size. Never resize the
+      // remote PTY to 0 while the session keeps running in the background.
+      if (!element || element.clientWidth < 20 || element.clientHeight < 20) return;
       try {
         fitAddon.fit();
         sendResize();
@@ -64,6 +78,8 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)',
         /* container not measurable yet */
       }
     };
+    termRef.current = term;
+    refitRef.current = refit;
 
     // xterm emits onResize whenever fit() changes the geometry.
     term.onResize(() => sendResize());
@@ -115,9 +131,22 @@ export function SshTerminal({ hostId, hostLabel, height = 'calc(100vh - 210px)',
       ws.onclose = null;
       ws.close();
       wsRef.current = null;
+      termRef.current = null;
+      refitRef.current = () => {};
       term.dispose();
     };
   }, [hostId, hostLabel]);
+
+  // Hidden terminals stay mounted so the SSH session and its scrollback keep
+  // running. Refit and focus when the tab becomes visible again.
+  useEffect(() => {
+    if (!active) return;
+    const frame = window.requestAnimationFrame(() => {
+      refitRef.current();
+      termRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [active]);
 
   return (
     <div className="flex flex-col gap-2" style={{ height, minHeight: '320px' }}>
