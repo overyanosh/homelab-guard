@@ -236,12 +236,12 @@ func main() {
 		// #nosec G706 -- name is sanitized before logging
 		log.Printf("✅ Local agent ready (ID: %d, Name: %s)", localAgentNode.ID, sanitizeLogValue(localAgentNode.Name))
 	}
-	startDockerEventWatcher(context.Background(), dockerCli, dbStore, localNodeName)
-	startAgentEventIngest(hub, dbStore, localAgentNode.ID)
 	runEventRetention(context.Background(), dbStore)
 	startRollbackCleanup(context.Background(), dockerCli, hub, dbStore, rollbackCfg)
 	registerStackRoutes(mux, dockerCli, dbStore, updateEngine, authProvider, criticalCfg, jobs, localNodeName)
-	registerCatalogRoutes(mux, dockerCli, hub, dbStore, criticalCfg, localNodeName)
+	catalogCollector := registerCatalogRoutes(mux, dockerCli, hub, dbStore, criticalCfg, localNodeName)
+	startDockerEventWatcher(context.Background(), dockerCli, dbStore, localNodeName, catalogCollector.Invalidate)
+	startAgentEventIngest(hub, dbStore, localAgentNode.ID, catalogCollector.Invalidate)
 	registerAIConsoleRoutes(mux, newAIConsole(dbStore, dockerCli, hub, updateEngine, jobs, criticalCfg, localNodeName), authProvider)
 
 	// --- Remote Agent Hub ---

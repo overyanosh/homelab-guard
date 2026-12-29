@@ -49,6 +49,7 @@ const ghostBtn =
   'inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-control hover:bg-control-hover text-sm transition-colors disabled:opacity-50';
 
 const GRID = 20;
+const CATALOG_REFRESH_MS = 10_000;
 
 const ORIGIN_LABELS: Record<string, { fr: string; en: string }> = {
   manual: { fr: 'Manuel', en: 'Manual' },
@@ -835,6 +836,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const loadingRef = useRef(false);
 
   const selectService = (id: string, additive: boolean) => {
     if (!additive) {
@@ -865,6 +867,8 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   };
 
   const load = async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     setError('');
     try {
@@ -874,16 +878,24 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   };
 
   useEffect(() => {
     void load();
-    const id = window.setInterval(() => {
+    const refresh = () => {
       if (document.visibilityState === 'visible') void load();
-    }, 60000);
-    return () => window.clearInterval(id);
+    };
+    const id = window.setInterval(refresh, CATALOG_REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

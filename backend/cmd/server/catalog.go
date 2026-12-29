@@ -999,7 +999,7 @@ func serviceEnvHosts(containers []catalogContainer, service CatalogService) []st
 	return nil
 }
 
-func registerCatalogRoutes(mux *http.ServeMux, docker *client.Client, hub *agenthub.Hub, db *store.Store, critical *criticalSettings, localNode string) {
+func registerCatalogRoutes(mux *http.ServeMux, docker *client.Client, hub *agenthub.Hub, db *store.Store, critical *criticalSettings, localNode string) *catalogCollector {
 	collector := newCatalogCollector(docker, hub, db, critical, localNode)
 	mux.HandleFunc("GET /api/catalog", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
@@ -1052,4 +1052,5 @@ func registerCatalogRoutes(mux *http.ServeMux, docker *client.Client, hub *agent
 		collector.Invalidate()
 		w.WriteHeader(http.StatusNoContent)
 	})
+	return collector
 }

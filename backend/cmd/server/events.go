@@ -119,7 +119,7 @@ func dockerEventToStore(msg events.Message, node string) (store.Event, bool) {
 // startDockerEventWatcher follows the local engine event stream and appends
 // lifecycle changes to the journal. It reconnects with a short backoff when the
 // daemon restarts or the stream is interrupted.
-func startDockerEventWatcher(ctx context.Context, cli *client.Client, db *store.Store, node string) {
+func startDockerEventWatcher(ctx context.Context, cli *client.Client, db *store.Store, node string, onChange func()) {
 	if cli == nil || db == nil {
 		return
 	}
@@ -147,6 +147,9 @@ func startDockerEventWatcher(ctx context.Context, cli *client.Client, db *store.
 					if !keep {
 						continue
 					}
+					if onChange != nil {
+						onChange()
+					}
 					writeCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 					if err := db.AddEvent(writeCtx, event); err != nil {
 						log.Printf("events: store docker event: %v", err)
@@ -172,7 +175,7 @@ type agentEventFrame struct {
 // startAgentEventIngest turns unsolicited agent event frames into journal rows.
 // The local node is skipped: its Docker engine is already covered by the local
 // watcher, and the NAS agent shares that engine.
-func startAgentEventIngest(hub *agenthub.Hub, db *store.Store, localNodeID int64) {
+func startAgentEventIngest(hub *agenthub.Hub, db *store.Store, localNodeID int64, onChange func()) {
 	if hub == nil || db == nil {
 		return
 	}
@@ -196,6 +199,9 @@ func startAgentEventIngest(hub *agenthub.Hub, db *store.Store, localNodeID int64
 			event, keep := dockerEventToStore(msg, frame.node)
 			if !keep {
 				continue
+			}
+			if onChange != nil {
+				onChange()
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			if err := db.AddEvent(ctx, event); err != nil {

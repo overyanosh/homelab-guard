@@ -24,6 +24,11 @@
   disponibilité dans le panneau du service.
 - Tests : cascade de dépendance, chaîne proxy/tunnel, dépendance interne vs
   exposition, conteneur unhealthy/en démarrage, cycles.
+- Rafraîchissement quasi temps réel : le catalogue est rechargé toutes les
+  **10 s** lorsque l’onglet est visible (et immédiatement au retour de focus ou
+  de visibilité). Le cache serveur de 10 s est **invalidé dès qu’un conteneur
+  change**, via les événements Docker locaux et ceux des agents. La latence
+  typique passe d’environ 60 s à 10 s maximum.
 - Aucun changement de protocole ni d’agent ; serveur/UI uniquement.
 
 ## Version 0.13.12 (2026-12-29) — Liens qui suivent les cartouches et lasso

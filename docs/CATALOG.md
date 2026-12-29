@@ -10,7 +10,8 @@ Décisions et compromis : [`ADR-007`](adr/ADR-007-service-catalog.md) et
 GET /api/catalog
 ```
 
-Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s) :
+Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s,
+invalidé dès qu’un conteneur change via les événements Docker locaux et agents) :
 
 ```json
 {
@@ -146,7 +147,8 @@ Onglet **Catalogue** :
   sélection au lasso en glissant le fond (Ctrl/Cmd/Maj pour ajouter), clic
   milieu pour déplacer la vue ; grille avec aimant pour aligner les cartouches ;
   pastille de disponibilité sur chaque cartouche (vert, orange, rouge, gris),
-  légende et infobulle explicative ;
+  légende et infobulle explicative ; rafraîchissement toutes les 10 s quand
+  l’onglet est visible, et au retour de focus/visibilité ;
   les conteneurs arrêtés (`exited`/`dead`/`created`) sont masqués par défaut ;
 - compteurs et avertissements ;
 - tableau des services avec pastille de disponibilité, nombre de dépendances
