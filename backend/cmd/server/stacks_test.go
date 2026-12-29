@@ -8,7 +8,7 @@ func TestStackNameOfLabels(t *testing.T) {
 		want   string
 	}{
 		{map[string]string{"guard.stack": "adguard", "com.docker.compose.project": "other"}, "adguard"},
-		{map[string]string{"com.docker.compose.project": "beszel"}, "beszel"},
+		{map[string]string{"com.docker.compose.project": "media"}, "media"},
 		{map[string]string{}, ""},
 	}
 	for _, tc := range cases {

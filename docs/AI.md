@@ -167,8 +167,8 @@ interactif (pas de `sudo` avec mot de passe, pas de `vi`/`htop`).
 
 Demande :
 
-> Utilise `ssh_exec` sur Dockerbay pour exécuter
-> `docker inspect beszel --format '{{json .State.Health}}'`.
+> Utilise `ssh_exec` sur node-b pour exécuter
+> `docker inspect web --format '{{json .State.Health}}'`.
 
 Déroulement :
 

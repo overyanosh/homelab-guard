@@ -19,7 +19,7 @@ détail technique et que ce fichier contient le résumé utilisateur.
 
 | Version | Date | Résumé utilisateur | Action |
 |---|---|---|---|
-| **0.13.20** (déployée) | 2026-12-29 | `ssh_exec` ignore le marqueur de fin échoé dans la ligne de commande et attend le vrai marqueur avec code de sortie numérique. Corrige définitivement `invalid SSH output` sur Dockerbay. | Déployé sur le serveur de référence ; agents `0.13.11` inchangés. Recharger l’interface (`Ctrl+F5`). |
+| **0.13.20** (déployée) | 2026-12-29 | `ssh_exec` ignore le marqueur de fin échoé dans la ligne de commande et attend le vrai marqueur avec code de sortie numérique. Corrige définitivement `invalid SSH output` sur un hôte de test. | Déployé sur le serveur de référence ; agents `0.13.11` inchangés. Recharger l’interface (`Ctrl+F5`). |
 | **0.13.19** (déployée) | 2026-12-29 | `ssh_exec` vérifie que le shell a bien reçu et exécuté un ping avant d’envoyer la commande, avec plusieurs tentatives. | Déployé sur le serveur de référence ; agents `0.13.11` inchangés. |
 | **0.13.18** (déployée) | 2026-12-29 | Corrige l’exécution `ssh_exec` de la console IA : la commande est envoyée sur une ligne et la session est synchronisée après `ssh_ready`, ce qui évite `invalid SSH output`. | Déployé sur le serveur de référence ; agents `0.13.11` inchangés. |
 | **0.13.17** (déployée) | 2026-12-29 | L’agent IA peut exécuter une commande sur les hôtes du bastion SSH après approbation, au lieu de vous demander de changer de fenêtre pour la lancer vous-même. L’historique de la conversation est conservé quand vous changez d’onglet/fenêtre ou rechargez la page. | Déployé sur le serveur de référence ; agents `0.13.11` inchangés. Recharger l’interface (`Ctrl+F5`). |
