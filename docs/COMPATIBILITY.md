@@ -11,7 +11,7 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** serveur `0.13.14`, agents `0.13.11` (tous les nœuds)
+**Version de Guard déployée :** serveur `0.13.15`, agents `0.13.11` (tous les nœuds)
 **Version en préparation (main) :** `0.13.15`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-29`
@@ -20,8 +20,8 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.13.15` | **Préparé (main)** | Onglets SSH persistants : changer de système ne ferme plus la session ni l’historique. Serveur/UI uniquement, agents `0.13.11`. |
-| **Homelab Guard** | `0.13.14` | **Déployé (serveur)** | Dépendances non bloquantes, glyphes Nerd Font dans le terminal. Serveur/UI uniquement, agents `0.13.11`. |
+| **Homelab Guard** | `0.13.15` | **Déployé (serveur)** | Onglets SSH persistants : changer de système ne ferme plus la session ni l’historique. Serveur/UI uniquement, agents `0.13.11`. |
+| **Homelab Guard** | `0.13.14` | **Déployé (serveur, historique)** | Dépendances non bloquantes, glyphes Nerd Font dans le terminal. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.13` | **Déployé (serveur, historique)** | Disponibilité dérivée des dépendances, rafraîchissement 10 s et invalidation sur événements. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.12` | **Déployé (serveur, historique)** | Liens raccordés au côté le plus proche, lasso direct, grille et aimant. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.11` | **Déployé (serveur + agents, historique)** | Agents alignés sur l’extraction `env` de la 0.13.10 ; serveur réembarquant les binaires amd64/arm64. Protocole `1.0` inchangé. |
