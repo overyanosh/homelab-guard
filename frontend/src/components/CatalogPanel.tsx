@@ -30,6 +30,7 @@ interface CatalogDependency {
   origin: string;
   confidence: string;
   note?: string;
+  bidirectional?: boolean;
 }
 
 interface CatalogResponse {
@@ -106,6 +107,9 @@ function topologicalOrder(ids: string[], dependencies: CatalogDependency[]) {
     if (dependency.source === dependency.target) continue;
     if (!dependenciesOf.has(dependency.source) || !dependenciesOf.has(dependency.target)) continue;
     dependenciesOf.get(dependency.source)?.add(dependency.target);
+    // A reciprocal edge is still a restart deadlock: both services stay in the
+    // cycle instead of pretending one starts before the other.
+    if (dependency.bidirectional) dependenciesOf.get(dependency.target)?.add(dependency.source);
   }
   const order: string[] = [];
   const done = new Set<string>();
@@ -549,9 +553,10 @@ function GraphView({
                   stroke={edge.origin === 'manual' ? '#f97316' : '#78716c'}
                   strokeWidth={edge.origin === 'manual' ? 1.8 : 1.2}
                   strokeDasharray={edge.origin === 'env' ? '4 3' : undefined}
+                  markerStart={edge.bidirectional ? 'url(#catalog-arrow)' : undefined}
                   markerEnd="url(#catalog-arrow)"
                 >
-                  <title>{`${shortName(edge.source)} → ${shortName(edge.target)} (${edge.origin})`}</title>
+                  <title>{`${shortName(edge.source)} ${edge.bidirectional ? '↔' : '→'} ${shortName(edge.target)} (${edge.origin})`}</title>
                 </path>
               );
             })}
@@ -687,6 +692,10 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
     for (const dependency of dependencies) {
       if (!map.has(dependency.target)) map.set(dependency.target, []);
       map.get(dependency.target)?.push(dependency.source);
+      if (dependency.bidirectional) {
+        if (!map.has(dependency.source)) map.set(dependency.source, []);
+        map.get(dependency.source)?.push(dependency.target);
+      }
     }
     return map;
   }, [dependencies]);
@@ -696,6 +705,10 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
     for (const dependency of dependencies) {
       if (!map.has(dependency.source)) map.set(dependency.source, []);
       map.get(dependency.source)?.push(dependency.target);
+      if (dependency.bidirectional) {
+        if (!map.has(dependency.target)) map.set(dependency.target, []);
+        map.get(dependency.target)?.push(dependency.source);
+      }
     }
     return map;
   }, [dependencies]);
@@ -705,7 +718,12 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
 
   const selectedServices = services.filter((service) => selectedIds.includes(service.id));
   const current = selected ? services.find((service) => service.id === selected) : undefined;
-  const currentDependencies = current ? dependencies.filter((dependency) => dependency.source === current.id) : [];
+  const currentDependencies = current
+    ? dependencies.filter(
+        (dependency) =>
+          dependency.source === current.id || (dependency.bidirectional && dependency.target === current.id)
+      )
+    : [];
   const impacted = current ? reachable(current.id, reverseEdges) : [];
   const transitiveDependencies = current ? reachable(current.id, forwardEdges) : [];
 
@@ -870,7 +888,10 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                 </thead>
                 <tbody>
                   {filtered.map((service) => {
-                    const direct = dependencies.filter((dependency) => dependency.source === service.id).length;
+                    const direct = dependencies.filter(
+                      (dependency) =>
+                        dependency.source === service.id || (dependency.bidirectional && dependency.target === service.id)
+                    ).length;
                     const impact = reachable(service.id, reverseEdges).length;
                     return (
                       <tr
@@ -976,7 +997,16 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                   {visibleDependencies.map((dependency) => (
                     <tr key={`${dependency.source}-${dependency.target}-${dependency.origin}`} className="border-t border-line/60">
                       <td className="px-4 py-2.5">{shortName(dependency.source)}</td>
-                      <td className="px-4 py-2.5 text-muted">{shortName(dependency.target)}</td>
+                      <td className="px-4 py-2.5 text-muted">
+                        <span className="inline-flex items-center gap-1">
+                          {shortName(dependency.target)}
+                          {dependency.bidirectional && (
+                            <span className="text-cyan-300" title={t('Dépendance réciproque', 'Reciprocal dependency')}>
+                              ↔
+                            </span>
+                          )}
+                        </span>
+                      </td>
                       <td className="px-4 py-2.5">
                         <span className={`px-2 py-0.5 rounded-md text-[11px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
                           {(ORIGIN_LABELS[dependency.origin] && t(ORIGIN_LABELS[dependency.origin].fr, ORIGIN_LABELS[dependency.origin].en)) || dependency.origin}
@@ -1076,14 +1106,20 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                     {t('Dépend de', 'Depends on')} ({currentDependencies.length})
                   </div>
                   <ul className="space-y-1">
-                    {currentDependencies.map((dependency) => (
-                      <li key={dependency.target} className="flex items-center justify-between gap-2">
-                        <span className="truncate">{shortName(dependency.target)}</span>
-                        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
-                          {dependency.origin}
-                        </span>
-                      </li>
-                    ))}
+                    {currentDependencies.map((dependency) => {
+                      const other = dependency.source === current.id ? dependency.target : dependency.source;
+                      return (
+                        <li key={other} className="flex items-center justify-between gap-2">
+                          <span className="truncate">
+                            {shortName(other)}
+                            {dependency.bidirectional && <span className="ml-1 text-cyan-300">↔</span>}
+                          </span>
+                          <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] ${ORIGIN_STYLES[dependency.origin] ?? 'bg-control'}`}>
+                            {dependency.origin}
+                          </span>
+                        </li>
+                      );
+                    })}
                     {currentDependencies.length === 0 && <li className="text-faint text-xs">{t('Aucune directe', 'None direct')}</li>}
                   </ul>
                   {transitiveDependencies.length > currentDependencies.length && (

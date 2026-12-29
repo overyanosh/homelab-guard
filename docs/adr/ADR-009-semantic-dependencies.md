@@ -37,16 +37,27 @@ Règles :
 
 1. les **réseaux Docker ne créent jamais** de dépendance ;
 2. l’appartenance à une stack est un regroupement, pas une arête ;
-3. les indices d’environnement sont résolus **sur le même nœud** uniquement ;
-4. une déclaration manuelle ou un label prime sur une inférence ;
-5. la priorité est `manual > label > compose > ingress > ingress-path > env` ;
-6. les dépendances manuelles sont stockées (`service_dependencies`) et
+3. les indices d’environnement sont résolus **d’abord dans la stack du service
+   source**, puis **sur le même nœud** ; un nom de service Compose n’est jamais
+   rapproché d’une autre stack ;
+4. seules les variables qui désignent une adresse sont retenues (`*_HOST`,
+   `*_URL`, `*_SERVER`, `*_ENDPOINT`, schéma `://`). Les valeurs de réglage
+   (`DB_ENGINE`, `POSTGRES_DB`, `POSTGRES_USER`, `*_PASSWORD`, `*_PORT`) sont
+   ignorées : ce sont des noms de base, des utilisateurs ou des pilotes, pas des
+   hôtes ;
+5. une déclaration manuelle ou un label prime sur une inférence ;
+6. la priorité est `manual > label > compose > ingress > ingress-path > env` ;
+7. une paire réciproque `A → B` / `B → A` est fusionnée en **une arête
+   canonique** `bidirectional: true` (source = identifiant le plus petit,
+   origine la plus forte). Le graphe affiche une double pointe ; l’ordre de
+   redémarrage continue de signaler un cycle réel ;
+8. les dépendances manuelles sont stockées (`service_dependencies`) et
    modifiables via l’API/UI ; les inférences sont recalculées à chaque snapshot ;
-7. le proxy (NPM, Traefik, Caddy, HAProxy, Envoy) et le tunnel (cloudflared)
+9. le proxy (NPM, Traefik, Caddy, HAProxy, Envoy) et le tunnel (cloudflared)
    sont détectés **par image/nom**, sans label : les services publiés dépendent
    du proxy, le proxy dépend du tunnel.
-8. l’interface expose le graphe orienté, les dépendances directes/transitives,
-   les services impactés par une panne, l’ordre de redémarrage et les cycles.
+10. l’interface expose le graphe orienté, les dépendances directes/transitives,
+    les services impactés par une panne, l’ordre de redémarrage et les cycles.
 
 Les agents exposent deux champs supplémentaires dans `list_containers` :
 `service` (label Compose/Guard) et `env_hosts` (hôtes extraits, jamais les
@@ -78,7 +89,11 @@ valeurs d’environnement).
 - Une dépendance non déclarée et absente de l’environnement/Compose reste
   invisible ; l’opérateur doit ajouter un label ou une arête manuelle.
 - Les heuristiques d’environnement peuvent produire des faux positifs
-  (confiance moyenne, corrigeables).
+  (confiance moyenne, corrigeables). Depuis 0.13.10, les valeurs de réglage et
+  les services homonymes d’une autre stack sont écartés pour limiter ces bruits.
+- La fusion d’une paire réciproque ne conserve qu’une origine (la plus forte) :
+  l’autre direction reste consultable indirectement via le marqueur `↔` et les
+  tests, mais son origine détaillée n’est plus affichée séparément.
 - Les dépendances inter-nœuds ne sont pas inférées depuis l’environnement
   (résolution limitée au même nœud).
 - Les composes déployés hors Guard ne sont pas tous disponibles : seuls les

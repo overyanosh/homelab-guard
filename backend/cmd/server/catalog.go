@@ -46,12 +46,13 @@ type CatalogService struct {
 // CatalogDependency is a directed edge: Source depends on Target. Origin and
 // Confidence tell the operator (and the UI) why the edge exists.
 type CatalogDependency struct {
-	ID         int64  `json:"id,omitempty"`
-	Source     string `json:"source"`
-	Target     string `json:"target"`
-	Origin     string `json:"origin"` // manual | label | compose | env | ingress
-	Confidence string `json:"confidence"`
-	Note       string `json:"note,omitempty"`
+	ID            int64  `json:"id,omitempty"`
+	Source        string `json:"source"`
+	Target        string `json:"target"`
+	Origin        string `json:"origin"` // manual | label | compose | env | ingress
+	Confidence    string `json:"confidence"`
+	Note          string `json:"note,omitempty"`
+	Bidirectional bool   `json:"bidirectional,omitempty"`
 }
 
 type CatalogResponse struct {
@@ -486,7 +487,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		}
 	}
 
-	resolve := func(sourceID, raw string, allowGlobal bool) string {
+	resolve := func(sourceID, raw string, allowGlobal, allowNodeService bool) string {
 		token := strings.ToLower(strings.TrimSpace(raw))
 		if token == "" {
 			return ""
@@ -494,17 +495,43 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		if idx, ok := byID[raw]; ok && services[idx].ID != sourceID {
 			return services[idx].ID
 		}
-		source := services[byID[sourceID]]
+		sourceIdx, ok := byID[sourceID]
+		if !ok {
+			return ""
+		}
+		source := services[sourceIdx]
+		// Compose service names are only unique inside a stack: "postgres" or
+		// "db" exist in many projects on the same node. Resolve them against the
+		// source stack first so ai-front/postgres never captures CISO-assistant.
+		stackMatch := func(candidate string) string {
+			if source.Stack == "" {
+				return ""
+			}
+			if id := byStackService[source.Node+"\x00"+source.Stack][candidate]; id != "" && id != sourceID {
+				return id
+			}
+			return ""
+		}
+		if id := stackMatch(token); id != "" {
+			return id
+		}
 		if id := byNodeName[source.Node][token]; id != "" && id != sourceID {
 			return id
 		}
-		if id := byNodeService[source.Node][token]; id != "" && id != sourceID {
-			return id
+		if allowNodeService {
+			if id := byNodeService[source.Node][token]; id != "" && id != sourceID {
+				return id
+			}
 		}
 		// FQDN hint: try the first label (postgres.local -> postgres).
 		if first, _, ok := strings.Cut(token, "."); ok {
-			if id := byNodeService[source.Node][first]; id != "" && id != sourceID {
+			if id := stackMatch(first); id != "" {
 				return id
+			}
+			if allowNodeService {
+				if id := byNodeService[source.Node][first]; id != "" && id != sourceID {
+					return id
+				}
 			}
 			if id := byNodeName[source.Node][first]; id != "" && id != sourceID {
 				return id
@@ -542,7 +569,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 	// 1. Explicit labels: guard.depends_on=postgres,redis
 	for _, service := range services {
 		for _, token := range serviceDependsOn(containers, service) {
-			target := resolve(service.ID, token, true)
+			target := resolve(service.ID, token, true, true)
 			if target == "" {
 				warnings = append(warnings, fmt.Sprintf("%s: dépendance déclarée introuvable %q", service.ID, token))
 				continue
@@ -554,7 +581,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 	// 2. Environment endpoints (DATABASE_URL, REDIS_HOST, ...).
 	for _, service := range services {
 		for _, host := range serviceEnvHosts(containers, service) {
-			if target := resolve(service.ID, host, false); target != "" {
+			if target := resolve(service.ID, host, false, false); target != "" {
 				add(service.ID, target, "env", host, 0)
 			}
 		}
@@ -581,7 +608,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 				targetID = byStackService[rule.Node+"\x00"+rule.Stack][strings.ToLower(targetToken)]
 			}
 			if targetID == "" {
-				targetID = resolve(sourceID, targetToken, false)
+				targetID = resolve(sourceID, targetToken, false, true)
 			}
 			if targetID != "" {
 				add(sourceID, targetID, "compose", "", 0)
@@ -690,6 +717,7 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 			})
 		}
 	}
+	dependencies = collapseReciprocal(dependencies)
 
 	sort.Slice(services, func(i, j int) bool {
 		if services[i].Node != services[j].Node {
@@ -713,6 +741,50 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 		Dependencies: dependencies,
 		Warnings:     warnings,
 	}
+}
+
+// collapseReciprocal merges an A -> B / B -> A pair into a single canonical
+// edge flagged bidirectional. Reciprocal inferences (A references B while B
+// names A in its settings) otherwise draw two arrows and make both services
+// look like a restart cycle even when only one direction is real.
+func collapseReciprocal(dependencies []CatalogDependency) []CatalogDependency {
+	out := make([]CatalogDependency, 0, len(dependencies))
+	index := map[string]int{}
+	for _, dependency := range dependencies {
+		reverseKey := dependency.Target + "\x00" + dependency.Source
+		if idx, ok := index[reverseKey]; ok {
+			merged := mergeReciprocal(out[idx], dependency)
+			delete(index, reverseKey)
+			index[merged.Source+"\x00"+merged.Target] = idx
+			out[idx] = merged
+			continue
+		}
+		key := dependency.Source + "\x00" + dependency.Target
+		if _, ok := index[key]; ok {
+			continue
+		}
+		index[key] = len(out)
+		out = append(out, dependency)
+	}
+	return out
+}
+
+// mergeReciprocal keeps the strongest origin and canonicalises the direction
+// (lexicographic min -> max) so the rendered edge does not flip between
+// snapshots.
+func mergeReciprocal(a, b CatalogDependency) CatalogDependency {
+	keep, other := a, b
+	if originPriority(other.Origin) > originPriority(keep.Origin) {
+		keep, other = other, keep
+	}
+	if keep.Note == "" {
+		keep.Note = other.Note
+	}
+	if keep.Source > keep.Target {
+		keep.Source, keep.Target = keep.Target, keep.Source
+	}
+	keep.Bidirectional = true
+	return keep
 }
 
 // serviceDependsOn returns the guard.depends_on tokens captured during collect.

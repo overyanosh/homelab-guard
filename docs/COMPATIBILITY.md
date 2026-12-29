@@ -12,14 +12,15 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.9`, agents `0.13.4`
-**Version en préparation (main) :** `0.13.9`
+**Version en préparation (main) :** `0.13.10`
 **Version publiée sur Test/latest :** `0.9.70`
-**Dernière mise à jour :** `2026-12-28`
+**Dernière mise à jour :** `2026-12-29`
 
 ## Matrice
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.13.10` | **Préparé (main)** | Inférence `env` resserrée, résolution par stack, fusion des arêtes réciproques en double flèche. Serveur/UI uniquement, agents inchangés. |
 | **Homelab Guard** | `0.13.9` | **Déployé (serveur)** | Graphe sans conteneurs arrêtés par défaut, case pour les réafficher. |
 | **Homelab Guard** | `0.13.8` | **Déployé (serveur, historique)** | Zoom molette corrigé, pan clic milieu, sélection multiple et déplacement groupé. |
 | **Homelab Guard** | `0.13.7` | **Déployé (serveur, historique)** | Graphe de dépendances avec zoom, déplacement de la vue et ajustement automatique. Serveur/UI uniquement. |

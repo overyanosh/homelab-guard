@@ -17,11 +17,9 @@ import (
 
 var hostnameRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9._-]*[a-zA-Z0-9])?$`)
 
-var envKeyHints = []string{
+var hostKeyHints = []string{
 	"host", "url", "uri", "addr", "address", "endpoint", "server",
-	"database", "db_", "_db", "redis", "postgres", "mysql", "mongo",
-	"broker", "amqp", "smtp", "dns", "upstream", "gateway", "issuer",
-	"base_url", "api_url",
+	"upstream", "gateway",
 }
 
 var ignoredHosts = map[string]bool{
@@ -64,8 +62,10 @@ func ParseDependsOn(raw string) []string {
 }
 
 // EnvHosts extracts likely service hostnames from container environment
-// variables. It only keeps values that come from endpoint-style keys or contain
-// a URL scheme, so ordinary configuration strings are ignored.
+// variables. A value is kept when it carries a URL scheme, or when the variable
+// itself names an address (host, url, server, endpoint, gateway, ...). Bare
+// values of resource settings (POSTGRES_DB, DB_ENGINE, POSTGRES_USER, ...) are
+// names or drivers, not hosts, and are ignored to avoid phantom edges.
 func EnvHosts(env []string, selfNames []string) []string {
 	self := map[string]bool{}
 	for _, name := range selfNames {
@@ -96,7 +96,16 @@ func EnvHosts(env []string, selfNames []string) []string {
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		value = strings.TrimSpace(value)
-		if value == "" || !endpointKey(key) && !strings.Contains(value, "://") {
+		if value == "" || portKey(key) {
+			continue
+		}
+		// A bare token is only a hostname when the variable itself names an
+		// address (DB_HOST, REDIS_URL, SMTP_SERVER). Resource settings such as
+		// POSTGRES_DB=litellm or DB_ENGINE=postgres hold a database name or a
+		// driver, not a reachable host. Values carrying a scheme are always
+		// parsed, whatever the key.
+		hasScheme := strings.Contains(value, "://")
+		if !hasScheme && !hostKey(key) {
 			continue
 		}
 		for _, token := range splitEnvValue(value) {
@@ -107,13 +116,19 @@ func EnvHosts(env []string, selfNames []string) []string {
 	return out
 }
 
-func endpointKey(key string) bool {
-	for _, hint := range envKeyHints {
+func hostKey(key string) bool {
+	for _, hint := range hostKeyHints {
 		if strings.Contains(key, hint) {
 			return true
 		}
 	}
 	return false
+}
+
+// portKey drops variables such as DB_PORT=5432: a port is not a hostname and
+// "5432" would otherwise pass the hostname regexp.
+func portKey(key string) bool {
+	return key == "port" || strings.HasSuffix(key, "_port")
 }
 
 func splitEnvValue(value string) []string {

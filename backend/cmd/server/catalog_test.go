@@ -113,6 +113,48 @@ func TestCatalogDoesNotCrossNodesForEnvHints(t *testing.T) {
 	}
 }
 
+func TestCatalogEnvUsesOwnStackBeforeNodeService(t *testing.T) {
+	// Two stacks on the same node both run a compose service named "postgres".
+	// An env hint from litellm must resolve to ai-front's postgres, and the
+	// unrelated CISO backend must not fall back to it.
+	response := buildCatalog([]catalogContainer{
+		{Node: "NAS", Name: "ciso-assistant-backend", Service: "backend", Stack: "CISO-assistant", State: "running", EnvHosts: []string{"postgres", "backend"}},
+		{Node: "NAS", Name: "ciso-assistant-db", Service: "db", Stack: "CISO-assistant", State: "running"},
+		{Node: "NAS", Name: "litellm-postgres", Service: "postgres", Stack: "ai-front", State: "running"},
+		{Node: "NAS", Name: "litellm", Service: "litellm", Stack: "ai-front", State: "running", EnvHosts: []string{"postgres"}},
+	}, nil, nil, nil, nil)
+
+	if dependency := catalogDependency(t, response, "NAS/litellm", "NAS/litellm-postgres"); dependency.Origin != "env" {
+		t.Fatalf("stack-scoped env dependency = %+v", dependency)
+	}
+	for _, dependency := range response.Dependencies {
+		if dependency.Source == "NAS/ciso-assistant-backend" && dependency.Target == "NAS/litellm-postgres" {
+			t.Fatalf("env hint must not cross stacks: %+v", dependency)
+		}
+		if dependency.Source == "NAS/ciso-assistant-backend" && dependency.Target == "NAS/ciso-assistant-backend" {
+			t.Fatalf("self dependency: %+v", dependency)
+		}
+	}
+}
+
+func TestCatalogCollapsesReciprocalEdges(t *testing.T) {
+	response := buildCatalog([]catalogContainer{
+		{Node: "NAS", Name: "app", Service: "app", Stack: "one", EnvHosts: []string{"db"}},
+		{Node: "NAS", Name: "db", Service: "db", Stack: "one", EnvHosts: []string{"app"}},
+	}, nil, nil, nil, nil)
+
+	if len(response.Dependencies) != 1 {
+		t.Fatalf("reciprocal edges must collapse to one: %+v", response.Dependencies)
+	}
+	dependency := response.Dependencies[0]
+	if !dependency.Bidirectional {
+		t.Fatalf("collapsed edge must be bidirectional: %+v", dependency)
+	}
+	if dependency.Source != "NAS/app" || dependency.Target != "NAS/db" {
+		t.Fatalf("edge must be canonical (min -> max): %+v", dependency)
+	}
+}
+
 func TestCatalogManualOverridesEnv(t *testing.T) {
 	response := buildCatalog([]catalogContainer{
 		{Node: "NAS", Name: "app", EnvHosts: []string{"db"}},

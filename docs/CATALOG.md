@@ -38,7 +38,8 @@ Permission `read`. La réponse est calculée à la demande (cache mémoire 10 s)
   "dependencies": [
     { "source": "NAS/sonarr", "target": "NAS/postgres", "origin": "label", "confidence": "high" },
     { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "env", "confidence": "medium", "note": "redis" },
-    { "source": "NAS/sonarr", "target": "NAS/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" }
+    { "source": "NAS/sonarr", "target": "NAS/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" },
+    { "source": "NAS/grafana", "target": "NAS/prometheus", "origin": "compose", "confidence": "high", "bidirectional": true }
   ],
   "warnings": ["Dockerbay: node is offline"]
 }
@@ -78,8 +79,19 @@ Règles :
 - **aucun lien réseau** : un réseau partagé (surtout `proxy`) n’est pas une
   dépendance ;
 - une stack est un regroupement, pas une arête ;
-- les indices d’environnement sont résolus **sur le même nœud** ;
+- les indices d’environnement sont résolus **d’abord dans la stack du service
+  source**, puis sur le même nœud ; un nom de service Compose (`db`, `postgres`)
+  n’est jamais rapproché d’une autre stack ;
+- seules les variables qui désignent une adresse servent d’indice : `*_HOST`,
+  `*_URL`, `*_SERVER`, `*_ENDPOINT`, `*_ADDR` ou toute valeur avec un schéma
+  `://`. Les valeurs de réglage (`DB_ENGINE`, `POSTGRES_DB`, `POSTGRES_USER`,
+  `*_PASSWORD`, `*_PORT`) sont ignorées ;
 - priorité : `manual > label > compose > ingress > ingress-path > env` ;
+- une paire réciproque `A → B` et `B → A` est fusionnée en **une arête
+  canonique** (`bidirectional: true`, source = plus petit identifiant) : le
+  graphe affiche une double pointe et le tableau un marqueur `↔`. L’origine la
+  plus forte est conservée ; un cycle réel reste signalé dans l’ordre de
+  redémarrage ;
 - le proxy d’entrée (NPM, Traefik, Caddy, HAProxy, Envoy) et `cloudflared`
   sont détectés **par image/nom**, sans label ; les services publiés dépendent
   du proxy, le proxy dépend du tunnel ;

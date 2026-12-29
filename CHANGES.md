@@ -2,6 +2,26 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.10 (2026-12-29) — Graphe sans fausses dépendances
+
+- L’inférence `env` ne traite plus les **valeurs de réglage** comme des hôtes :
+  `DB_ENGINE=postgres`, `POSTGRES_DB=litellm`, `POSTGRES_USER`, `*_PASSWORD`
+  et `*_PORT` sont ignorés. Seules les variables qui désignent réellement une
+  adresse (`*_HOST`, `*_URL`, `*_SERVER`, `*_ENDPOINT`, schéma `://`) sont
+  retenues. Fin de la dépendance fantôme
+  `ciso-assistant-backend → litellm-postgres`.
+- Les noms de service Compose sont résolus **dans la stack du service source**
+  avant le reste du nœud : `postgres` ou `db` appartenant à un autre projet ne
+  capturent plus l’arête. Les indices `env` ne se rabattent plus sur un service
+  homonyme d’une autre stack.
+- Une paire d’arêtes réciproques `A → B` et `B → A` est fusionnée en **une seule
+  arête canonique** (`bidirectional: true`) rendue avec une double pointe dans
+  le graphe et un marqueur `↔` dans le tableau. L’origine la plus forte est
+  conservée ; l’ordre de redémarrage signale toujours un cycle réel.
+- Tests : valeurs d’environnement de production (CISO-assistant / ai-front),
+  résolution par stack et fusion réciproque.
+- Aucun changement de protocole agent, aucune migration ; serveur/UI uniquement.
+
 ## Version 0.13.9 (2026-12-29) — Graphe sans conteneurs arrêtés
 
 - Le graphe masque par défaut les conteneurs `exited`, `dead` et `created`
