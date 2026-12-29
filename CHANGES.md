@@ -2,6 +2,16 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.5 (2026-12-29) — Approbations IA et schémas d’outils
+
+- Correction du `tool_call_id` envoyé après approbation : il utilise désormais
+  l’identifiant du fournisseur (`call_…`) et non l’identifiant interne de
+  l’action. Corrige `No tool output found for function call …`.
+- `required` des schémas d’outils est toujours un tableau (`[]`), jamais `null` ;
+  certains fournisseurs (Azure via OpenRouter) rejetaient `guard_snapshot`.
+- Tests des schémas et de la conservation interne du `tool_call_id`.
+- Aucun changement d’agent ni d’API.
+
 ## Version 0.13.4 (2026-12-29) — Correctifs mises à jour et console IA
 
 - Sandbox : normalisation des options de bind (`rw,ro` → `ro`), qui faisait

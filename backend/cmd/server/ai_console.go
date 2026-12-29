@@ -57,11 +57,12 @@ func (m aiChatMessage) MarshalJSON() ([]byte, error) {
 }
 
 type aiPendingAction struct {
-	ID        string         `json:"id"`
-	Tool      string         `json:"tool"`
-	Summary   string         `json:"summary"`
-	Arguments map[string]any `json:"arguments"`
-	CreatedAt time.Time      `json:"-"`
+	ID         string         `json:"id"`
+	Tool       string         `json:"tool"`
+	Summary    string         `json:"summary"`
+	Arguments  map[string]any `json:"arguments"`
+	ToolCallID string         `json:"-"`
+	CreatedAt  time.Time      `json:"-"`
 }
 
 type aiConsole struct {
@@ -663,6 +664,9 @@ type aiConsoleTool struct {
 }
 
 func aiObject(properties map[string]any, required ...string) map[string]any {
+	if required == nil {
+		required = []string{}
+	}
 	return map[string]any{
 		"type": "object", "properties": properties, "required": required,
 		"additionalProperties": false,
@@ -1163,7 +1167,8 @@ func (c *aiConsole) runChat(ctx context.Context, endpoint aiEndpoint, apiKey str
 					summary = tool.Summary(args)
 				}
 				action := aiPendingAction{
-					ID: pendingID, Tool: tool.Name, Summary: summary, Arguments: args, CreatedAt: time.Now(),
+					ID: pendingID, Tool: tool.Name, Summary: summary, Arguments: args,
+					ToolCallID: call.ID, CreatedAt: time.Now(),
 				}
 				c.putPending(action)
 				pendingCreated = true
@@ -1247,7 +1252,11 @@ func registerAIConsoleRoutes(mux *http.ServeMux, console *aiConsole, provider *o
 					result = value
 				}
 			}
-			messages = append(messages, toolResultMessage(req.Approval.ActionID, action.Tool, result))
+			callID := action.ToolCallID
+			if callID == "" {
+				callID = req.Approval.ActionID
+			}
+			messages = append(messages, toolResultMessage(callID, action.Tool, result))
 		}
 		next, pending, err := console.runChat(ctx, endpoint, apiKey, messages)
 		if err != nil {

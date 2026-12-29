@@ -51,3 +51,27 @@ func TestAIWorkerErrorNeverReturnsHTML(t *testing.T) {
 		t.Fatalf("provider detail lost: %v", err)
 	}
 }
+
+func TestAIObjectRequiredIsAlwaysArray(t *testing.T) {
+	raw, err := json.Marshal(aiObject(map[string]any{}))
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(raw), `"required":[]`) {
+		t.Fatalf("required must be an empty array, not null: %s", raw)
+	}
+}
+
+func TestPendingActionKeepsToolCallIDInternally(t *testing.T) {
+	action := aiPendingAction{ID: "action-1", Tool: "upgrade_container", ToolCallID: "call-42"}
+	if action.ToolCallID != "call-42" {
+		t.Fatalf("tool call id lost: %+v", action)
+	}
+	raw, err := json.Marshal(action)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(raw), "call-42") {
+		t.Fatalf("tool call id must not leak to the client: %s", raw)
+	}
+}
