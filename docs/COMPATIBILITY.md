@@ -12,7 +12,7 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.7`, agents `0.13.4`
-**Version en préparation (main) :** `0.13.7`
+**Version en préparation (main) :** `0.13.8`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-28`
 
@@ -20,6 +20,7 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.13.8` | **Non déployé** | Zoom molette corrigé, pan clic milieu, sélection multiple et déplacement groupé. |
 | **Homelab Guard** | `0.13.7` | **Déployé (serveur)** | Graphe de dépendances avec zoom, déplacement de la vue et ajustement automatique. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.6` | **Déployé (serveur, historique)** | URL publique par défaut pour l’installation des agents, avertissement LAN, logs WS, publication GHCR de l’image agent. |
 | **Homelab Guard** | `0.13.5` | **Déployé (serveur, historique)** | Correctif approbations IA (`tool_call_id`) et schémas (`required: []`). Serveur/UI uniquement. |

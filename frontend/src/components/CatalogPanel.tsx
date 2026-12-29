@@ -129,13 +129,13 @@ function topologicalOrder(ids: string[], dependencies: CatalogDependency[]) {
 function GraphView({
   services,
   dependencies,
-  selected,
+  selectedIds,
   onSelect,
 }: {
   services: CatalogService[];
   dependencies: CatalogDependency[];
-  selected: string | null;
-  onSelect: (id: string) => void;
+  selectedIds: string[];
+  onSelect: (id: string, additive: boolean) => void;
 }) {
   const { t } = useI18n();
   const [full, setFull] = useState(false);
@@ -173,8 +173,7 @@ function GraphView({
     pointerId: number;
     startX: number;
     startY: number;
-    originX: number;
-    originY: number;
+    origins: { id: string; x: number; y: number }[];
     moved: boolean;
   } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -187,15 +186,19 @@ function GraphView({
     viewRef.current = { zoom, pan };
   }, [zoom, pan]);
 
+  const selectionSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
   const visible = useMemo(() => {
-    if (full || !selected) return services;
-    const keep = new Set<string>([selected]);
+    if (full || selectedIds.length === 0) return services;
+    const keep = new Set<string>(selectedIds);
     for (const dependency of dependencies) {
-      if (dependency.source === selected) keep.add(dependency.target);
-      if (dependency.target === selected) keep.add(dependency.source);
+      if (keep.has(dependency.source) || keep.has(dependency.target)) {
+        keep.add(dependency.source);
+        keep.add(dependency.target);
+      }
     }
     return services.filter((service) => keep.has(service.id));
-  }, [services, dependencies, selected, full]);
+  }, [services, dependencies, selectedIds, full]);
 
   const visibleIds = useMemo(() => new Set(visible.map((service) => service.id)), [visible]);
   const edges = useMemo(
@@ -334,20 +337,27 @@ function GraphView({
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
     return () => svg.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [visible.length]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => fitView());
     return () => window.cancelAnimationFrame(frame);
     // Fit only when the visible graph shape changes, not while dragging cards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible.length, full, selected]);
+  }, [visible.length, full, selectedIds.join('|')]);
 
   const startDrag = (event: ReactPointerEvent<SVGGElement>, id: string) => {
     if (event.button !== 0) return;
-    const position = positions.get(id);
     const svg = svgRef.current;
-    if (!position || !svg) return;
+    if (!svg) return;
+    const dragIds = selectionSet.has(id) ? Array.from(selectionSet) : [id];
+    const origins = dragIds
+      .map((dragId) => {
+        const position = positions.get(dragId);
+        return position ? { id: dragId, x: position.x, y: position.y } : null;
+      })
+      .filter((origin): origin is { id: string; x: number; y: number } => Boolean(origin));
+    if (origins.length === 0) return;
     event.preventDefault();
     svg.setPointerCapture(event.pointerId);
     const point = toGraphPoint(event);
@@ -356,14 +366,13 @@ function GraphView({
       pointerId: event.pointerId,
       startX: point.x,
       startY: point.y,
-      originX: position.x,
-      originY: position.y,
+      origins,
       moved: false,
     };
     setDraggingId(id);
   };
 
-  const startPan = (event: ReactPointerEvent<SVGRectElement>) => {
+  const startPan = (event: ReactPointerEvent<SVGElement>) => {
     if (event.button !== 0) return;
     const svg = svgRef.current;
     if (!svg) return;
@@ -395,10 +404,10 @@ function GraphView({
     const dy = point.y - drag.startY;
     if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
     setOverrides((current) => {
-      const next = {
-        ...current,
-        [drag.id]: { x: Math.max(8, drag.originX + dx), y: Math.max(8, drag.originY + dy) },
-      };
+      const next = { ...current };
+      for (const origin of drag.origins) {
+        next[origin.id] = { x: Math.max(8, origin.x + dx), y: Math.max(8, origin.y + dy) };
+      }
       overridesRef.current = next;
       return next;
     });
@@ -426,7 +435,7 @@ function GraphView({
       /* pointer already released */
     }
     if (!drag.moved) {
-      onSelect(drag.id);
+      onSelect(drag.id, event.ctrlKey || event.metaKey || event.shiftKey);
       return;
     }
     try {
@@ -473,7 +482,7 @@ function GraphView({
             </button>
           )}
           <button type="button" className={ghostBtn} onClick={() => setFull((value) => !value)}>
-            {full || !selected ? t('Voisinage', 'Neighborhood') : t('Vue complète', 'Full view')}
+            {full || selectedIds.length === 0 ? t('Voisinage', 'Neighborhood') : t('Vue complète', 'Full view')}
           </button>
         </div>
       </div>
@@ -487,7 +496,22 @@ function GraphView({
         {visible.length === 0 ? (
           <div className="p-8 text-center text-faint">{t('Aucun service à afficher.', 'No service to display.')}</div>
         ) : (
-          <svg ref={svgRef} width="100%" height="100%" className="select-none touch-none" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+          <svg
+            ref={svgRef}
+            width="100%"
+            height="100%"
+            className="select-none touch-none"
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onPointerDown={(event) => {
+              if (event.button === 1) {
+                event.preventDefault();
+                startPan(event);
+              }
+            }}
+            onAuxClick={(event) => event.preventDefault()}
+          >
             <defs>
               <marker id="catalog-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="#78716c" />
@@ -529,7 +553,7 @@ function GraphView({
             {visible.map((service) => {
               const position = positions.get(service.id);
               if (!position) return null;
-              const isSelected = service.id === selected;
+              const isSelected = selectionSet.has(service.id);
               return (
                 <g
                   key={service.id}
@@ -571,7 +595,22 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   const [query, setQuery] = useState('');
   const [node, setNode] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+
+  const selectService = (id: string, additive: boolean) => {
+    if (!additive) {
+      setSelectedIds([id]);
+      setSelected(id);
+      return;
+    }
+    setSelectedIds((current) => {
+      const exists = current.includes(id);
+      const next = exists ? current.filter((value) => value !== id) : [...current, id];
+      setSelected(next.includes(id) ? id : next[next.length - 1] ?? null);
+      return next;
+    });
+  };
 
   const load = async () => {
     setLoading(true);
@@ -639,6 +678,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
   const order = useMemo(() => topologicalOrder(services.map((service) => service.id), dependencies), [services, dependencies]);
   const orderIndex = useMemo(() => new Map(order.order.map((id, index) => [id, index])), [order.order]);
 
+  const selectedServices = services.filter((service) => selectedIds.includes(service.id));
   const current = selected ? services.find((service) => service.id === selected) : undefined;
   const currentDependencies = current ? dependencies.filter((dependency) => dependency.source === current.id) : [];
   const impacted = current ? reachable(current.id, reverseEdges) : [];
@@ -750,7 +790,7 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
         </div>
       )}
 
-      <GraphView services={filtered} dependencies={visibleDependencies} selected={selected} onSelect={setSelected} />
+      <GraphView services={filtered} dependencies={visibleDependencies} selectedIds={selectedIds} onSelect={selectService} />
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-4">
@@ -801,9 +841,14 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
                     return (
                       <tr
                         key={service.id}
-                        onClick={() => setSelected(service.id)}
+                        onClick={(event) =>
+                          selectService(
+                            service.id,
+                            event.ctrlKey || event.metaKey || event.shiftKey
+                          )
+                        }
                         className={`border-t border-line/60 cursor-pointer ${
-                          selected === service.id ? 'bg-orange-500/10' : 'hover:bg-control/30'
+                          selectedIds.includes(service.id) ? 'bg-orange-500/10' : 'hover:bg-control/30'
                         }`}
                       >
                         <td className="px-4 py-2.5">
@@ -945,6 +990,25 @@ export function CatalogPanel({ canManage = false }: { canManage?: boolean }) {
               </p>
             ) : (
               <div className="space-y-3 text-sm">
+                {selectedIds.length > 1 && (
+                  <div className="rounded-lg border border-line bg-app p-2">
+                    <div className="text-[11px] text-muted mb-1">
+                      {t(`${selectedIds.length} services sélectionnés`, `${selectedIds.length} services selected`)}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {selectedServices.map((service) => (
+                        <button
+                          key={service.id}
+                          type="button"
+                          onClick={() => selectService(service.id, false)}
+                          className="px-1.5 py-0.5 rounded bg-control text-[10px] text-ink-soft hover:text-orange-300"
+                        >
+                          {service.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <div className="font-semibold">{current.name}</div>
                   <div className="text-[11px] text-faint">

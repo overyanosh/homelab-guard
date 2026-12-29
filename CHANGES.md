@@ -2,6 +2,17 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.8 (2026-12-29) — Molette, pan milieu et sélection multiple
+
+- Correction du zoom molette : le listener est rattaché après le chargement du
+  graphe (il ne l’était pas quand le SVG n’existait pas encore).
+- Déplacement de la vue au **clic milieu** maintenu, en plus du glisser du fond.
+- Sélection multiple des cartouches : Ctrl/Cmd/Shift+clic (graphe ou tableau),
+  surbrillance de toutes les cartouches, puces de sélection dans le détail.
+- Déplacement groupé : glisser une cartouche sélectionnée déplace toutes les
+  cartouches sélectionnées.
+- Aucune nouvelle dépendance ; version serveur/UI 0.13.8.
+
 ## Version 0.13.7 (2026-12-29) — Zoom et déplacement du graphe
 
 - Graphe de dépendances dans une vue de 560 px avec zoom (molette et boutons),
