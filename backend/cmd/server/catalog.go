@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -161,29 +162,34 @@ type catalogCollector struct {
 	critical  *criticalSettings
 	localNode string
 
-	mu       sync.Mutex
-	builtAt  time.Time
-	snapshot CatalogResponse
+	mu              sync.Mutex
+	builtAt         time.Time
+	generation      atomic.Uint64
+	builtGeneration uint64
+	snapshot        CatalogResponse
 }
 
 func newCatalogCollector(docker *client.Client, hub *agenthub.Hub, db *store.Store, critical *criticalSettings, localNode string) *catalogCollector {
 	return &catalogCollector{docker: docker, hub: hub, db: db, critical: critical, localNode: localNode}
 }
 
+// Invalidate marks the snapshot stale without taking the collector lock: this
+// is called from the Docker/agent event loops and must never wait for a slow
+// collection to finish.
 func (c *catalogCollector) Invalidate() {
-	c.mu.Lock()
-	c.builtAt = time.Time{}
-	c.mu.Unlock()
+	c.generation.Add(1)
 }
 
 func (c *catalogCollector) Snapshot(ctx context.Context) CatalogResponse {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.builtAt.IsZero() && time.Since(c.builtAt) < catalogDefaultTTL {
+	generation := c.generation.Load()
+	if !c.builtAt.IsZero() && c.builtGeneration == generation && time.Since(c.builtAt) < catalogDefaultTTL {
 		return c.snapshot
 	}
 	c.snapshot = c.collect(ctx)
 	c.builtAt = time.Now()
+	c.builtGeneration = generation
 	return c.snapshot
 }
 
