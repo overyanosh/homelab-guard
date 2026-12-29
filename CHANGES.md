@@ -2,6 +2,18 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.11 (2026-12-29) — Agents alignés sur l’extraction d’environnement
+
+- L’agent 0.13.11 embarque le correctif d’inférence `env` de la 0.13.10 : les
+  valeurs de réglage (`DB_ENGINE`, `POSTGRES_DB`, `*_USER`, `*_PASSWORD`,
+  `*_PORT`) ne sont plus envoyées comme hôtes dans `env_hosts`. Les nœuds
+  distants produisent donc les mêmes dépendances que le nœud local.
+- Le serveur 0.13.11 réembarque les binaires d’agent amd64/arm64 alignés et
+  l’installeur natif `--upgrade` sert cette version.
+- Aucun changement de protocole (`1.0`), de schéma de base ni d’interface.
+- Mise à jour des agents recommandée pour bénéficier de la précision du
+  catalogue sur les nœuds distants.
+
 ## Version 0.13.10 (2026-12-29) — Graphe sans fausses dépendances
 
 - L’inférence `env` ne traite plus les **valeurs de réglage** comme des hôtes :
