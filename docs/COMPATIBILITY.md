@@ -11,7 +11,7 @@ Cette matrice distingue trois états :
 Une compatibilité **supportée** n'est pas une validation. Une version **testée**
 n'est pas une garantie pour toutes les configurations.
 
-**Version de Guard déployée :** serveur `0.13.17`, agents `0.13.11` (tous les nœuds)
+**Version de Guard déployée :** serveur `0.13.18`, agents `0.13.11` (tous les nœuds)
 **Version en préparation (main) :** `0.13.18`
 **Version publiée sur Test/latest :** `0.9.70`
 **Dernière mise à jour :** `2026-12-29`
@@ -20,8 +20,8 @@ n'est pas une garantie pour toutes les configurations.
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
-| **Homelab Guard** | `0.13.18` | **Préparé (main)** | Correctif `ssh_exec` : commande sur une ligne et synchronisation après `ssh_ready`. Serveur/UI uniquement. |
-| **Homelab Guard** | `0.13.17` | **Déployé (serveur)** | Console IA : historique persistant et outil `ssh_exec` via le bastion avec approbation. Serveur/UI uniquement, agents `0.13.11`. |
+| **Homelab Guard** | `0.13.18` | **Déployé (serveur)** | Correctif `ssh_exec` : commande sur une ligne et synchronisation après `ssh_ready`. Serveur/UI uniquement. |
+| **Homelab Guard** | `0.13.17` | **Déployé (serveur, historique)** | Console IA : historique persistant et outil `ssh_exec` via le bastion avec approbation. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.16` | **Déployé (serveur, historique)** | Correctifs Code Scanning : erreurs IA génériques, parsing/plafond des événements, permissions CI minimales. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.15` | **Déployé (serveur, historique)** | Onglets SSH persistants : changer de système ne ferme plus la session ni l’historique. Serveur/UI uniquement, agents `0.13.11`. |
 | **Homelab Guard** | `0.13.14` | **Déployé (serveur, historique)** | Dépendances non bloquantes, glyphes Nerd Font dans le terminal. Serveur/UI uniquement, agents `0.13.11`. |
