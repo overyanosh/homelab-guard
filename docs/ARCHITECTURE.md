@@ -338,7 +338,7 @@ une procédure de restauration testée. Voir
 | **Agents** | WebSocket JSON, protocole versionné `1.0` avec handshake, `request_id`, heartbeat, jeton Bearer, mTLS optionnel | Contrat versionné, capacités négociées, auth individuelle, rotation de certificats, mise à jour contrôlée |
 | **Bastion SSH** | Relais via agent enrôlé (`ssh_open`/`ssh_output`), TOFU vérifié par l'agent ; Guard ne joint jamais la cible | Conservé, avec audit de session et contrôle de commande |
 | **Politiques** | OIDC + rôles administrateur/utilisateur/spectateur, services critiques, approbations IA | Moteur de politiques commun pour toutes les opérations sensibles |
-| **Supervision** | Conteneurs, métriques Proxmox, journaux, vérification d'images, journal d'événements, catalogue de services | Seuils, alertes, Prometheus/Grafana |
+| **Supervision** | Conteneurs, métriques Proxmox, journaux, vérification d'images, journal d'événements, catalogue de services avec disponibilité dérivée des dépendances | Seuils, alertes, Prometheus/Grafana |
 | **Sécurité** | Durcissement documenté, audit manuel | Centre de sécurité : configuration, vulnérabilités, conformité, résilience |
 | **Sauvegardes** | Procédure documentée, manuelle | Vérification de l'état des sauvegardes et de la capacité de restauration |
 | **Mises à jour** | Pipeline 4 phases, labels `guard.*`, retour arrière conteneur | Fiabilisation, retour arrière données, tests de scénarios de panne |

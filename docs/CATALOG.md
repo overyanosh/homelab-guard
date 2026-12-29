@@ -39,7 +39,7 @@ invalidé dès qu’un conteneur change via les événements Docker locaux et ag
   ],
   "dependencies": [
     { "source": "NAS/sonarr", "target": "NAS/postgres", "origin": "label", "confidence": "high" },
-    { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "env", "confidence": "medium", "note": "redis", "optional": true },
+    { "source": "NAS/sonarr", "target": "NAS/redis", "origin": "label", "confidence": "high", "optional": true },
     { "source": "NAS/sonarr", "target": "NAS/npm", "origin": "ingress", "confidence": "high", "note": "sonarr.example.com" },
     { "source": "NAS/grafana", "target": "NAS/prometheus", "origin": "compose", "confidence": "high", "bidirectional": true }
   ],
