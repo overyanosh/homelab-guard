@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { MarkdownMessage } from './MarkdownMessage';
 
 interface AiConsoleEndpoint {
   id: string;
@@ -287,13 +288,13 @@ export function AiConsole({
             return (
               <div key={`${message.role}-${index}`} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap ${
+                  className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${
                     isUser
-                      ? 'bg-orange-600/90 text-white'
+                      ? 'whitespace-pre-wrap bg-orange-600/90 text-white'
                       : 'border border-line bg-panel text-ink'
                   }`}
                 >
-                  {message.content}
+                  {isUser ? message.content : <MarkdownMessage content={message.content} />}
                 </div>
               </div>
             );

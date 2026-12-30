@@ -72,6 +72,12 @@ page, et il est supprimé par **Vider la conversation**. Une action en attente
 d'approbation n'est pas persistée (les arguments peuvent contenir des secrets) :
 si la page est rechargée pendant l'approbation, il faut reformuler la demande.
 
+Les réponses sont rendues en **Markdown** : titres, listes, citations, tableaux
+GFM, liens, code inline et blocs de code avec bouton **Copier**. Le HTML brut du
+modèle n'est pas exécuté et les images distantes ne sont pas chargées ; les liens
+sont limités à `http(s)` et `mailto`. Les messages de l'utilisateur restent en
+texte brut.
+
 ## Actions réalisables par l'agent
 
 ### Lecture

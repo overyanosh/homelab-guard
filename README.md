@@ -55,7 +55,7 @@
 * **🛡 Protection des services critiques** : types critiques définis par l'utilisateur (DNS, authentification, proxy, tunnel…) détectés par image/nom. Les conteneurs protégés nécessitent une confirmation explicite et ne se mettent jamais à jour automatiquement ; les labels `guard.critical` sont injectés dans les composes.
 * **🌍 Interface bilingue (FR / EN)** : sélecteur de langue, détection de la langue du navigateur et préférence persistante.
 * **🌗 Thèmes jour / nuit / système** : sélecteur dans la barre latérale et la page de connexion, préférence persistante, mode système synchronisé avec le système d'exploitation.
-* **🤖 Agent autonome d'opérations IA** : console multi-points de terminaison compatible OpenAI et générateur de Compose (Ollama / LiteLLM local, OpenRouter, Open WebUI, OpenAI), avec outils de gestion Guard, **exécution de commandes SSH via le bastion après approbation**, historique de conversation persistant, approbation obligatoire des actions d'écriture, découverte des modèles, sélecteur de modèles filtrable et trié, et tests de non-régression isolés avant la promotion des mises à jour de conteneurs.
+* **🤖 Agent autonome d'opérations IA** : console multi-points de terminaison compatible OpenAI et générateur de Compose (Ollama / LiteLLM local, OpenRouter, Open WebUI, OpenAI), avec outils de gestion Guard, **exécution de commandes SSH via le bastion après approbation**, historique de conversation persistant, réponses Markdown avec blocs de code copiables, approbation obligatoire des actions d'écriture, découverte des modèles, sélecteur de modèles filtrable et trié, et tests de non-régression isolés avant la promotion des mises à jour de conteneurs.
 
 ## 📚 Documentation
 

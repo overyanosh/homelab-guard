@@ -2,6 +2,18 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.21 (2026-12-29) — Markdown dans la console IA
+
+- Les réponses de la console **Agent IA Ops** sont rendues en **Markdown** :
+  titres, paragraphes, listes, citations, tableaux GFM, liens cliquables, code
+  inline et blocs de code avec bouton **Copier**.
+- Le HTML brut du modèle n'est pas exécuté et les images distantes ne sont pas
+  chargées (confidentialité) ; les liens n'acceptent que `http(s)` et `mailto`.
+- Les messages de l'utilisateur restent en texte brut pour ne pas interpréter
+  les caractères Markdown d'une commande.
+- Dépendances frontend ajoutées : `react-markdown` et `remark-gfm`.
+- Aucun changement de backend, d'agent ou de protocole.
+
 ## Version 0.13.20 (2026-12-29) — Parsing fiable de la sortie `ssh_exec`
 
 - La cause exacte du dernier `invalid SSH output` était le marqueur de fin
