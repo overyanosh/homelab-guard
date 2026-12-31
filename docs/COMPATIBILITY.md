@@ -12,14 +12,15 @@ Une compatibilité **supportée** n'est pas une validation. Une version **testé
 n'est pas une garantie pour toutes les configurations.
 
 **Version de Guard déployée :** serveur `0.13.21`, agents `0.13.11` (tous les nœuds)
-**Version en préparation (main) :** `0.13.21`
+**Version en préparation (main) :** `0.13.22`
 **Version publiée sur Test/latest :** `0.9.70`
-**Dernière mise à jour :** `2026-12-29`
+**Dernière mise à jour :** `2026-12-31`
 
 ## Matrice
 
 | Composant | Version / portée | Statut | Notes |
 |---|---|---|---|
+| **Homelab Guard** | `0.13.22` | **Préparé (main)** | Sélection du proxy NPM réellement configuré : un NPM vide sur un autre nœud ne capte plus les arêtes `ingress`. Serveur uniquement. |
 | **Homelab Guard** | `0.13.21` | **Déployé (serveur)** | Réponses Markdown dans la console IA, HTML brut non exécuté, images distantes bloquées. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.20` | **Déployé (serveur, historique)** | `ssh_exec` : ignore le marqueur échoé, attend le vrai code de sortie. Serveur/UI uniquement. |
 | **Homelab Guard** | `0.13.19` | **Déployé (serveur, historique)** | `ssh_exec` : ping de synchronisation du shell avant la commande. Serveur/UI uniquement. |

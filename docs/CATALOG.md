@@ -97,6 +97,14 @@ Règles :
 - le proxy d’entrée (NPM, Traefik, Caddy, HAProxy, Envoy) et `cloudflared`
   sont détectés **par image/nom**, sans label ; les services publiés dépendent
   du proxy, le proxy dépend du tunnel ;
+- plusieurs proxys peuvent être détectés, mais le catalogue n’en modélise
+  qu’**un** : celui de l’intégration NPM. La sélection retient d’abord le
+  conteneur dont le nom ou le service correspond à l’hôte de `NPM_URL` ou de
+  `NPM_SERVICE`, puis celui dont les upstreams désignent le plus de conteneurs
+  de son nœud, et enfin le nœud local. Un NPM sans proxy host ne capte donc plus
+  les arêtes `ingress` ;
+- le tunnel `ingress-path` est choisi sur le nœud du proxy retenu, avec repli
+  sur tous les tunnels détectés si aucun n’y est présent ;
 - une dépendance manuelle peut corriger toute inférence ;
 - les proxy hosts désactivés sont ignorés.
 
@@ -175,6 +183,8 @@ Onglet **Catalogue** :
 - seuls les composes stockés par Guard sont analysés ;
 - pas d’historique du graphe : voir [`EVENTS.md`](EVENTS.md) ;
 - un upstream NPM hors Docker (IP, service externe) n’est pas rattaché ;
+- plusieurs proxys détectés ne sont pas tous représentés : le graphe ne
+  modélise que le proxy de l’intégration NPM ;
 - plusieurs tunnels détectés sur des nœuds différents sont tous reliés au proxy
   (impact conservateur, faute de connaître le routage exact) ;
 - les cycles sont signalés, pas corrigés.

@@ -2,6 +2,21 @@
 > sont dans [`docs/RELEASES.md`](docs/RELEASES.md). Une version est complète
 > lorsque les deux entrées existent.
 
+## Version 0.13.22 (2026-12-31) — Proxy d'entrée cohérent avec l'intégration NPM
+
+- Le catalogue ne choisit plus le dernier conteneur NPM détecté : il retient le
+  proxy réellement configuré dans l'intégration NPM.
+- La sélection utilise d'abord l'hôte de `NPM_URL` et le service de
+  `NPM_SERVICE`, puis le nombre d'upstreams NPM qui désignent un conteneur du
+  nœud, et enfin le nœud local. Un NPM sans proxy host sur un autre nœud ne
+  capte plus les arêtes `ingress`.
+- La chaîne `ingress` → `ingress-path` reste détectée sans label ; le tunnel
+  relié est celui du proxy retenu.
+- Tests ajoutés avec deux NPM (un configuré, un vide sur un autre nœud) : les
+  liens vont au bon proxy, avec indice explicite, par les upstreams, et en
+  repli sur le nœud local.
+- Aucun changement d'agent ou de protocole.
+
 ## Version 0.13.21 (2026-12-29) — Markdown dans la console IA
 
 - Les réponses de la console **Agent IA Ops** sont rendues en **Markdown** :

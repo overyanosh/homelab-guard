@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,6 +127,15 @@ type catalogProxy struct {
 	ForwardHost string
 	ForwardPort int
 	Enabled     bool
+}
+
+// catalogProxyHint points the ingress inference at the reverse proxy that the
+// NPM integration actually manages. Several NPM containers may run on the
+// fleet; only the configured one owns the proxy hosts. Names holds the
+// hostnames of NPM_URL and NPM_SERVICE, LocalNode is the node running Guard.
+type catalogProxyHint struct {
+	Names     []string
+	LocalNode string
 }
 
 // composeRule is one depends_on/link extracted from a stored compose file.
@@ -300,7 +310,7 @@ func (c *catalogCollector) collect(ctx context.Context) CatalogResponse {
 		}
 	}
 
-	proxies := c.collectProxies(ctx, &warnings)
+	proxies, proxyHint := c.collectProxies(ctx, &warnings)
 	composeRules := c.collectComposeRules(&warnings)
 	manual := []store.ServiceDependency{}
 	if c.db != nil {
@@ -310,23 +320,25 @@ func (c *catalogCollector) collect(ctx context.Context) CatalogResponse {
 			manual = list
 		}
 	}
-	return buildCatalog(containers, proxies, composeRules, manual, warnings)
+	return buildCatalogWithHint(containers, proxies, composeRules, manual, warnings, proxyHint)
 }
 
-func (c *catalogCollector) collectProxies(ctx context.Context, warnings *[]string) []catalogProxy {
+func (c *catalogCollector) collectProxies(ctx context.Context, warnings *[]string) ([]catalogProxy, catalogProxyHint) {
+	hint := catalogProxyHint{LocalNode: c.localNode}
 	if c.db == nil {
-		return nil
+		return nil, hint
 	}
 	cfg, _, npmSecret, _ := loadIntegration(c.db)
+	hint.Names = proxyHintNames(cfg)
 	if strings.TrimSpace(cfg.NPMURL) == "" || strings.TrimSpace(cfg.NPMIdentity) == "" || strings.TrimSpace(npmSecret) == "" {
-		return nil
+		return nil, hint
 	}
 	npmCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	hosts, err := npmClient(cfg, npmSecret).ListProxyHosts(npmCtx)
 	if err != nil {
 		*warnings = append(*warnings, "NPM: "+err.Error())
-		return nil
+		return nil, hint
 	}
 	out := make([]catalogProxy, 0, len(hosts))
 	for _, host := range hosts {
@@ -335,7 +347,26 @@ func (c *catalogCollector) collectProxies(ctx context.Context, warnings *[]strin
 			ForwardHost: host.ForwardHost, ForwardPort: host.ForwardPort, Enabled: host.Enabled,
 		})
 	}
-	return out
+	return out, hint
+}
+
+// proxyHintNames extracts the identifiers that can be matched against a
+// container: the NPM URL host and the service name used on the tunnel network
+// (NPM_SERVICE, for example https://nginx-proxy-manager).
+func proxyHintNames(cfg integrationConfig) []string {
+	names := []string{}
+	for _, raw := range []string{cfg.NPMURL, cfg.NPMService} {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if parsed, err := url.Parse(raw); err == nil && parsed.Hostname() != "" {
+			names = append(names, parsed.Hostname())
+			continue
+		}
+		names = append(names, raw)
+	}
+	return uniqueSorted(names)
 }
 
 // collectComposeRules reads the compose definitions stored by Guard and turns
@@ -454,8 +485,75 @@ func confidenceFor(origin string) string {
 	return "high"
 }
 
+// selectCatalogProxy chooses the single proxy that the ingress chain is built
+// on. The NPM integration hint wins, then the proxy whose node has the most
+// proxy-host upstreams. The local node is the last tie-breaker so an empty NPM
+// on a remote node never captures the links.
+func selectCatalogProxy(services []CatalogService, proxies []catalogProxy, hint catalogProxyHint) string {
+	bestID := ""
+	bestScore := -1
+	for _, service := range services {
+		if service.Role != catalogRoleProxy {
+			continue
+		}
+		score := 0
+		for _, name := range hint.Names {
+			if proxyNameMatches(service.Name, name) || proxyNameMatches(service.Service, name) {
+				score += 100
+				break
+			}
+		}
+		score += 10 * countNodeUpstreams(services, proxies, service.Node)
+		if hint.LocalNode != "" && service.Node == hint.LocalNode {
+			score++
+		}
+		if score > bestScore || (score == bestScore && (bestID == "" || service.ID < bestID)) {
+			bestScore = score
+			bestID = service.ID
+		}
+	}
+	return bestID
+}
+
+func proxyNameMatches(candidate, name string) bool {
+	candidate = strings.ToLower(strings.TrimSpace(candidate))
+	name = strings.ToLower(strings.TrimSpace(name))
+	if candidate == "" || name == "" {
+		return false
+	}
+	return candidate == name || strings.Contains(candidate, name)
+}
+
+// countNodeUpstreams counts the enabled proxy hosts whose ForwardHost names a
+// container on the given node. The NPM that owns the configured proxy hosts
+// scores high; an NPM with no host scores zero.
+func countNodeUpstreams(services []CatalogService, proxies []catalogProxy, node string) int {
+	count := 0
+	for _, proxy := range proxies {
+		if !proxy.Enabled || proxy.ForwardHost == "" {
+			continue
+		}
+		for _, service := range services {
+			if service.Node != node {
+				continue
+			}
+			if strings.EqualFold(service.Name, proxy.ForwardHost) || strings.EqualFold(service.Service, proxy.ForwardHost) {
+				count++
+				break
+			}
+		}
+	}
+	return count
+}
+
 // buildCatalog is the pure aggregation used by the handler and tests.
 func buildCatalog(containers []catalogContainer, proxies []catalogProxy, composeRules []composeRule, manual []store.ServiceDependency, warnings []string) CatalogResponse {
+	return buildCatalogWithHint(containers, proxies, composeRules, manual, warnings, catalogProxyHint{})
+}
+
+// buildCatalogWithHint is buildCatalog with the NPM integration hint used to
+// select the configured reverse proxy among several detected proxies.
+func buildCatalogWithHint(containers []catalogContainer, proxies []catalogProxy, composeRules []composeRule, manual []store.ServiceDependency, warnings []string, hint catalogProxyHint) CatalogResponse {
 	services := make([]CatalogService, 0, len(containers))
 	byID := map[string]int{}
 	for _, item := range containers {
@@ -648,16 +746,9 @@ func buildCatalog(containers []catalogContainer, proxies []catalogProxy, compose
 
 	// 4. Ingress path detected without labels: published services depend on the
 	// reverse proxy, and the proxy depends on the tunnel (cloudflared) for
-	// external availability.
-	proxyID := ""
-	for _, service := range services {
-		if service.Role != catalogRoleProxy {
-			continue
-		}
-		if proxyID == "" || strings.Contains(strings.ToLower(service.Name), "npm") {
-			proxyID = service.ID
-		}
-	}
+	// external availability. The catalog models a single proxy: pick the one
+	// the NPM integration manages, never the last NPM container seen.
+	proxyID := selectCatalogProxy(services, proxies, hint)
 	proxyNode := ""
 	if idx, ok := byID[proxyID]; ok {
 		proxyNode = services[idx].Node

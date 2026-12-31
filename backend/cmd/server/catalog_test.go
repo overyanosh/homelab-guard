@@ -107,6 +107,81 @@ func TestCatalogSemanticDependencies(t *testing.T) {
 	}
 }
 
+func TestCatalogIngressSelectsConfiguredProxy(t *testing.T) {
+	containers := []catalogContainer{
+		{Node: "NAS", Name: "nginx-proxy-manager", Service: "nginx-proxy-manager", Image: "jc21/nginx-proxy-manager:latest", State: "running"},
+		{Node: "NAS", Name: "cloudflared", Service: "cloudflared", Image: "cloudflare/cloudflared:latest", State: "running"},
+		{Node: "myVm", Name: "homelab-guard-npm-1", Service: "npm", Stack: "homelab-guard", Image: "jc21/nginx-proxy-manager:latest", State: "running"},
+		{Node: "NAS", Name: "nextcloud", Service: "app", Stack: "cloud", Image: "nextcloud:apache", State: "running"},
+	}
+	proxies := []catalogProxy{
+		{Domains: []string{"cloud.example.com"}, Scheme: "https", ForwardHost: "nextcloud", ForwardPort: 80, Enabled: true},
+	}
+	hint := catalogProxyHint{Names: []string{"nginx-proxy-manager"}, LocalNode: "NAS"}
+
+	response := buildCatalogWithHint(containers, proxies, nil, nil, nil, hint)
+
+	if dependency := catalogDependency(t, response, "NAS/nextcloud", "NAS/nginx-proxy-manager"); dependency.Origin != "ingress" || dependency.Note != "cloud.example.com" {
+		t.Fatalf("ingress dependency = %+v", dependency)
+	}
+	if dependency := catalogDependency(t, response, "NAS/nginx-proxy-manager", "NAS/cloudflared"); dependency.Origin != "ingress-path" {
+		t.Fatalf("ingress path dependency = %+v", dependency)
+	}
+	for _, dependency := range response.Dependencies {
+		if dependency.Target == "myVm/homelab-guard-npm-1" && dependency.Origin == "ingress" {
+			t.Fatalf("unconfigured proxy must not capture ingress: %+v", dependency)
+		}
+	}
+}
+
+func TestCatalogIngressPrefersProxyWithUpstreams(t *testing.T) {
+	containers := []catalogContainer{
+		{Node: "NAS", Name: "nginx-proxy-manager", Image: "jc21/nginx-proxy-manager:latest", State: "running"},
+		{Node: "myVm", Name: "homelab-guard-npm-1", Service: "npm", Image: "jc21/nginx-proxy-manager:latest", State: "running"},
+		{Node: "NAS", Name: "nextcloud", State: "running"},
+	}
+	proxies := []catalogProxy{
+		{Domains: []string{"cloud.example.com"}, ForwardHost: "nextcloud", Enabled: true},
+	}
+
+	response := buildCatalog(containers, proxies, nil, nil, nil)
+
+	if dependency := catalogDependency(t, response, "NAS/nextcloud", "NAS/nginx-proxy-manager"); dependency.Origin != "ingress" {
+		t.Fatalf("ingress dependency = %+v", dependency)
+	}
+	for _, dependency := range response.Dependencies {
+		if dependency.Target == "myVm/homelab-guard-npm-1" {
+			t.Fatalf("empty proxy must not capture ingress: %+v", dependency)
+		}
+	}
+}
+
+func TestCatalogIngressFallsBackToLocalProxy(t *testing.T) {
+	containers := []catalogContainer{
+		{Node: "NAS", Name: "nginx-proxy-manager", Image: "jc21/nginx-proxy-manager:latest", State: "running"},
+		{Node: "NAS", Name: "cloudflared", Image: "cloudflare/cloudflared:latest", State: "running"},
+		{Node: "myVm", Name: "homelab-guard-npm-1", Service: "npm", Image: "jc21/nginx-proxy-manager:latest", State: "running"},
+		{Node: "myVm", Name: "cloudflared", Image: "cloudflare/cloudflared:latest", State: "running"},
+	}
+	response := buildCatalogWithHint(containers, nil, nil, nil, nil, catalogProxyHint{LocalNode: "NAS"})
+	if dependency := catalogDependency(t, response, "NAS/nginx-proxy-manager", "NAS/cloudflared"); dependency.Origin != "ingress-path" {
+		t.Fatalf("local proxy tunnel dependency = %+v", dependency)
+	}
+	for _, dependency := range response.Dependencies {
+		if dependency.Source == "myVm/homelab-guard-npm-1" {
+			t.Fatalf("remote empty proxy must not be selected: %+v", dependency)
+		}
+	}
+}
+
+func TestProxyHintNames(t *testing.T) {
+	names := proxyHintNames(integrationConfig{NPMURL: "http://192.0.2.10:81", NPMService: "https://nginx-proxy-manager"})
+	want := []string{"192.0.2.10", "nginx-proxy-manager"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("proxyHintNames = %+v, want %+v", names, want)
+	}
+}
+
 func TestCatalogDoesNotCrossNodesForEnvHints(t *testing.T) {
 	response := buildCatalog([]catalogContainer{
 		{Node: "NAS", Name: "app", EnvHosts: []string{"postgres"}},

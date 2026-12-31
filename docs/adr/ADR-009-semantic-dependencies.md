@@ -63,6 +63,21 @@ Règles :
 11. l’interface expose le graphe orienté, les dépendances directes/transitives,
     les services impactés par une panne, l’ordre de redémarrage et les cycles.
 
+## Sélection du proxy (depuis 0.13.22)
+
+Plusieurs conteneurs peuvent être classés `proxy` (par exemple deux NPM sur deux
+nœuds). Le catalogue n’en modélise qu’un : celui que l’intégration NPM gère
+réellement. La sélection est déterministe :
+
+1. correspondance du nom/service du conteneur avec l’hôte de `NPM_URL` ou le
+   service de `NPM_SERVICE` ;
+2. nombre d’upstreams NPM activés dont le `ForwardHost` désigne un conteneur du
+   nœud du proxy ;
+3. nœud local (celui qui exécute Guard), puis identifiant le plus petit.
+
+Ainsi, un NPM vide détecté sur un autre nœud ne capte plus les arêtes
+`ingress` ; le tunnel `ingress-path` reste choisi sur le nœud du proxy retenu.
+
 Les agents exposent deux champs supplémentaires dans `list_containers` :
 `service` (label Compose/Guard) et `env_hosts` (hôtes extraits, jamais les
 valeurs d’environnement).
@@ -135,6 +150,8 @@ le cycle indisponible.
 - Les composes déployés hors Guard ne sont pas tous disponibles : seuls les
   composes stockés sont analysés.
 - Un cycle de dépendances est signalé mais n’est pas corrigé automatiquement.
+- Un seul proxy est modélisé : les services publiés par un second NPM (non
+  configuré dans l’intégration) ne reçoivent pas d’arête `ingress`.
 
 ## Références
 
